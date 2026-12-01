@@ -30,7 +30,7 @@ let generation = 0
 let lastConfigError: string | null = null
 
 async function fetchSnapshot(force: boolean): Promise<UsageCacheEntry<AiAppUsageSnapshot>> {
-    const { sources, error } = await getAiAppUsageSources()
+    const { sources, error } = getAiAppUsageSources()
     if (error !== lastConfigError) {
         lastConfigError = error
         if (error) console.error(`AI app usage: ${error}`)
@@ -57,7 +57,7 @@ export async function getAiAppUsageSnapshot({ force = false }: UsageFetchOptions
     const startedGeneration = generation
     const entry = await singleFlight(async () => {
         const fetched = await fetchSnapshot(force)
-        // 取得中に設定が保存されていたら、古い連携先の結果はキャッシュに書かない
+        // 取得中にキャッシュが無効化されていたら、古い結果は書かない
         if (startedGeneration === generation) cache = fetched
         return fetched
     })
@@ -65,7 +65,7 @@ export async function getAiAppUsageSnapshot({ force = false }: UsageFetchOptions
 }
 
 /**
- * 設定を保存した直後の次の取得には、古い連携先のキャッシュを使わない。
+ * 単価表の確認などで集計の前提が変わった直後の次の取得には、古いキャッシュを使わない。
  * 取得中の処理があっても、その結果はキャッシュへ書かせず、以降の要求も相乗りさせない。
  */
 export function invalidateAiAppUsageCache(): void {

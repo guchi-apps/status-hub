@@ -281,11 +281,14 @@ AIDEタブの「定期ジョブの担当ホスト」は、AIDEの `GET/POST /api
   「観測を積む」仕組みを検討する
 - **1行でも形が違う応答は全体を捨てる**（`parseAiAppUsageResponse`）。TypeSafeの `parse` は不正な行を
   捨てて表示を続けるが、こちらは合計が黙って少なくなるほうを避けている。揃えるべきは連携先のアプリ側
-- **`inputTokens` を省略した行は「数えていない」（`null`）で、金額も `null`**（#414。research-deskはChatGPT認証のCodex CLIで、DBにはモデル名と実行時間しか残らずトークン数が無い）。合計は数えた行だけを足し、画面に「トークン未集計のアプリを除く」と注記する。Issueの「workrelay」はresearch-deskのこと。連携先のURLは research-desk 側に使用量APIが入ってから `AI_APP_USAGE_SOURCES` へ足す（先に足すと「取得不可（HTTP 404）」の行が出る）
+- **`inputTokens` を省略した行は「数えていない」（`null`）で、金額も `null`**（#414。research-deskはChatGPT認証のCodex CLIで、DBにはモデル名と実行時間しか残らずトークン数が無い）。合計は数えた行だけを足し、画面に「トークン未集計のアプリを除く」と注記する。Issueの「workrelay」はresearch-deskのこと。連携先のURLは research-desk 側に使用量APIが入ってから `sources.json` へ足す（先に足すと「取得不可（HTTP 404）」の行が出る）
+- **連携先の正は `src/lib/ai-app-usage/sources.json`**（#701）。画面の入力・書き換えAPI・`.data/` の保存は廃止したので戻さない。
+  追加・変更はIssueを受けてこのファイルをPRで直す。**`OPS_API_TOKEN` の送信先を決めるファイル**なので `src/data/` へ移さない
+  （claude-reviewの `risk-paths` から外れる）。本番の配布物に `src/` は入らないため、`fs` で読まず静的importする
 - **単価表に無いモデルの金額は `null`（画面では「—」）。** 近いモデルの単価で推測しない。出力トークンを数えて
   いない行も、出力が有料のモデルなら `null`（入力だけの金額を全体の金額として出さないため）。
   合計に金額不明の行が混じるときは、画面に「+」と注記を出す
-- **`AI_APP_USAGE_SOURCES` に `issue-deck` が無いあいだだけ、TypeSafeの取得結果をissue-deckの行として
+- **連携先に `issue-deck` が無いあいだだけ、TypeSafeの取得結果をissue-deckの行として
   補っている**（`collect.ts` の `typeSafeAppFromUsage`）。issue-deckが使用量APIを持ったら、
   設定へ足すだけでTypeSafeからの補完は止まる。両方を数えるとJevが二重になる
 - **`/api/ai-app-usage` は `src/proxy.ts` の除外に載せ、ルート側の `requireSessionOrApiToken()` で認証する。**
@@ -296,7 +299,7 @@ AIDEタブの「定期ジョブの担当ホスト」は、AIDEの `GET/POST /api
 - **画面確認は2通り。** 描画は `AiAppUsageView`（取得から切り離してある）に作り物の `AiAppUsageSnapshot` を
   渡す `/login` 配下の一時ルートで確かめる（`AiAppUsage` 本体は取得後にしか描かないため、`curl` ではHTMLに出ない）。
   取得の経路は、`node` で `127.0.0.1` に `Authorization: Bearer` を検証する疑似の連携先を立て、
-  `AI_APP_USAGE_SOURCES` と `OPS_API_TOKEN` を渡した `npm run dev` へ `curl` する（成功・形式不正・接続失敗の各行を作れる）
+  `sources.json` を一時的に疑似の連携先へ書き換え、`OPS_API_TOKEN` を渡した `npm run dev` へ `curl` する（確認後は必ず戻す）（成功・形式不正・接続失敗の各行を作れる）
 
 ## AI利用枠のクレジット（サブスク外）
 
@@ -515,7 +518,7 @@ ChatGPTの5時間枠は対象外（Issueの指定）。
 （`src/lib/csrf.ts`）を通す**（#466）。`request.json()` はContent-Typeを見ないため、`*.gucchii.com` の
 他アプリのXSSからCookie付きでJSONを送れてしまう。画面側のfetchは `CSRF_HEADERS`
 （`src/lib/csrf-headers.ts`。クライアントから `next/server` を読ませないため別ファイル）を `headers` へ
-展開する。Bearerトークンで受ける経路（`ai-app-usage/sources` のPUTなど）はセッションのときだけ確認する。
+展開する。Bearerトークンで受ける経路はセッションのときだけ確認する。
 
 ## ログイン通知の接続元IP
 

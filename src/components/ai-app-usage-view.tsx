@@ -455,10 +455,10 @@ function ModelPanel({ models, period, apps }: { models: ModelSummary[]; period: 
 /** 取得済みのスナップショットを描く部分。取得（`useDashboardData`）から切り離してあり、画面確認で作り物の値を渡せる */
 export function AiAppUsageView({
     snapshot,
-    onManageSources,
+    onShowSources,
 }: {
     snapshot: AiAppUsageSnapshot
-    onManageSources?: () => void
+    onShowSources?: () => void
 }) {
     const [period, setPeriod] = useState<AiAppPeriod>("last24h")
 
@@ -467,10 +467,10 @@ export function AiAppUsageView({
             <section className="space-y-3 sm:space-y-4">
                 <SectionHeading
                     title="アプリ別のAI利用"
-                    trailing={onManageSources && <Button type="button" variant="outline" size="sm" onClick={onManageSources}>連携先を管理</Button>}
+                    trailing={onShowSources && <Button type="button" variant="outline" size="sm" onClick={onShowSources}>連携先</Button>}
                 />
                 <p className="rounded-xl border border-border bg-card px-4 py-5 text-center text-xs text-muted-foreground">
-                    連携先を追加すると、アプリ別のAI利用をここに表示します。
+                    連携先がありません。「連携先」から追加を依頼できます。
                 </p>
             </section>
         )
@@ -488,7 +488,7 @@ export function AiAppUsageView({
                 title="アプリ別のAI利用"
                 trailing={
                     <>
-                        {onManageSources && <Button type="button" variant="outline" size="sm" onClick={onManageSources}>連携先を管理</Button>}
+                        {onShowSources && <Button type="button" variant="outline" size="sm" onClick={onShowSources}>連携先</Button>}
                         <span className="hidden truncate font-mono text-xs text-muted-foreground sm:inline">
                             {new Date(snapshot.fetchedAt).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })} 時点
                         </span>
