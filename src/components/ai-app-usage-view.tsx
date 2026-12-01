@@ -110,7 +110,8 @@ function Summary({
 }) {
     const totals = sumTotals(apps.flatMap((app) => app.features.map((feature) => feature[period])))
     const metrics = apps.map((app) => appMetric(app, period, "tokens"))
-    const known = metrics.filter((metric) => metric.value !== null)
+    // 呼出0回のアプリ（value 0・区間なし）は数えたことにしない。混ぜると、全アプリ未集計のときに「—」が「0」になる（#702）
+    const known = metrics.filter((metric) => metric.value !== null && metric.segments.length > 0)
     const tokens = known.length > 0 ? known.reduce((sum, metric) => sum + (metric.value ?? 0), 0) : null
     const tokensPartial = metrics.some((metric) => metric.partial)
 
