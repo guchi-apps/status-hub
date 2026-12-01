@@ -81,8 +81,6 @@ interface DashboardData extends DashboardInitialData {
      * サーバー側のキャッシュは飛ばさない（台帳の値はキャッシュを返す回も載せ直されるため）。
      */
     refreshAiUsage: () => Promise<boolean>
-    /** アプリ別AI利用だけを、連携先の設定変更直後などに取り直す。 */
-    refreshAiAppUsage: () => Promise<boolean>
     /** ホストのメトリクスだけを取り直す。ディスクの掃除を依頼した直後に使う（#657） */
     refreshHostStats: () => Promise<boolean>
 }
@@ -201,9 +199,6 @@ export function DashboardDataProvider({
     const refreshAiUsageOnly = aiUsage.refresh
     const refreshAiUsage = useCallback(() => refreshAiUsageOnly(false), [refreshAiUsageOnly])
 
-    const refreshAiAppUsageOnly = aiAppUsage.refresh
-    const refreshAiAppUsage = useCallback(() => refreshAiAppUsageOnly(true), [refreshAiAppUsageOnly])
-
     const refreshHostStatsOnly = hostStats.refresh
     const refreshHostStats = useCallback(() => refreshHostStatsOnly(false), [refreshHostStatsOnly])
 
@@ -234,7 +229,6 @@ export function DashboardDataProvider({
             refreshUptimeKuma,
             refreshMonitors,
             refreshAiUsage,
-            refreshAiAppUsage,
             refreshHostStats,
         }),
         [
@@ -242,7 +236,6 @@ export function DashboardDataProvider({
             refreshUptimeKuma,
             refreshMonitors,
             refreshAiUsage,
-            refreshAiAppUsage,
             hostStats,
             aiUsage,
             aiAppUsage,

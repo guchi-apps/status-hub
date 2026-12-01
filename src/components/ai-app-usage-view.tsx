@@ -110,7 +110,8 @@ function Summary({
 }) {
     const totals = sumTotals(apps.flatMap((app) => app.features.map((feature) => feature[period])))
     const metrics = apps.map((app) => appMetric(app, period, "tokens"))
-    const known = metrics.filter((metric) => metric.value !== null)
+    // 呼出0回のアプリ（value 0・区間なし）は数えたことにしない。混ぜると、全アプリ未集計のときに「—」が「0」になる（#702）
+    const known = metrics.filter((metric) => metric.value !== null && metric.segments.length > 0)
     const tokens = known.length > 0 ? known.reduce((sum, metric) => sum + (metric.value ?? 0), 0) : null
     const tokensPartial = metrics.some((metric) => metric.partial)
 
@@ -141,6 +142,7 @@ function StackBar({ name, metric, value, max }: { name: string; metric: AppMetri
     if (value.value === null) {
         return <span className="text-[11px] text-muted-foreground">{metric === "tokens" ? "トークン未集計" : "単価不明"}</span>
     }
+    const total = value.value
 
     const label = `${name} ${METRICS.find((item) => item.id === metric)?.label} ${formatMetric(metric, value.value)}（${value.segments
         .map((segment) => `${modelLabel(segment.model)} ${formatMetric(metric, segment.value)}`)
@@ -148,12 +150,18 @@ function StackBar({ name, metric, value, max }: { name: string; metric: AppMetri
 
     return (
         <div className="h-3 overflow-hidden rounded-[3px] bg-muted" role="img" aria-label={label}>
-            <div className="flex h-full gap-px" style={{ width: `${max > 0 ? (value.value / max) * 100 : 0}%` }}>
+            {/* 値が0より大きいのに細すぎて消える棒も、最低3pxは出して「ある」と分かるようにする（#702） */}
+            <div
+                className="flex h-full gap-px"
+                style={{ width: `${max > 0 ? (value.value / max) * 100 : 0}%`, minWidth: value.value > 0 ? 3 : undefined }}
+            >
                 {value.segments.map((segment) => (
                     <span
                         key={segment.model}
                         className="h-full"
-                        style={{ flexGrow: segment.value, flexBasis: 0, backgroundColor: modelColor(segment.model) }}
+                        // flex-grow の合計が1未満だと空き幅のその割合しか伸びないため、金額（$0.74 など）を
+                        // そのまま渡さず、アプリ内の割合（合計1）にする（#702）
+                        style={{ flexGrow: total > 0 ? segment.value / total : 0, flexBasis: 0, backgroundColor: modelColor(segment.model) }}
                         title={`${modelLabel(segment.model)} ${formatMetric(metric, segment.value)}`}
                     />
                 ))}
@@ -455,10 +463,10 @@ function ModelPanel({ models, period, apps }: { models: ModelSummary[]; period: 
 /** 取得済みのスナップショットを描く部分。取得（`useDashboardData`）から切り離してあり、画面確認で作り物の値を渡せる */
 export function AiAppUsageView({
     snapshot,
-    onManageSources,
+    onShowSources,
 }: {
     snapshot: AiAppUsageSnapshot
-    onManageSources?: () => void
+    onShowSources?: () => void
 }) {
     const [period, setPeriod] = useState<AiAppPeriod>("last24h")
 
@@ -467,10 +475,10 @@ export function AiAppUsageView({
             <section className="space-y-3 sm:space-y-4">
                 <SectionHeading
                     title="アプリ別のAI利用"
-                    trailing={onManageSources && <Button type="button" variant="outline" size="sm" onClick={onManageSources}>連携先を管理</Button>}
+                    trailing={onShowSources && <Button type="button" variant="outline" size="sm" onClick={onShowSources}>連携先</Button>}
                 />
                 <p className="rounded-xl border border-border bg-card px-4 py-5 text-center text-xs text-muted-foreground">
-                    連携先を追加すると、アプリ別のAI利用をここに表示します。
+                    連携先がありません。「連携先」から追加を依頼できます。
                 </p>
             </section>
         )
@@ -488,7 +496,7 @@ export function AiAppUsageView({
                 title="アプリ別のAI利用"
                 trailing={
                     <>
-                        {onManageSources && <Button type="button" variant="outline" size="sm" onClick={onManageSources}>連携先を管理</Button>}
+                        {onShowSources && <Button type="button" variant="outline" size="sm" onClick={onShowSources}>連携先</Button>}
                         <span className="hidden truncate font-mono text-xs text-muted-foreground sm:inline">
                             {new Date(snapshot.fetchedAt).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })} 時点
                         </span>

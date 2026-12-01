@@ -565,12 +565,13 @@ TypeSafeの公開APIはアカウントの残高・無料枠を返さず、POST /
 
 **各アプリが使用量APIを持ち、ダッシュボードのサーバーがそれを読みにいく**（TypeSafe・AIDEと同じ向き）。
 アプリ側から送りつける形にはしていないため、ダッシュボードは使用量を保存せず、見えるのは各アプリが
-いま持っている直近24時間・7日間の集計だけになる。連携先は「アプリ別のAI利用」の
-**連携先を管理**から追加・編集・削除し、`.data/ai-app-usage-sources.json` に保存する。各アプリへは
+いま持っている直近24時間・7日間の集計だけになる。各アプリへは
 `Authorization: Bearer <OPS_API_TOKEN>` を付けてGETする（連携先は同じ値で検証する）。
-`url` は `gucchii.com` 配下（と環境変数 `AI_APP_USAGE_ALLOWED_HOSTS` で足したホスト。カンマ区切りで、`example.com` は完全一致・`*.example.com` はサブドメイン）の https か、同じホスト内のループバックの http だけを受け付ける。トークンを平文で・無関係なホストへ送らないため（#465）。保存時と読み込み時の両方で検証する。
-以前の `AI_APP_USAGE_SOURCES` は初回起動時の移行元としてだけ読み、移行後は使わない。
-旧値が不正で読み取れない場合はサーバーログに理由を残し、空の一覧で初期化するため、画面から連携先を登録し直す。
+
+**連携先の正は `src/lib/ai-app-usage/sources.json`**（[#701](https://github.com/guchi-apps/status-hub/issues/701)）。画面からは入力せず、
+追加・変更・削除はIssueを起案してこのファイルをPRで直し、本番デプロイで反映する。画面の「連携先」は一覧の閲覧と、
+記入欄入りの新規Issue作成画面を開く「追加を依頼」「変更を依頼」だけを持つ。**このリポジトリは公開なので、ファイルにもIssueにも秘密の値を書かない。**
+`url` は `gucchii.com` 配下（と環境変数 `AI_APP_USAGE_ALLOWED_HOSTS` で足したホスト。カンマ区切りで、`example.com` は完全一致・`*.example.com` はサブドメイン）の https か、同じホスト内のループバックの http だけを受け付ける。トークンを平文で・無関係なホストへ送らないため（#465）。読み込み時に検証し、コミットした一覧は `npm test` でも確かめる。
 
 連携先の応答の形（`src/lib/ai-app-usage/parse.ts` が検証する）:
 
@@ -598,7 +599,7 @@ GPT-5.6系（aide-botがCodex CLI経由で使う）はChatGPTの定額枠で請�
 
 - 取得できなかったアプリは「取得不可」と理由（`HTTP 500`・`接続できません`など。URLやトークンは含めない）を出し、
   合計には含めない。0件と区別するため
-- 連携先が未設定でも管理画面を出し、そこから追加できる。設定ファイルが壊れているときは、使用量を出さずサーバーのログに理由が出る
+- 連携先が0件でも「連携先」ボタンは出し、そこから追加を依頼できる。一覧が検証を通らないときは、使用量を出さずサーバーのログに理由が出る
 - **issue-deckだけは使用量APIを待たずに出る。** 既存のTypeSafe連携（`TYPESAFE_USAGE_URL`）の取得結果を
   issue-deckの行（モデル `Jev`）として使う。連携先に `issue-deck` を入れた時点で、
   そちらが正になり、TypeSafeからの補完は止まる（Jevの分が二重に数えられないため）
@@ -607,7 +608,23 @@ GPT-5.6系（aide-botがCodex CLI経由で使う）はChatGPTの定額枠で請�
 Gemini（Antigravity）は使用状況の確認手段がインタラクティブなTUI（`/usage`）だけで、
 非対話の出力もHTTP APIも公開されておらず取得できないため、表示対象に含めていない。
 
+### 画面から再ログインする
+
+失効が近い・切れたときは、**利用枠タブのカードの「再ログイン」**で差し替える（管理者のみ。#700）。
+1Passwordの更新もデプロイも要らない。
+
+- **Claude**: 「許可ページを開く」→「Authorize」→ 表示されたコードを画面に貼る
+- **ChatGPT**: 画面のコードをOpenAIのページ（`https://auth.openai.com/codex/device`）に入力する。完了は自動で検知する。
+  デバイスコードでのログインが拒否される場合は、ChatGPTのセキュリティ設定で許可する
+
+受け取ったトークンは `.data/ai-usage-tokens.json` にだけ保存し、1Passwordの値は古いままになる。
+環境変数の値が変わらない間は画面で保存した値を使い、環境変数を書き換えてデプロイするとそちらが優先される。
+`.data/` を失ったら画面から再ログインする。ログインの手順はCLIの非公開仕様を使うため、
+画面からできなくなったときは下の手順で差し替える。
+
 ### 認証情報の取得方法
+
+初回の設定と、画面から再ログインできないときの手順。
 
 OAuthのリフレッシュトークンは使うたびにローテーションするため、**日常的に使っているCLIのログイン情報を
 そのまま流用してはいけない**。ダッシュボードが更新するたびにCLI側の値が古くなり、ログアウトさせられる。
@@ -655,16 +672,13 @@ OAuthのリフレッシュトークンは使うたびにローテーションす
 期限だけを見て保存済みのトークンを使い回すと、失効した時点から 401 が返り続け、更新のきっかけが
 二度と来なくなる（#189）。ChatGPT側は 401 を受けたら保存済みのトークンを捨てて更新し、1回だけ
 取得をやり直す（Codex CLI の unauthorized recovery と同じ手順）。**やり直しても 401 なら
-リフレッシュトークン自体が死んでいる**ので、画面には「ChatGPTへ再ログインして
-`OPENAI_CHATGPT_REFRESH_TOKEN` を更新してください」と出す。Claude側は `expires_in` が短く
+リフレッシュトークン自体が死んでいる**ので、画面には再ログインを促す表示を出す。Claude側は `expires_in` が短く
 毎回更新が走るため、この経路は設けていない。
 
 **リフレッシュトークン自体が死ぬこともある**（別のログインでローテーションが進んだ、提供元側で
 取り消された、など）。その場合トークンエンドポイントは `invalid_grant` を返し、何度やり直しても
-復旧しない。画面には上流のJSONではなく「リフレッシュトークンが失効しています。◯◯へ再ログインして
-`＜環境変数名＞` を更新してください」と出すので、[認証情報の取得方法](#認証情報の取得方法)の手順で
-ログインし直し、新しいリフレッシュトークンを1Password（本番）または `.env.local`（ローカル）へ
-設定する（#213）。
+復旧しない。画面には上流のJSONではなく「リフレッシュトークンが失効しています」と出すので、
+[画面から再ログインする](#画面から再ログインする)（#213・#700）。
 
 **Claudeのリフレッシュトークンには、ローテーションしても延びない絶対期限（約4週間）がある**（#641）。
 ダッシュボード専用ログインの `~/.claude-ops-dashboard/.credentials.json` にも `refreshTokenExpiresAt` として
@@ -794,23 +808,13 @@ Authorization: Bearer <PI_PANEL_TOKEN>
   その提供元の最後の成功値で埋めて `stale: true` にする（保持はプロセス内だけで、再起動すると消える）
 - `fetched_at` は提供元の取得時刻のうち最も古いもの。Claudeの7dは全体の週間枠（Opus・Sonnet別は含めない）
 
-### アプリ別AI利用の連携先設定API
+### アプリ別AI利用の連携先API
 
-`/api/ai-app-usage/sources` は、ログイン済み画面とAIエージェントが同じ連携先一覧を操作するためのAPIである。
-画面では「連携先を管理」を使う。エージェントは、取得した一覧を編集してから `PUT` で丸ごと置き換える。
+`GET /api/ai-app-usage/sources` は、画面の「連携先」へ現在の一覧を返す読み取り専用API。**ログインセッションだけを受け付ける。**
+一覧の追加・変更は `src/lib/ai-app-usage/sources.json` をPRで直す（「アプリ別のAI利用」）。
 
-```text
-GET /api/ai-app-usage/sources
-PUT /api/ai-app-usage/sources
-Authorization: Bearer <AI_APP_USAGE_SOURCES_WRITE_TOKEN>
-Content-Type: application/json
+### トークンで認証するAPI
 
-{ "sources": [{ "app": "issue-deck", "url": "https://example.com/api/ai-usage" }] }
-```
-
-- 認証はログインセッションまたは `AI_APP_USAGE_SOURCES_WRITE_TOKEN`。**読み取り用の `OPS_API_TOKEN` では通さない**
-- `PUT` は連携先を丸ごと置き換える。`app` の重複と、https・ループバック以外のhttp URLは拒否する
-- 保存後はアプリ別AI利用のキャッシュを無効化するため、次の取得から新しい一覧で読む
 - **トークンの照合**: 両方をSHA-256で固定長へ畳んでから `timingSafeEqual` で比較する。
   `timingSafeEqual` は長さが違うと例外を投げるため、素で渡すと期待値の長さを推測されうる
 - **トークンを分けている理由**: 用途（読み取り全般 / ウィジェット中継 / メトリクス受信）が違うため、
@@ -1025,7 +1029,7 @@ Content-Type: application/json
 - **CI**: `.github/workflows/ci.yml`。`develop`へのpushと`main`/`develop`へのPRでlint・型チェック・buildを実行
 - **デプロイ**: `.github/workflows/deploy.yml`。`main`へのpushで、`package.json`のversionからGitタグ・GitHub Releaseを作成し、ビルド成果物をVPSのgate（`app-deploy-gate`。アプリ名 `ops-dashboard`）へ渡し、gateが展開・`.env`更新・PM2の再起動（`deploy/ecosystem.config.js`）・稼働版の照合を行う（#607。詳細は AGENTS.md「本番デプロイ」）
 - **シークレット**: ワークフローは実行時に**GitHubのsecret / variable**から値を取る（`op://`の実行時参照は行わない。#51）。どの値をGitHub側のどこへ置くかの対応表が`.github/secrets-manifest.tsv`で、VPSへの接続先（`SERVER_HOST`・`SERVER_USERNAME`・`SERVER_SSH_PORT`）とSupabase（`SUPABASE_*`）はorganizationの共通値を継承し、それ以外はこのリポジトリのsecret / variableに置く（デプロイ鍵 `SSH_PRIVATE_KEY` もこのアプリ専用のrepo secret。#607）。`deploy.yml`のenvブロックは`scripts/generate-workflow-env-block.sh`で生成できる
-- **シークレットの更新**: 1Password（`apps`ボールトの`ops-dashboard`アイテム）は「人が管理する唯一の正」として残す。値を変えたときだけ`op signin`のうえ`scripts/sync-github-secrets.sh`（`--dry-run`で差分だけ確認できる）を実行してGitHub側へ同期する。ここで使う`op`は個人アカウントのセッションのため、サービスアカウントの日次レート制限を消費しない。AI使用状況の表示には`anthropic-oauth-refresh-token` / `openai-chatgpt-refresh-token` / `openai-chatgpt-account-id` / `typesafe-usage-url` / `typesafe-usage-token`、GitHubの制限の表示には`github-usage-token` / `github-usage-org`、iPhoneウィジェット向けAPIには`widget-token`（32文字以上のランダム文字列）、サーバー間参照向けの読み取りAPIには`ops-api-token`（同じく32文字以上のランダム文字列）、アプリ別AI利用をAIエージェントから変更するには`ai-app-usage-sources-write-token`（同じく32文字以上のランダム文字列）のフィールドをアイテムへ追加してから同期する（GitHub側が未設定のままだと、デプロイでその値が空のままVPSの`.env`へ書かれる）。1Passwordのレート制限の表示には、GitHub Secretsの`OP_SERVICE_ACCOUNT_TOKEN`がそのままVPSの`.env`へ渡る（1Password側のフィールド追加は不要）
+- **シークレットの更新**: 1Password（`apps`ボールトの`ops-dashboard`アイテム）は「人が管理する唯一の正」として残す。値を変えたときだけ`op signin`のうえ`scripts/sync-github-secrets.sh`（`--dry-run`で差分だけ確認できる）を実行してGitHub側へ同期する。ここで使う`op`は個人アカウントのセッションのため、サービスアカウントの日次レート制限を消費しない。AI使用状況の表示には`anthropic-oauth-refresh-token` / `openai-chatgpt-refresh-token` / `openai-chatgpt-account-id` / `typesafe-usage-url` / `typesafe-usage-token`、GitHubの制限の表示には`github-usage-token` / `github-usage-org`、iPhoneウィジェット向けAPIには`widget-token`（32文字以上のランダム文字列）、サーバー間参照向けの読み取りAPIには`ops-api-token`（同じく32文字以上のランダム文字列）のフィールドをアイテムへ追加してから同期する（GitHub側が未設定のままだと、デプロイでその値が空のままVPSの`.env`へ書かれる）。1Passwordのレート制限の表示には、GitHub Secretsの`OP_SERVICE_ACCOUNT_TOKEN`がそのままVPSの`.env`へ渡る（1Password側のフィールド追加は不要）
 - **ログイン通知**（#516・#625）: Signalyは廃止した。ログイン成功は `src/lib/login-notify.ts` がアクセスDBの `login_events` へ残し（直近200件・アクセス管理の「ログイン履歴」タブ）、**通常のログインは通知しない**。新しい接続元（同じメールで初めて見る接続元IP）だけを、Discordの異常通知（`DISCORD_ALERT_WEBHOOK_URL`）と管理者の端末へのWeb Pushで知らせる。端末ごとの設定（毎回／新しい接続元のみ／オフ。購読の `loginAlerts`。未設定は「新しい接続元のみ」）は通知メニューにある。他アプリのログインは `POST /api/access/v1/login-events` で報告させる（[docs/access-control.md](./docs/access-control.md)）。CI・デプロイは失敗だけをDiscordへ送る（`.github/scripts/discord-alert-notify.sh`）
 - **環境変数の渡り方**: VPS上の`.env`は`next start`（Next.js）自身が起動時に読み込む。`deploy/ecosystem.config.js`がPM2から渡しているのは`NODE_ENV`と`PORT`だけだが、それで足りている（`dotenv`は不要）。**そのため`pm2 show ops-dashboard`の環境変数一覧には`.env`の値は出てこない**（PM2が注入した分しか表示されないため）。出ていないことは値が渡っていない証拠にはならない。切り分けは`.env`の中身と、実際にAPIを叩いた結果で行う（[issue #102](https://github.com/guchi-apps/status-hub/issues/102)）
 - **Apache**: リバースプロキシ設定は`vps`リポジトリ（`apache/sites-available/admin.gucchii.com.conf`）が一次情報源。`deploy/apache-vhost.example.conf`は参考用の雛形

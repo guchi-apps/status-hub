@@ -102,3 +102,11 @@ export function getProviderEntry(
     current.inflight = run
     return run
 }
+
+/**
+ * 提供元のキャッシュを丸ごと捨てる（再ログインでトークンを差し替えた直後。#700）。
+ * 進行中の古い取得は切り離した入れ物へ書くため、新しいキャッシュには混ざらない。
+ */
+export function dropProviderCache(id: AiProviderId): void {
+    caches.delete(id)
+}

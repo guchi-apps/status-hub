@@ -1,0 +1,6 @@
+[
+  { "app": "Morrow", "url": "http://127.0.0.1:3103/api/ai-usage" },
+  { "app": "WorkRelay", "url": "https://research-desk.gucchii.com/api/internal/ai-usage" },
+  { "app": "YoteiFlow", "url": "https://dayspan.gucchii.com/api/internal/ai-usage" },
+  { "app": "Asset Manager", "url": "https://asset.gucchii.com/api/ai-usage" }
+]

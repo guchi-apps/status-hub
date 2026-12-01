@@ -180,6 +180,16 @@ describe("appMetric / sortAppsByMetric（#498）", () => {
         assert.equal(appMetric(none, "last24h", "tokens").value, null)
     })
 
+    it("期間内に呼び出しの無いアプリは不明（null）ではなく0（#702）", () => {
+        const idle = app("idle", [feature("a", "unknown-model", totals(0, { costUsd: null, inputTokens: null, outputTokens: null }))])
+        for (const metric of ["cost", "calls", "tokens"] as const) {
+            const value = appMetric(idle, "last24h", metric)
+            assert.equal(value.value, 0)
+            assert.equal(value.partial, false)
+        }
+        assert.equal(appMetric(app("empty", []), "last24h", "cost").value, 0)
+    })
+
     it("取得できなかったアプリは並べ替えても最後", () => {
         const sorted = sortAppsByMetric(summarizeApps([app("broken", [], "error"), cheap], "last24h"), "last24h", "cost")
         assert.equal(sorted.at(-1)?.app.app, "broken")

@@ -207,6 +207,8 @@ export interface AiProviderUsage {
      * 過ぎると再ログインしてトークンを差し替えるしかない（#641）
      */
     refreshTokenExpiresAt?: string
+    /** 認証が切れていて、再ログインしないと直らない（#700）。429や通信エラーでは付けない */
+    needsRelogin?: boolean
 }
 
 export interface AiUsageSnapshot {

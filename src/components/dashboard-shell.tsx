@@ -579,7 +579,7 @@ export function DashboardShell({
 
                 {activeTab === "usage" && (
                     <div className="space-y-5">
-                        <AiUsage />
+                        <AiUsage isAdmin={isAdmin} />
                         <AiAppUsage />
                         <GitHubUsage />
                         <OnePasswordUsage />

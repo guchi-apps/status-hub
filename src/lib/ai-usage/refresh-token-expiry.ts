@@ -48,9 +48,9 @@ export function describeRefreshTokenExpiry(expiresAtIso: string | undefined, now
 
     const when = formatRefreshTokenExpiresAt(expiresAt)
     if (stage === "expired") {
-        return `リフレッシュトークンの有効期限（${when}）を過ぎています。再ログインしてトークンを差し替えてください`
+        return `リフレッシュトークンの有効期限（${when}）を過ぎています。再ログインしてください`
     }
 
     const days = Math.ceil((expiresAt - now) / DAY_MS)
-    return `リフレッシュトークンはあと${days}日（${when}）で失効します。それまでに再ログインしてトークンを差し替えてください`
+    return `リフレッシュトークンはあと${days}日（${when}）で失効します。それまでに再ログインしてください`
 }

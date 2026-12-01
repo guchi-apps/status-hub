@@ -24,6 +24,10 @@ export interface StoredTokens {
      * ローテーションしても延びない絶対期限（約4週間）がある（#641）。提供元が返したときだけ持つ
      */
     refreshTokenExpiresAt?: number
+    /** 画面の再ログインで得たトークンなら "relogin"（#700）。更新をまたいで持ち越す */
+    source?: "relogin"
+    /** 画面の再ログインで分かったChatGPTのアカウントID（#700） */
+    accountId?: string
 }
 
 export type TokenState = Partial<Record<TokenProvider, StoredTokens>>
@@ -47,6 +51,8 @@ export interface AccessToken {
      * （アクセストークンが有効な間は更新が走らず、応答から期限を得られないため）
      */
     refreshTokenExpiresAt?: number
+    /** 画面の再ログインで保存したアカウントID。無ければ呼び出し元が環境変数を使う */
+    accountId?: string
 }
 
 export interface GetAccessTokenOptions {
@@ -68,9 +74,9 @@ export class RefreshTokenRevokedError extends Error {
     /** 提供元が返した本文。原因の切り分け用にログへ残す */
     readonly detail: string
 
-    constructor(providerName: string, envKey: string, detail: string) {
+    constructor(providerName: string, detail: string) {
         super(
-            `リフレッシュトークンが失効しています（有効期限切れの可能性があります）。${providerName}へ再ログインして ${envKey} を更新してください（手順はREADMEの「認証情報の取得方法」）`
+            `リフレッシュトークンが失効しています（有効期限切れの可能性があります）。利用枠タブの「再ログイン」から${providerName}へログインし直してください`
         )
         this.name = "RefreshTokenRevokedError"
         this.detail = detail
@@ -149,6 +155,58 @@ function isFresh(tokens: StoredTokens): boolean {
 }
 
 /**
+ * 保存済みの内容がいまも使えるか。環境変数が差し替わった（=手でトークンを入れ替えた）なら使わない。
+ * 環境変数が無い環境では、画面の再ログインで保存したものだけを使う。
+ */
+function isUsableEntry(stored: StoredTokens | undefined, envRefreshToken: string): stored is StoredTokens {
+    if (!stored) return false
+    if (stored.seededFrom === envRefreshToken) return true
+    return envRefreshToken === "" && stored.source === "relogin"
+}
+
+/** 使えるリフレッシュトークンがあるか（環境変数、または画面の再ログインで保存したもの） */
+export async function hasRefreshToken(provider: TokenProvider, envRefreshToken: string): Promise<boolean> {
+    if (envRefreshToken) return true
+    return isUsableEntry((await readState())[provider], envRefreshToken)
+}
+
+export interface ReloginTokens {
+    accessToken: string
+    refreshToken: string
+    expiresInSeconds?: number
+    refreshTokenExpiresAt?: number
+    accountId?: string
+}
+
+/**
+ * 画面の再ログインで得たトークンを保存する（#700）。以前の内容（失効予定を含む）は丸ごと置き換える。
+ * `seededFrom` はいまの環境変数の値にして、環境変数が変わらない間はこちらを使い続ける。
+ */
+export async function saveReloginTokens(
+    provider: TokenProvider,
+    envRefreshToken: string,
+    tokens: ReloginTokens
+): Promise<void> {
+    return serialize(async () => {
+        const state = await readState()
+        state[provider] = {
+            seededFrom: envRefreshToken,
+            source: "relogin",
+            refreshToken: tokens.refreshToken,
+            accessToken: tokens.accessToken,
+            expiresAt: toExpiresAt(tokens.expiresInSeconds),
+            refreshTokenExpiresAt: tokens.refreshTokenExpiresAt,
+            accountId: tokens.accountId,
+        }
+        await writeState(state)
+    })
+}
+
+function toExpiresAt(expiresInSeconds: number | undefined): number | undefined {
+    return expiresInSeconds !== undefined ? Date.now() + expiresInSeconds * 1000 : undefined
+}
+
+/**
  * 有効なアクセストークンを返す。
  * 保存済みのものが期限切れなら `refresh` を呼び、返ってきたトークンを保存する。
  */
@@ -163,10 +221,9 @@ export async function getAccessToken(
         const stored = state[provider]
 
         // 環境変数のリフレッシュトークンが差し替わった（=再ログインした）なら保存済みの値は捨てる
-        const entry: StoredTokens =
-            stored && stored.seededFrom === envRefreshToken
-                ? stored
-                : { seededFrom: envRefreshToken, refreshToken: envRefreshToken }
+        const entry: StoredTokens = isUsableEntry(stored, envRefreshToken)
+            ? stored
+            : { seededFrom: envRefreshToken, refreshToken: envRefreshToken }
 
         const invalidated = invalidate !== undefined && entry.accessToken === invalidate
 
@@ -175,6 +232,7 @@ export async function getAccessToken(
                 accessToken: entry.accessToken as string,
                 refreshed: false,
                 refreshTokenExpiresAt: entry.refreshTokenExpiresAt,
+                accountId: entry.accountId,
             }
         }
 
@@ -189,6 +247,8 @@ export async function getAccessToken(
             // 有効なトークンまで巻き添えに失効させられかねないため、やり直さない。
             if (!(error instanceof RefreshTokenRevokedError)) throw error
             if (entry.refreshToken === envRefreshToken) throw error
+            // 画面で再ログインした後の環境変数は古いトークンなので送らない（再利用検知を避ける）
+            if (entry.source === "relogin" || !envRefreshToken) throw error
             result = await refresh(envRefreshToken)
         }
 
@@ -197,17 +257,14 @@ export async function getAccessToken(
         const refreshTokenExpiresAt = result.refreshTokenExpiresAt ?? entry.refreshTokenExpiresAt
 
         state[provider] = {
-            seededFrom: envRefreshToken,
+            ...entry,
             refreshToken: result.refreshToken ?? entry.refreshToken,
             accessToken: result.accessToken,
-            expiresAt:
-                result.expiresInSeconds !== undefined
-                    ? Date.now() + result.expiresInSeconds * 1000
-                    : undefined,
+            expiresAt: toExpiresAt(result.expiresInSeconds),
             refreshTokenExpiresAt,
         }
         await writeState(state)
 
-        return { accessToken: result.accessToken, refreshed: true, refreshTokenExpiresAt }
+        return { accessToken: result.accessToken, refreshed: true, refreshTokenExpiresAt, accountId: entry.accountId }
     })
 }
