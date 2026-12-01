@@ -184,7 +184,8 @@ export function appMetric(app: AiAppUsageApp, period: AiAppPeriod, metric: AppMe
 
     const segments = [...byModel.entries()].map(([model, value]) => ({ model, value })).sort((a, b) => b.value - a.value)
     return {
-        value: known ? segments.reduce((sum, segment) => sum + segment.value, 0) : null,
+        // 期間内に呼び出しが無い（数えた行も不明な行も無い）のは0で、不明ではない（#702）
+        value: known ? segments.reduce((sum, segment) => sum + segment.value, 0) : unknown.size === 0 ? 0 : null,
         partial,
         segments,
         unknownModels: [...unknown],
