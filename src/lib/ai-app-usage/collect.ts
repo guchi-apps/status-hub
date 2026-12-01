@@ -86,7 +86,7 @@ interface CollectInput {
     sources: AiAppUsageSource[]
     /** 連携先へ送るBearerトークン。無ければ連携先は読みにいかない */
     token: string | undefined
-    /** 既存のTypeSafe連携の結果。`AI_APP_USAGE_SOURCES` に issue-deck が無いときだけ使う */
+    /** 既存のTypeSafe連携の結果。連携先に issue-deck が無いときだけ使う */
     typesafe: AiProviderUsage | null
 }
 
