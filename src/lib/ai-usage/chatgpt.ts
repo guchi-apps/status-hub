@@ -4,6 +4,7 @@ import { getProviderEntry, type ProviderCacheEntry, type ProviderFetchResult } f
 import {
     describeRefreshFailure,
     getAccessToken,
+    hasRefreshToken,
     isInvalidGrantResponse,
     RefreshTokenRevokedError,
     type AccessToken,
@@ -16,11 +17,11 @@ import type { AiProviderCredit, AiProviderUsage, AiUsageWindow } from "@/types/a
  * 公式に文書化されたAPIではないため、仕様変更で壊れうる前提で扱う。
  */
 const USAGE_URL = "https://chatgpt.com/backend-api/wham/usage"
-const TOKEN_URL = "https://auth.openai.com/oauth/token"
-const OAUTH_CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann"
+export const TOKEN_URL = "https://auth.openai.com/oauth/token"
+export const OAUTH_CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann"
 
-/** 失効したときに画面へ出す、差し替える対象の環境変数名 */
-const REFRESH_TOKEN_ENV_KEY = "OPENAI_CHATGPT_REFRESH_TOKEN"
+/** 初期値のリフレッシュトークンを渡す環境変数名 */
+export const REFRESH_TOKEN_ENV_KEY = "OPENAI_CHATGPT_REFRESH_TOKEN"
 
 /** リフレッシュのレスポンスに有効期限が入らないため、JWTから読めなかったときの既定値 */
 const FALLBACK_TOKEN_TTL_SECONDS = 15 * 60
@@ -75,7 +76,7 @@ const PLAN_LABELS: Record<string, string> = {
 }
 
 /** JWT の exp クレームから有効期間（秒）を読む。読めなければ undefined */
-function readExpiresInSeconds(accessToken: string): number | undefined {
+export function readExpiresInSeconds(accessToken: string): number | undefined {
     const payload = accessToken.split(".")[1]
     if (!payload) return undefined
 
@@ -107,7 +108,7 @@ async function refreshAccessToken(refreshToken: string): Promise<RefreshResult> 
     if (!res.ok) {
         const body = await readErrorBody(res)
         if (isInvalidGrantResponse(res.status, body)) {
-            throw new RefreshTokenRevokedError("ChatGPT", REFRESH_TOKEN_ENV_KEY, body)
+            throw new RefreshTokenRevokedError("ChatGPT", body)
         }
         throw new Error(`トークンの更新に失敗しました (${res.status}): ${body}`)
     }
@@ -227,7 +228,7 @@ function readDetail(body: string): string | null {
  */
 function describeUsageError(status: number, body: string): string {
     if (status === 401) {
-        return `認証されませんでした (401)。ChatGPTへ再ログインして ${REFRESH_TOKEN_ENV_KEY} を更新してください`
+        return "認証されませんでした (401)。「再ログイン」からログインし直してください"
     }
 
     const detail = readDetail(body)
@@ -244,29 +245,32 @@ async function fetchChatGptUsage(): Promise<ProviderFetchResult> {
         windows: [],
     }
 
-    const refreshToken = process.env[REFRESH_TOKEN_ENV_KEY]
-    const accountId = process.env.OPENAI_CHATGPT_ACCOUNT_ID
-
-    if (!refreshToken || !accountId) {
-        return {
-            usage: {
-                ...base,
-                status: "unconfigured",
-                message: `${REFRESH_TOKEN_ENV_KEY} / OPENAI_CHATGPT_ACCOUNT_ID が未設定です`,
-            },
-        }
+    const refreshToken = process.env[REFRESH_TOKEN_ENV_KEY] ?? ""
+    const envAccountId = process.env.OPENAI_CHATGPT_ACCOUNT_ID
+    const unconfigured: ProviderFetchResult = {
+        usage: {
+            ...base,
+            status: "unconfigured",
+            message: `${REFRESH_TOKEN_ENV_KEY} / OPENAI_CHATGPT_ACCOUNT_ID が未設定です`,
+        },
     }
+
+    if (!(await hasRefreshToken("chatgpt", refreshToken))) return unconfigured
 
     let token: AccessToken
     try {
         token = await getAccessToken("chatgpt", refreshToken, refreshAccessToken)
     } catch (error) {
         console.error("ChatGPT usage: トークン更新に失敗", error)
+        const revoked = error instanceof RefreshTokenRevokedError
         return {
-            usage: { ...base, status: "error", message: describeRefreshFailure(error) },
-            permanent: error instanceof RefreshTokenRevokedError,
+            usage: { ...base, status: "error", message: describeRefreshFailure(error), needsRelogin: revoked || undefined },
+            permanent: revoked,
         }
     }
+
+    const accountId = token.accountId ?? envAccountId
+    if (!accountId) return unconfigured
 
     try {
         let res = await requestUsage(token.accessToken, accountId)
@@ -282,9 +286,15 @@ async function fetchChatGptUsage(): Promise<ProviderFetchResult> {
                 })
             } catch (error) {
                 console.error("ChatGPT usage: 401 を受けたあとのトークン更新に失敗", error)
+                const revoked = error instanceof RefreshTokenRevokedError
                 return {
-                    usage: { ...base, status: "error", message: describeRefreshFailure(error) },
-                    permanent: error instanceof RefreshTokenRevokedError,
+                    usage: {
+                        ...base,
+                        status: "error",
+                        message: describeRefreshFailure(error),
+                        needsRelogin: revoked || undefined,
+                    },
+                    permanent: revoked,
                 }
             }
 
@@ -299,6 +309,7 @@ async function fetchChatGptUsage(): Promise<ProviderFetchResult> {
                     ...base,
                     status: "error",
                     denied: isPermissionStatus(res.status) || undefined,
+                    needsRelogin: res.status === 401 || undefined,
                     message: describeUsageError(res.status, body),
                 },
             }

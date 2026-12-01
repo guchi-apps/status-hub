@@ -4,6 +4,7 @@ import { getProviderEntry, type ProviderCacheEntry, type ProviderFetchResult } f
 import {
     describeRefreshFailure,
     getAccessToken,
+    hasRefreshToken,
     isInvalidGrantResponse,
     RefreshTokenRevokedError,
     type AccessToken,
@@ -21,15 +22,15 @@ export const CLAUDE_USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
 const PROFILE_URL = "https://api.anthropic.com/api/oauth/profile"
 
 /** トークンエンドポイントは console.anthropic.com から platform.claude.com へ移行済み。念のため両方試す */
-const TOKEN_URLS = [
+export const TOKEN_URLS = [
     "https://platform.claude.com/v1/oauth/token",
     "https://console.anthropic.com/v1/oauth/token",
 ]
 
-const OAUTH_CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
+export const OAUTH_CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
 
-/** 失効したときに画面へ出す、差し替える対象の環境変数名 */
-const REFRESH_TOKEN_ENV_KEY = "ANTHROPIC_OAUTH_REFRESH_TOKEN"
+/** 初期値のリフレッシュトークンを渡す環境変数名 */
+export const REFRESH_TOKEN_ENV_KEY = "ANTHROPIC_OAUTH_REFRESH_TOKEN"
 
 /**
  * このヘッダーが無いと 401 が返る。バージョン文字列が変わると無言で 401 になるため、
@@ -92,7 +93,7 @@ interface ProfileResponse {
     } | null
 }
 
-interface TokenResponse {
+export interface TokenResponse {
     access_token?: string
     refresh_token?: string
     expires_in?: number
@@ -125,7 +126,7 @@ export function parseRefreshTokenExpiresAt(data: TokenResponse, now = Date.now()
     return undefined
 }
 
-function userAgent(): string {
+export function userAgent(): string {
     return process.env.ANTHROPIC_CLIENT_USER_AGENT || DEFAULT_USER_AGENT
 }
 
@@ -164,7 +165,7 @@ async function refreshAccessToken(refreshToken: string): Promise<RefreshResult> 
         if (!res.ok) {
             const body = await readErrorBody(res)
             if (isInvalidGrantResponse(res.status, body)) {
-                throw new RefreshTokenRevokedError("Claude", REFRESH_TOKEN_ENV_KEY, body)
+                throw new RefreshTokenRevokedError("Claude", body)
             }
             throw new Error(`トークンの更新に失敗しました (${res.status}): ${body}`)
         }
@@ -195,8 +196,8 @@ export async function resolveClaudeAccessToken(
     /** 401 を受けたときに、そのとき使ったアクセストークンを渡すと期限内でも更新する */
     invalidate?: string
 ): Promise<AccessToken | null> {
-    const refreshToken = process.env[REFRESH_TOKEN_ENV_KEY]
-    if (!refreshToken) return null
+    const refreshToken = process.env[REFRESH_TOKEN_ENV_KEY] ?? ""
+    if (!(await hasRefreshToken("claude", refreshToken))) return null
 
     return getAccessToken("claude", refreshToken, refreshAccessToken, { invalidate })
 }
@@ -378,9 +379,10 @@ async function fetchClaudeUsage(): Promise<ProviderFetchResult> {
         token = await resolveClaudeAccessToken()
     } catch (error) {
         console.error("Claude usage: トークン更新に失敗", error)
+        const revoked = error instanceof RefreshTokenRevokedError
         return {
-            usage: { ...base, status: "error", message: describeRefreshFailure(error) },
-            permanent: error instanceof RefreshTokenRevokedError,
+            usage: { ...base, status: "error", message: describeRefreshFailure(error), needsRelogin: revoked || undefined },
+            permanent: revoked,
         }
     }
 
@@ -408,9 +410,15 @@ async function fetchClaudeUsage(): Promise<ProviderFetchResult> {
                 token = await resolveClaudeAccessToken(token.accessToken)
             } catch (error) {
                 console.error("Claude usage: 401 を受けたあとのトークン更新に失敗", error)
+                const revoked = error instanceof RefreshTokenRevokedError
                 return {
-                    usage: { ...base, status: "error", message: describeRefreshFailure(error) },
-                    permanent: error instanceof RefreshTokenRevokedError,
+                    usage: {
+                        ...base,
+                        status: "error",
+                        message: describeRefreshFailure(error),
+                        needsRelogin: revoked || undefined,
+                    },
+                    permanent: revoked,
                 }
             }
 
@@ -427,12 +435,13 @@ async function fetchClaudeUsage(): Promise<ProviderFetchResult> {
                     ...base,
                     status: "error",
                     denied: isPermissionStatus(res.status) || undefined,
+                    needsRelogin: res.status === 401 || undefined,
                     ...refreshTokenExpiry(token),
                     message:
                         res.status === 429
                             ? "レート制限中のため取得できませんでした"
                             : res.status === 401
-                              ? "認証されませんでした (401)。`claude login` でトークンを発行し直してください"
+                              ? "認証されませんでした (401)。「再ログイン」からログインし直してください"
                               : res.status === 403
                               ? "トークンに user:profile スコープがありません（`claude login` で発行したものを使う必要があります）"
                               : `使用状況を取得できませんでした (${res.status})`,
