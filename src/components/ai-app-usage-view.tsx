@@ -141,6 +141,7 @@ function StackBar({ name, metric, value, max }: { name: string; metric: AppMetri
     if (value.value === null) {
         return <span className="text-[11px] text-muted-foreground">{metric === "tokens" ? "トークン未集計" : "単価不明"}</span>
     }
+    const total = value.value
 
     const label = `${name} ${METRICS.find((item) => item.id === metric)?.label} ${formatMetric(metric, value.value)}（${value.segments
         .map((segment) => `${modelLabel(segment.model)} ${formatMetric(metric, segment.value)}`)
@@ -148,12 +149,18 @@ function StackBar({ name, metric, value, max }: { name: string; metric: AppMetri
 
     return (
         <div className="h-3 overflow-hidden rounded-[3px] bg-muted" role="img" aria-label={label}>
-            <div className="flex h-full gap-px" style={{ width: `${max > 0 ? (value.value / max) * 100 : 0}%` }}>
+            {/* 値が0より大きいのに細すぎて消える棒も、最低3pxは出して「ある」と分かるようにする（#702） */}
+            <div
+                className="flex h-full gap-px"
+                style={{ width: `${max > 0 ? (value.value / max) * 100 : 0}%`, minWidth: value.value > 0 ? 3 : undefined }}
+            >
                 {value.segments.map((segment) => (
                     <span
                         key={segment.model}
                         className="h-full"
-                        style={{ flexGrow: segment.value, flexBasis: 0, backgroundColor: modelColor(segment.model) }}
+                        // flex-grow の合計が1未満だと空き幅のその割合しか伸びないため、金額（$0.74 など）を
+                        // そのまま渡さず、アプリ内の割合（合計1）にする（#702）
+                        style={{ flexGrow: total > 0 ? segment.value / total : 0, flexBasis: 0, backgroundColor: modelColor(segment.model) }}
                         title={`${modelLabel(segment.model)} ${formatMetric(metric, segment.value)}`}
                     />
                 ))}
