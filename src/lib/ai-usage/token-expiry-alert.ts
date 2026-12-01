@@ -85,7 +85,7 @@ export async function runTokenExpiryAlerts({
         const stored = tokens[provider.id]
         const expiresAt = stored?.refreshTokenExpiresAt
         if (!stored || typeof expiresAt !== "number") continue
-        if (stored.seededFrom !== process.env[provider.envKey]) continue
+        if (stored.seededFrom !== (process.env[provider.envKey] ?? "")) continue
 
         const stage = refreshTokenExpiryStage(expiresAt, now)
         if (!stage) continue
@@ -98,7 +98,7 @@ export async function runTokenExpiryAlerts({
             title: `${provider.name}のリフレッシュトークンが${describeStage(stage)}`,
             description:
                 `失効予定: ${formatRefreshTokenExpiresAt(expiresAt)}（日本時間）。` +
-                `${provider.name}へ再ログインして ${provider.envKey} を差し替えてください（手順はStatusHubのREADME「認証情報の取得方法」）`,
+                `StatusHubの利用枠タブの「再ログイン」から${provider.name}へログインし直してください`,
         })
         if (!delivered) continue
 

@@ -1,5 +1,10 @@
 "use client"
 
+import { useCallback, useState } from "react"
+import { RefreshCw } from "lucide-react"
+import { AiReloginDialog } from "@/components/ai-relogin-dialog"
+import { Button } from "@/components/ui/button"
+
 import { useDashboardData } from "@/components/dashboard-data"
 import { AiUsageHistory } from "@/components/ai-usage-history"
 import { ClaudeCreditLedger } from "@/components/claude-credit-ledger"
@@ -154,8 +159,15 @@ function MeteredUsage({ usage }: { usage: AiProviderMeteredUsage }) {
     )
 }
 
-function ProviderCard({ provider, now }: { provider: AiProviderUsage; now: number }) {
+function ProviderCard({ provider, now, isAdmin }: { provider: AiProviderUsage; now: number; isAdmin: boolean }) {
     const expiryNotice = describeRefreshTokenExpiry(provider.refreshTokenExpiresAt, now)
+    const reloginProvider = provider.id === "typesafe" ? null : provider.id
+    const canRelogin = isAdmin && reloginProvider !== null
+    // 失効が近い・切れたときは目立たせ、普段はカードの末尾に控えめに置く（#700）
+    const urgent = Boolean(expiryNotice || provider.needsRelogin)
+    // ダイアログは差し替え後に注記が消えても閉じないよう、ボタンの位置と切り離して持つ
+    const [reloginOpen, setReloginOpen] = useState(false)
+    const closeRelogin = useCallback(() => setReloginOpen(false), [])
 
     return (
         <DashboardCard className="h-full flex flex-col gap-3 px-3 py-3 sm:px-4 sm:py-4">
@@ -185,10 +197,17 @@ function ProviderCard({ provider, now }: { provider: AiProviderUsage; now: numbe
                 </p>
             )}
 
-            {expiryNotice && (
-                <p role="status" className="text-[11px] sm:text-xs text-amber-400">
-                    {expiryNotice}
-                </p>
+            {(expiryNotice || (canRelogin && urgent)) && (
+                <div className="space-y-2 rounded-lg border border-amber-400/40 px-3 py-2.5">
+                    <p role="status" className="text-[11px] sm:text-xs text-amber-400">
+                        {expiryNotice ?? "認証が切れています。再ログインすると取得を再開します"}
+                    </p>
+                    {canRelogin && (
+                        <Button type="button" size="sm" className="w-full" onClick={() => setReloginOpen(true)}>
+                            {provider.name}に再ログイン
+                        </Button>
+                    )}
+                </div>
             )}
 
             {provider.windowHistory && <AiUsageHistory history={provider.windowHistory} now={now} />}
@@ -208,11 +227,30 @@ function ProviderCard({ provider, now }: { provider: AiProviderUsage; now: numbe
                         ))}
                 </div>
             )}
+
+            {canRelogin && !urgent && (
+                <div className={`flex justify-end border-t border-border pt-1.5 ${provider.credit ? "" : "mt-auto"}`}>
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 px-2 text-xs"
+                        onClick={() => setReloginOpen(true)}
+                    >
+                        <RefreshCw aria-hidden />
+                        再ログイン
+                    </Button>
+                </div>
+            )}
+
+            {reloginOpen && reloginProvider && (
+                <AiReloginDialog provider={reloginProvider} name={provider.name} onClose={closeRelogin} />
+            )}
         </DashboardCard>
     )
 }
 
-export function AiUsage() {
+export function AiUsage({ isAdmin = false }: { isAdmin?: boolean }) {
     const { aiUsage: snapshot, now } = useDashboardData()
 
     if (!snapshot) {
@@ -252,7 +290,7 @@ export function AiUsage() {
                 {snapshot.providers
                     .filter((provider) => provider.id !== "typesafe" || provider.status !== "unconfigured")
                     .map((provider) => (
-                        <ProviderCard key={provider.id} provider={provider} now={now} />
+                        <ProviderCard key={provider.id} provider={provider} now={now} isAdmin={isAdmin} />
                     ))}
             </div>
         </section>
