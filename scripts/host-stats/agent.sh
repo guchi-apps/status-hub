@@ -47,12 +47,16 @@
 #                           未設定なら項目ごと送らず、依頼も受け付けない
 #   HOST_STATS_CLEANUP_USER 任意（上を設定するなら必須）。キャッシュの持ち主のユーザー名。見込み容量を測る対象を決める。
 #                           削除そのものは掃除ユニット（ops-dashboard-host-stats-cleanup.service の User=）の権限で行う
+#   HOST_STATS_APT_UPGRADE  任意。1 にすると、更新できるパッケージの一覧を送り、ダッシュボードの
+#                           「システム更新」欄からの依頼を受け付ける（#722）。未設定なら項目ごと送らない
 #
 # `--print` を付けて実行すると、送信せずに組み立てたJSONを表示する（設置時の確認用）。
 # `--measure-disk` を付けて実行すると、HOST_STATS_DISK_WATCH_PATHS の各場所を du してキャッシュへ
 # 書くだけで送信はしない（ops-dashboard-host-stats-disk.timer から1時間ごとに呼ぶ）。
 # `--cleanup` を付けて実行すると、ダッシュボードから届いた掃除の依頼を実行する
 # （ops-dashboard-host-stats-cleanup.path から、持ち主のユーザーで呼ぶ。#657）。
+# `--apt-upgrade` を付けて実行すると、ダッシュボードから届いたシステム更新の依頼を実行する
+# （ops-dashboard-host-stats-apt.path から root で呼ぶ。#722）。
 
 set -euo pipefail
 
@@ -88,11 +92,15 @@ MAX_APPS=30
 # 場所別のディスク使用量で送る場所の上限。ダッシュボード側の上限と合わせる
 MAX_DISK_WATCH=10
 
-# `--cleanup`（掃除ユニット）は送信しないうえ、トークンを読ませないよう EnvironmentFile を渡さずに動かす
-if [ "${1:-}" != "--cleanup" ]; then
-    : "${OPS_DASHBOARD_URL:?OPS_DASHBOARD_URL が未設定です}"
-    : "${HOST_STATS_TOKEN:?HOST_STATS_TOKEN が未設定です}"
-fi
+# `--cleanup`（掃除ユニット）と `--apt-upgrade`（更新ユニット）は送信しないうえ、
+# トークンを読ませないよう EnvironmentFile を渡さずに動かす
+case "${1:-}" in
+    --cleanup | --apt-upgrade) ;;
+    *)
+        : "${OPS_DASHBOARD_URL:?OPS_DASHBOARD_URL が未設定です}"
+        : "${HOST_STATS_TOKEN:?HOST_STATS_TOKEN が未設定です}"
+        ;;
+esac
 DISK_PATHS="${HOST_STATS_DISK_PATHS:-/}"
 SERVICES="${HOST_STATS_SERVICES:-}"
 TIMERS="${HOST_STATS_TIMERS:-}"
@@ -112,6 +120,11 @@ CLEANUP_USER="${HOST_STATS_CLEANUP_USER:-}"
 # 依頼ファイルは送信側（root）の置き場、結果ファイルは掃除ユニット（持ち主）の置き場に置き、互いに読むだけにする
 CLEANUP_REQUEST_FILE="${HOST_STATS_CLEANUP_REQUEST_FILE:-/var/lib/ops-dashboard-host-stats/cleanup-request}"
 CLEANUP_RESULT_FILE="${HOST_STATS_CLEANUP_RESULT_FILE:-/var/lib/ops-dashboard-host-stats-cleanup/cleanup-result.tsv}"
+# システム更新（#722）。依頼ファイルは送信側の置き場、結果ファイルは更新ユニットの置き場に置く
+APT_UPGRADE_ENABLED="${HOST_STATS_APT_UPGRADE:-}"
+APT_REQUEST_FILE="${HOST_STATS_APT_REQUEST_FILE:-/var/lib/ops-dashboard-host-stats/apt-request}"
+APT_RESULT_FILE="${HOST_STATS_APT_RESULT_FILE:-/var/lib/ops-dashboard-host-stats-apt/result.tsv}"
+APT_UNIT="ops-dashboard-host-stats-apt.service"
 
 HOSTNAME_VALUE="$(hostname)"
 HOST_ID="${HOST_STATS_ID:-$(printf '%s' "$HOSTNAME_VALUE" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9_-' '-' | sed 's/-*$//')}"
@@ -1132,7 +1145,7 @@ os_name() {
 }
 
 build_payload() {
-    local swap temperature tmux_output tmux_sessions tmux_total timers apps disk_watch sensors cleanup cpu_model cpu_threads
+    local swap temperature tmux_output tmux_sessions tmux_total timers apps disk_watch sensors cleanup apt_upgrade cpu_model cpu_threads
     collect_samples
     swap="$(collect_swap)"
     temperature="$(collect_temperature)"
@@ -1156,6 +1169,9 @@ build_payload() {
 
     # HOST_STATS_CLEANUP_TARGETS 未設定のホストでは空になり、項目ごと送らない（#657）
     cleanup="$(collect_cleanup)"
+
+    # HOST_STATS_APT_UPGRADE を有効にしていないホストでは空になり、項目ごと送らない（#722）
+    apt_upgrade="$(collect_apt_upgrade)"
 
     printf '{'
     printf '"version":%d,' "$PAYLOAD_VERSION"
@@ -1187,6 +1203,7 @@ build_payload() {
     [ -z "$apps" ] || printf '"apps":%s,' "$apps"
     [ -z "$disk_watch" ] || printf '"diskWatch":%s,' "$disk_watch"
     [ -z "$cleanup" ] || printf '"cleanup":%s,' "$cleanup"
+    [ -z "$apt_upgrade" ] || printf '"aptUpgrade":%s,' "$apt_upgrade"
     printf '"services":%s' "$(collect_services)"
     [ -z "$timers" ] || printf ',"timers":%s' "$timers"
     [ -z "$sensors" ] || printf ',"sensors":%s' "$sensors"
@@ -1619,6 +1636,211 @@ run_cleanup() {
     done < <(cat "$CLEANUP_REQUEST_FILE" 2>/dev/null)
 }
 
+# ---------------------------------------------------------------------------
+# システム更新（#722）
+#
+# ダッシュボードの「システム更新」欄から、apt の通常更新を適用する。流れは掃除（#657）と同じ。
+#
+#   1. 送信（root・毎分）: 更新できる一覧を送る。応答の "aptUpgradeRequest":<依頼時刻> を依頼ファイルへ書く
+#      （送信ユニットは ProtectSystem=strict のため、ここでは apt を実行できない）
+#   2. ops-dashboard-host-stats-apt.path が依頼ファイルの変更で更新ユニットを起こす
+#   3. 更新（`--apt-upgrade`・root）: apt-get update → upgrade を実行し、結果を APT_RESULT_FILE へ書く
+#   4. 送信が結果を "aptUpgrade.lastRun" として送り、ダッシュボードが依頼を完了にする
+#
+# **画面から渡るのは依頼時刻だけで、実行するコマンドはここに固定してある。** パッケージ名や
+# オプションを応答から受け取る形にしないこと。`upgrade --with-new-pkgs` はパッケージを削除しない
+# ---------------------------------------------------------------------------
+
+# 送るパッケージの上限。ダッシュボード側の上限と合わせる
+MAX_APT_PACKAGES=50
+
+# 一覧を取り直すまでの秒数
+APT_LIST_INTERVAL=3600
+
+# これより古い依頼は実行しない（ユニットを後から手で起こしても、昔の依頼で更新が走らないように）
+APT_REQUEST_MAX_AGE_SECONDS=3600
+
+# apt-get の模擬実行の出力を、1行目が「総数<TAB>保留数」、以降が「名前<TAB>現在の版<TAB>次の版」にする
+parse_apt_simulation() {
+    awk -v max="$MAX_APT_PACKAGES" '
+        $1 == "Inst" {
+            total++
+            if (total > max) next
+            from = "-"; to = "-"; rest = $0
+            if (match(rest, /^Inst [^ ]+ \[[^]]*\]/)) {
+                from = substr(rest, RSTART, RLENGTH)
+                sub(/^Inst [^ ]+ \[/, "", from); sub(/\]$/, "", from)
+            }
+            if (match(rest, /\([^ )]+/)) to = substr(rest, RSTART + 1, RLENGTH - 1)
+            lines = lines $2 "\t" from "\t" to "\n"
+        }
+        / not upgraded\.$/ { held = $(NF - 2) }
+        END { printf "%d\t%d\n%s", total, held, lines }
+    '
+}
+
+# 一覧のキャッシュを必要なときだけ作り直す。apt のリストや dpkg の状態が変わった直後（更新の適用後を含む）と、
+# APT_LIST_INTERVAL を過ぎたとき。`-s` は何も変更せず、ロックも取らない
+refresh_apt_list() {
+    local cache="$1" output mtime
+    if [ -f "$cache" ]; then
+        mtime="$(stat -c %Y "$cache" 2>/dev/null || echo 0)"
+        if [ $(($(date +%s) - mtime)) -lt "$APT_LIST_INTERVAL" ] &&
+            ! [ /var/lib/dpkg/status -nt "$cache" ] && ! [ /var/lib/apt/lists -nt "$cache" ]; then
+            return 0
+        fi
+    fi
+
+    mkdir -p "$APP_DISK_CACHE_DIR" 2>/dev/null || return 0
+    # 失敗したら古い一覧を残さない（適用済みのパッケージを「更新できる」と出し続けないため）
+    if ! output="$(LC_ALL=C apt-get -s upgrade --with-new-pkgs 2>/dev/null)"; then
+        rm -f "$cache" 2>/dev/null || true
+        return 0
+    fi
+    printf '%s\n' "$output" | parse_apt_simulation >"$cache.tmp" 2>/dev/null && mv "$cache.tmp" "$cache" || true
+}
+
+# 結果ファイル（依頼時刻<TAB>状態<TAB>開始<TAB>終了<TAB>更新数<TAB>保留数<TAB>理由）の1行を返す
+read_apt_result() {
+    head -n 1 "$APT_RESULT_FILE" 2>/dev/null || true
+}
+
+apt_last_run_json() {
+    local line requested status started finished upgraded held message state
+    line="$(read_apt_result)"
+    [ -n "$line" ] || return 0
+
+    # 「実行中」なのにユニットが動いていなければ、途中で止まっている（再起動・強制終了）。
+    # 読んだ直後に終わった場合を取り違えないよう、止まっていたら読み直してから判断する
+    if [[ "$line" == *$'\t'running$'\t'* ]]; then
+        state="$(systemctl is-active "$APT_UNIT" 2>/dev/null || true)"
+        case "$state" in
+            active | activating) ;;
+            *)
+                line="$(read_apt_result)"
+                line="${line/$'\t'running$'\t'/$'\t'interrupted$'\t'}"
+                ;;
+        esac
+    fi
+
+    IFS=$'\t' read -r requested status started finished upgraded held message < <(printf '%s\n' "$line")
+    if [ "$status" = "interrupted" ]; then
+        status="failed"
+        message="更新が途中で止まりました"
+    fi
+    [[ "$requested" =~ ^[0-9]{10,16}$ ]] && [[ "$status" =~ ^(running|ok|failed)$ ]] || return 0
+
+    printf '{"requestedAt":%s,"status":"%s"' "$requested" "$status"
+    [[ "$started" =~ ^[0-9]+$ ]] && printf ',"startedAt":"%s"' "$(epoch_to_iso8601 "$started")"
+    [[ "$finished" =~ ^[0-9]+$ ]] && printf ',"finishedAt":"%s"' "$(epoch_to_iso8601 "$finished")"
+    [[ "$upgraded" =~ ^[0-9]+$ ]] && printf ',"upgraded":%s' "$upgraded"
+    [[ "$held" =~ ^[0-9]+$ ]] && printf ',"held":%s' "$held"
+    [ -z "$message" ] || [ "$message" = "-" ] || printf ',"message":"%s"' "$(json_escape "$message")"
+    printf '}'
+}
+
+# 送るペイロードの "aptUpgrade"。有効にしていないホストでは何も返さず、項目ごと送らない
+collect_apt_upgrade() {
+    local cache total held name from to first=1 run
+    [ "$APT_UPGRADE_ENABLED" = "1" ] && command -v apt-get >/dev/null 2>&1 || return 0
+
+    cache="$APP_DISK_CACHE_DIR/apt-list.tsv"
+    refresh_apt_list "$cache"
+
+    # 一覧を作れなかったときは total を送らない（0件＝最新と取り違えさせない）
+    printf '{"packages":['
+    if [ -r "$cache" ]; then
+        while IFS=$'\t' read -r name from to; do
+            [ -n "$name" ] || continue
+            [ "$first" -eq 1 ] || printf ','
+            first=0
+            printf '{"name":"%s","to":"%s"' "$(json_escape "${name:0:80}")" "$(json_escape "${to:0:64}")"
+            [ "$from" = "-" ] || printf ',"from":"%s"' "$(json_escape "${from:0:64}")"
+            printf '}'
+        done < <(tail -n +2 "$cache")
+    fi
+    printf ']'
+    if [ -r "$cache" ]; then
+        IFS=$'\t' read -r total held < <(head -n 1 "$cache")
+        printf ',"total":%d,"held":%d' "${total:-0}" "${held:-0}"
+        printf ',"listedAt":"%s"' "$(epoch_to_iso8601 "$(stat -c %Y "$cache")")"
+    fi
+    run="$(apt_last_run_json)"
+    [ -z "$run" ] || printf ',"lastRun":%s' "$run"
+    printf '}'
+}
+
+# 応答の "aptUpgradeRequest" を依頼ファイルへ書く（送信側）。受け取るのは数字だけ
+queue_apt_upgrade() {
+    local body="$1" requested
+    [ "$APT_UPGRADE_ENABLED" = "1" ] || return 0
+
+    requested="$(printf '%s' "$body" | grep -oE '"aptUpgradeRequest":[0-9]{10,16}' | head -n 1 | cut -d: -f2 || true)"
+    [ -n "$requested" ] || return 0
+
+    mkdir -p "$(dirname "$APT_REQUEST_FILE")"
+    # mv で置き換えると .path（PathModified）が拾わないことがあるため、同じファイルへ書き込む
+    printf '%s\n' "$requested" >"$APT_REQUEST_FILE"
+}
+
+write_apt_result() {
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$@" >"$APT_RESULT_FILE.tmp"
+    chmod 644 "$APT_RESULT_FILE.tmp"
+    mv "$APT_RESULT_FILE.tmp" "$APT_RESULT_FILE"
+}
+
+# `--apt-upgrade` の本体。更新ユニット（root）から .path 経由で呼ばれる
+run_apt_upgrade() {
+    local requested started log status=0 summary upgraded="-" held="-" message="-" result="ok"
+
+    requested="$(head -n 1 "$APT_REQUEST_FILE" 2>/dev/null || true)"
+    [[ "$requested" =~ ^[0-9]{10,16}$ ]] || return 0
+    # 同じ依頼をもう実行した（実行中を含む）なら何もしない
+    [ "$(read_apt_result | cut -f1)" != "$requested" ] || return 0
+    if [ $(($(date +%s) - requested / 1000)) -gt "$APT_REQUEST_MAX_AGE_SECONDS" ]; then
+        echo "依頼が古いため実行しません（${requested}）" >&2
+        return 0
+    fi
+
+    mkdir -p "$(dirname "$APT_RESULT_FILE")"
+    log="$(dirname "$APT_RESULT_FILE")/last-run.log"
+    started="$(date +%s)"
+    write_apt_result "$requested" running "$started" - - - -
+    echo "システム更新を始めます（依頼 ${requested}）" >&2
+
+    export DEBIAN_FRONTEND=noninteractive LC_ALL=C
+    {
+        apt-get -o DPkg::Lock::Timeout=600 update &&
+            apt-get -y -o DPkg::Lock::Timeout=600 \
+                -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+                upgrade --with-new-pkgs
+    } </dev/null 2>&1 | tee "$log" >&2 || status=$?
+
+    # 例: 38 upgraded, 1 newly installed, 0 to remove and 2 not upgraded.
+    summary="$(grep -E '^[0-9]+ upgraded, [0-9]+ newly installed' "$log" | tail -n 1 || true)"
+    if [ -n "$summary" ]; then
+        upgraded="$(printf '%s' "$summary" | awk '{ print $1 }')"
+        held="$(printf '%s' "$summary" | awk '{ print $(NF - 2) }')"
+    fi
+
+    if [ "$status" -ne 0 ]; then
+        result="failed"
+        if grep -qE 'Could not get lock|Unable to acquire' "$log"; then
+            message="別の apt が実行中でした"
+        elif grep -q 'dpkg was interrupted' "$log"; then
+            message="dpkg が中断されています（ホストで dpkg --configure -a が必要です）"
+        else
+            message="apt が失敗しました（終了コード ${status}）"
+        fi
+        # 失敗した回の件数は、適用できた数ではないので出さない
+        upgraded="-"
+        held="-"
+    fi
+
+    write_apt_result "$requested" "$result" "$started" "$(date +%s)" "$upgraded" "$held" "$message"
+    echo "システム更新を終えました: ${result}" >&2
+}
+
 main() {
     local payload response status body
 
@@ -1630,6 +1852,11 @@ main() {
 
     if [ "${1:-}" = "--cleanup" ]; then
         run_cleanup
+        return $?
+    fi
+
+    if [ "${1:-}" = "--apt-upgrade" ]; then
+        run_apt_upgrade
         return $?
     fi
 
@@ -1663,6 +1890,7 @@ main() {
     close_requested_sessions "$body"
     close_stale_sessions "$body"
     queue_cleanup_requests "$body"
+    queue_apt_upgrade "$body"
 }
 
 main "$@"

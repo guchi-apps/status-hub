@@ -22,8 +22,10 @@ import type { AiProviderUsage, AiUsageSnapshot, AiUsageWindow } from "@/types/ai
  * メトリクスを送るたびに取得が回るため、画面を開いていなくても5分おきに判定される。
  * 同じ枠・同じ段階は1回だけ送り、送ったことを `.data/ai-usage-alerts.json` に残す。
  * どの端末にも届かなかった通知は残さず、次の判定で送り直す（#297）。
- * 使用率が警告の閾値を大きく下回ったら送ったことを忘れる。提供元が期限前に枠をリセットしても、
- * 再び上限へ近づいたときに通知できるようにするため（#715）。
+ * 提供元が期限前に枠をリセットしても、再び上限へ近づいたときに通知できるよう、次のどちらかで
+ * 送ったことを忘れる（#715・#719）。
+ * - 使用率が警告の閾値を大きく下回った
+ * - 使い切りの記録（history.ts）が、送った後にリセットを検知した。次の観測が閾値付近まで戻っていても拾える
  */
 
 const FIVE_HOUR_SECONDS = 5 * 60 * 60
@@ -47,6 +49,8 @@ const LEVEL_RANK: Record<AlertLevel, number> = { warn: 1, full: 2 }
 interface StoredAlert {
     resetsAt: string
     level: AlertLevel
+    /** 送った日時。これより後にリセットが検知されたら送ったことを忘れる。#719より前の記録には無い */
+    sentAt?: string
 }
 
 /**
@@ -123,6 +127,12 @@ function isSameWindow(stored: StoredAlert, resetsAt: string, windowSeconds: numb
     return !Number.isNaN(shiftMs) && shiftMs < windowSeconds * 1000 * SAME_WINDOW_RATIO
 }
 
+/** 送った後に、使い切りの記録がこの枠の期限前のリセットを検知したか */
+function isResetAfterSent(stored: StoredAlert, resetDetectedAt: string | undefined): boolean {
+    if (!stored.sentAt || !resetDetectedAt) return false
+    return Date.parse(resetDetectedAt) > Date.parse(stored.sentAt)
+}
+
 /** リセット時刻を日本時間で。今日なら時刻だけ、別の日なら日付も付ける */
 function formatResetTime(resetsAt: string, now: number): string {
     const format = (date: Date, options: Intl.DateTimeFormatOptions) =>
@@ -190,7 +200,12 @@ export function evaluateUsageAlerts(
             if (!resetsAt || Number.isNaN(Date.parse(resetsAt))) continue
 
             const stored = windows[key]
-            const sent = stored && isSameWindow(stored, resetsAt, windowSeconds) ? stored.level : null
+            const sent =
+                stored &&
+                isSameWindow(stored, resetsAt, windowSeconds) &&
+                !isResetAfterSent(stored, usageWindow.resetDetectedAt)
+                    ? stored.level
+                    : null
 
             const level: AlertLevel | null =
                 usageWindow.usedPercent >= FULL_PERCENT
@@ -200,7 +215,7 @@ export function evaluateUsageAlerts(
                       : null
             if (!level || (sent && LEVEL_RANK[sent] >= LEVEL_RANK[level])) continue
 
-            windows[key] = { resetsAt, level }
+            windows[key] = { resetsAt, level, sentAt: new Date(now).toISOString() }
             alerts.push({
                 key,
                 level,

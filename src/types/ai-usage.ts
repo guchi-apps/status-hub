@@ -185,6 +185,46 @@ export interface AiWeeklyMultiple {
     lowerBound: boolean
 }
 
+/**
+ * サブスクプランに付く月次APIクレジット（Claudeのみ。#711）。残高を返すAPIが無いため、
+ * 画面で登録した付与額から、IssueDeckが記録した使用額を差し引いた推定値になる。
+ *
+ * unset — 付与額と更新日が未登録
+ * ok    — 推定できた
+ * error — IssueDeckから使用額を取れなかった
+ */
+export interface AiApiCredit {
+    state: "unset" | "ok" | "error"
+    /** state が error のときの短い理由。トークンやURLは含めない */
+    message?: string
+    /** 登録済みの設定。unset では無い */
+    settings?: AiApiCreditSettings
+    /** state が ok のときの推定値 */
+    estimate?: AiApiCreditEstimate
+}
+
+export interface AiApiCreditSettings {
+    /** 1サイクルの付与額（USD） */
+    grantUsd: number
+    /** 次の更新日（日本時間の YYYY-MM-DD）。いまのサイクルはこの日の0時に失効する */
+    renewalDate: string
+    /** いまのサイクルで残高を補正した時刻（ISO 8601）。補正していなければ null */
+    correctedAt: string | null
+    correctedBalanceUsd: number | null
+}
+
+export interface AiApiCreditEstimate {
+    remainingUsd: number
+    usedUsd: number
+    usedPercent: number
+    cycleStartAt: string
+    cycleEndAt: string
+    /** IssueDeckが集計した時刻（ISO 8601） */
+    asOf: string
+    /** 数え漏れがあるときの注記。無ければ null */
+    note: string | null
+}
+
 export interface AiProviderUsage {
     id: AiProviderId
     name: string
@@ -200,6 +240,8 @@ export interface AiProviderUsage {
     denied?: boolean
     windows: AiUsageWindow[]
     credit?: AiProviderCredit
+    /** サブスクプランに付く月次APIクレジット（Claudeのみ）。IssueDeckの連携が未設定なら無い */
+    apiCredit?: AiApiCredit
     /** TypeSafeのように上限ではなく実測値だけを返す提供元の使用量 */
     metered?: AiProviderMeteredUsage
     /** 終わった枠の使い切り実績。記録がまだ無ければ省略される */

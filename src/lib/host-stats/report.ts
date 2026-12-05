@@ -1,6 +1,8 @@
 import { isCleanupTargetId } from "@/lib/host-stats/cleanup-targets"
 import type {
     HostStatsApps,
+    HostStatsAptRun,
+    HostStatsAptUpgrade,
     HostStatsCleanup,
     HostStatsCleanupRun,
     HostStatsCleanupTarget,
@@ -373,6 +375,51 @@ function parseCleanup(value: unknown): HostStatsCleanup | undefined {
     }
 }
 
+/** エージェントの MAX_APT_PACKAGES と合わせる */
+const MAX_APT_PACKAGES = 50
+
+function parseAptRun(value: unknown): HostStatsAptRun | undefined {
+    if (value === undefined || value === null) return undefined
+    const field = "aptUpgrade.lastRun"
+    const record = asRecord(value, field)
+    const status = record.status
+    if (typeof status !== "string" || !CLEANUP_RUN_STATUSES.has(status)) return undefined
+
+    return {
+        requestedAt: Math.round(nonNegative(asNumber(record.requestedAt, `${field}.requestedAt`))),
+        status: status as HostStatsAptRun["status"],
+        startedAt: asOptionalTimestamp(record.startedAt, `${field}.startedAt`),
+        finishedAt: asOptionalTimestamp(record.finishedAt, `${field}.finishedAt`),
+        upgraded: asOptionalCount(record.upgraded, `${field}.upgraded`),
+        held: asOptionalCount(record.held, `${field}.held`),
+        message: asOptionalText(record.message, `${field}.message`),
+    }
+}
+
+/** システム更新（#722）。有効にしていないホストは送ってこないため undefined を通す */
+function parseAptUpgrade(value: unknown): HostStatsAptUpgrade | undefined {
+    if (value === undefined || value === null) return undefined
+    const record = asRecord(value, "aptUpgrade")
+    const packages = record.packages
+    if (!Array.isArray(packages)) fail("aptUpgrade.packages が配列ではありません")
+
+    return {
+        packages: packages.slice(0, MAX_APT_PACKAGES).map((entry, index) => {
+            const field = `aptUpgrade.packages[${index}]`
+            const item = asRecord(entry, field)
+            return {
+                name: asText(item.name, `${field}.name`),
+                from: asOptionalText(item.from, `${field}.from`),
+                to: asText(item.to, `${field}.to`),
+            }
+        }),
+        total: asOptionalCount(record.total, "aptUpgrade.total"),
+        held: asOptionalCount(record.held, "aptUpgrade.held"),
+        listedAt: asOptionalTimestamp(record.listedAt, "aptUpgrade.listedAt"),
+        lastRun: parseAptRun(record.lastRun),
+    }
+}
+
 /**
  * センサーの取得状況（#581）。
  * `HOST_STATS_SENSOR_STATUS_FILE` を設定していないホストは項目ごと送ってこないため、undefined を通す。
@@ -463,6 +510,7 @@ export function parseHostStatsReport(input: unknown): HostStatsReport & { id: st
         apps: parseApps(record.apps),
         diskWatch: parseDiskWatch(record.diskWatch),
         cleanup: parseCleanup(record.cleanup),
+        aptUpgrade: parseAptUpgrade(record.aptUpgrade),
         services: parseServices(record.services),
         timers: parseTimers(record.timers),
         sensors: parseSensors(record.sensors),

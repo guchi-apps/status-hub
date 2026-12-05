@@ -14,7 +14,7 @@ name: Issue Progress
 #
 # 参照はタグ固定にする。issue-deck側は`./`のローカルパス参照で常に最新を動かすカナリアであり、
 # 他アプリはタグを上げるPRを出すまで影響を受けない構成になっている。タグを上げる際は
-# claude-issue-dispatch.ymlの`uses:`・`prompts-ref`もあわせて確認する。
+# 他のcallerの`uses:`・`prompts-ref`もあわせて確認する。
 #
 # 対象issueの番号はブランチ名 issue-<番号> から特定するため、この命名規約に従わない
 # ブランチ・PRは全て対象外になる。

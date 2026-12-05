@@ -1,0 +1,22 @@
+# ダッシュボードから届いたシステム更新（apt の通常更新）の依頼を実行する（#722）。
+#
+# apt はシステム全体へ書き込むため root で動かし、ファイルシステムの保護は掛けない。
+# **EnvironmentFile は渡さない。** 依頼ファイルから読むのは依頼時刻（数字）だけで、
+# 実行するコマンドは agent.sh に固定してある。
+#
+# dpkg の途中で打ち切るとパッケージが壊れた状態で残るため、時間では打ち切らない。
+# needrestart がこのユニット自身を再起動しないよう、needrestart-ops-dashboard-host-stats.conf を併せて置く。
+[Unit]
+Description=ops-dashboard から依頼されたシステム更新を実行する
+Documentation=https://github.com/guchi-apps/status-hub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/ops-dashboard-host-stats/agent.sh --apt-upgrade
+TimeoutStartSec=infinity
+Nice=10
+# 結果ファイル（result.tsv）と直近の実行ログの置き場。送信側が読む
+StateDirectory=ops-dashboard-host-stats-apt
+StateDirectoryMode=0755

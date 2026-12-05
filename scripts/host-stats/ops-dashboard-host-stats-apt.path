@@ -1,0 +1,12 @@
+# ダッシュボードから届いたシステム更新の依頼を見張り、更新ユニットを起こす（#722）。
+# 依頼ファイルは送信側（ops-dashboard-host-stats.service）が書く。
+[Unit]
+Description=ops-dashboard からのシステム更新の依頼を見張る
+Documentation=https://github.com/guchi-apps/status-hub
+
+[Path]
+PathModified=/var/lib/ops-dashboard-host-stats/apt-request
+Unit=ops-dashboard-host-stats-apt.service
+
+[Install]
+WantedBy=paths.target

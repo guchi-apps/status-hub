@@ -1,4 +1,5 @@
 import { notifyUsageAlerts } from "@/lib/ai-usage/alerts"
+import { applyClaudeApiCredit } from "@/lib/ai-usage/claude-api-credit"
 import { getChatGptUsageEntry } from "@/lib/ai-usage/chatgpt"
 import { getClaudeUsageEntry } from "@/lib/ai-usage/claude"
 import { getTypeSafeUsageEntry } from "@/lib/ai-usage/typesafe"
@@ -90,10 +91,12 @@ export async function getAiUsageSnapshot({
     const oldest = Math.min(...entries.map((entry) => entry.fetchedAtMs))
 
     // 台帳の値は記録直後に画面へ出すため、キャッシュを返す回も毎回載せ直す
-    return applyTypeSafeCreditLedger(
-        await applyClaudeCreditLedger({
-            providers: results.map((result) => result.usage),
-            fetchedAt: new Date(oldest).toISOString(),
-        })
+    return applyClaudeApiCredit(
+        await applyTypeSafeCreditLedger(
+            await applyClaudeCreditLedger({
+                providers: results.map((result) => result.usage),
+                fetchedAt: new Date(oldest).toISOString(),
+            })
+        )
     )
 }

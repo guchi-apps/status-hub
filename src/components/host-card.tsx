@@ -98,7 +98,7 @@ function SensorList({ sensors }: { sensors: HostSensorsView | undefined }) {
 /**
  * 概要タブに出す、1ホスト＝1枚のカード。
  *
- * CPU・Memory・Disk・Swapを円グラフで横4列に並べるだけにし、画面幅によらず同じ表示にする（#683）。
+ * CPU・Memory・Swap・Diskを円グラフで横4列に並べるだけにし、画面幅によらず同じ表示にする（#683）。
  * 推移・ロード・転送量などの細かい値は、ホストタブの役目。
  * 異常（停止サービス・異常な定期ジョブ/センサー）だけは概要でも隠さない。
  */
@@ -161,12 +161,12 @@ export function HostCard({
             <div className="grid grid-cols-4 gap-2">
                 <UsageRing label="CPU" percent={latest.cpuPercent} />
                 <UsageRing label="Memory" percent={latest.memory.usedPercent} />
-                <UsageRing label="Disk" percent={worstDisk.usedPercent} />
                 <UsageRing
                     label="Swap"
                     percent={hasSwap ? latest.swap!.usedPercent : null}
                     caption={hasSwap ? undefined : "なし"}
                 />
+                <UsageRing label="Disk" percent={worstDisk.usedPercent} />
             </div>
 
             {stoppedServices.length > 0 && (
