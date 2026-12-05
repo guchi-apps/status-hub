@@ -3,7 +3,7 @@ import { io, type Socket } from "socket.io-client"
 import { fetchWithTimeout } from "@/lib/upstream"
 
 /**
- * Uptime Kuma へモニターを登録する経路。
+ * Uptime Kuma へモニターを登録・削除する経路。
  *
  * **Uptime Kuma にはモニターを作るREST APIが無い**（1.x・2.x とも）。作成できるのは
  * ログイン済みの socket.io セッションから `add` イベントを送る経路だけで、公開されている
@@ -116,6 +116,9 @@ function readAdminConfig(): AdminConfig | null {
     return { baseUrl, username, password, slug: process.env.UPTIMEKUMA_DASHBOARD_SLUG }
 }
 
+/** 削除対象が、ダッシュボードの読むステータスページに載っていない */
+export class UptimeKumaMonitorNotFoundError extends UptimeKumaAdminError {}
+
 /** 管理者としての登録が使えるか。使えないときは画面側でKumaを開くリンクへ倒す */
 export function isUptimeKumaAdminConfigured(): boolean {
     return readAdminConfig() !== null
@@ -143,13 +146,16 @@ interface KumaPublicGroup {
 }
 
 /**
- * モニター登録の直列化キュー（PM2は1プロセスで動かしている）。
+ * モニター登録・削除の直列化キュー（PM2は1プロセスで動かしている）。
  *
  * 登録は「一覧を読む → 足す → 丸ごと保存する」の read-modify-write で、並行して走ると
  * 次の2つが起きる。他のファイル記録（`push/web-push.ts` など）と同じ `serialize` で直列化する。
  *
  * - 両方が同じ `publicGroupList` を読み、後から保存した側がもう片方のモニターをページから外す
  * - 両方が `findMonitorByUrl` で未登録と判断し、同じURLのモニターを2つ作る
+ *
+ * 削除も同じキューに入れる。登録がページを読んでから保存するまでの間に削除すると、
+ * 消したモニターを含む古い一覧を送り返すことになるため。
  *
  * 画面の「モニター追加」と、`UPTIMEKUMA_ADMIN_TOKEN` によるサーバー間の呼び出しは同じ
  * プロセスの同じ関数に入るため、ここで待たせれば重ならない。
@@ -204,12 +210,7 @@ async function registerMonitor(
     config: AdminConfig,
     { name, url, interval, retries }: { name: string; url: string; interval: number; retries: number }
 ): Promise<AddUptimeKumaMonitorResult> {
-    const socket = io(config.baseUrl, {
-        transports: ["websocket"],
-        forceNew: true,
-        reconnection: false,
-        timeout: CONNECT_TIMEOUT_MS,
-    })
+    const socket = openSocket(config)
 
     // ログインするとサーバーが一覧を押し込んでくる。要求と応答の対になっていないため、
     // 届いたものをここで受けておき、必要になった時点で読む
@@ -267,6 +268,69 @@ async function registerMonitor(
     }
 }
 
+function openSocket(config: AdminConfig): Socket {
+    return io(config.baseUrl, {
+        transports: ["websocket"],
+        forceNew: true,
+        reconnection: false,
+        timeout: CONNECT_TIMEOUT_MS,
+    })
+}
+
+/**
+ * モニターを Uptime Kuma 本体から削除する。稼働履歴も消え、元に戻せない。
+ *
+ * **消せるのは、ダッシュボードが読むステータスページに載っているモニターだけ。** 画面に出ない
+ * モニター（他の用途で作ったもの）を、IDの指定だけで消せないようにする。ステータスページからの
+ * 除去は要らない（Kumaの `deleteMonitor` は割り当てを連鎖削除し、公開APIのキャッシュも消す）。
+ */
+export async function deleteUptimeKumaMonitor(monitorId: number): Promise<void> {
+    const config = readAdminConfig()
+    if (!config) {
+        throw new UptimeKumaAdminError(
+            "Uptime Kuma の管理者認証情報（UPTIMEKUMA_USERNAME / UPTIMEKUMA_PASSWORD）が設定されていません"
+        )
+    }
+    if (!isMonitorId(monitorId)) {
+        throw new UptimeKumaAdminError("モニターIDが正しくありません")
+    }
+    const { slug } = config
+    if (!slug) {
+        throw new UptimeKumaAdminError(
+            "ステータスページ（UPTIMEKUMA_DASHBOARD_SLUG）が未設定のため削除できません"
+        )
+    }
+
+    await serialize(async () => {
+        const groups = await fetchPublicGroupList(config.baseUrl, slug)
+        if (!isOnPage(groups, monitorId)) {
+            throw new UptimeKumaMonitorNotFoundError(
+                "ダッシュボードにそのモニターがありません。画面を更新してください"
+            )
+        }
+
+        const socket = openSocket(config)
+        try {
+            await waitForConnect(socket)
+            await login(socket, config)
+            await emitWithAck(socket, "deleteMonitor", monitorId)
+        } finally {
+            socket.disconnect()
+        }
+    })
+}
+
+export function isMonitorId(value: number): boolean {
+    return Number.isSafeInteger(value) && value > 0
+}
+
+export function isOnPage(
+    groups: { monitorList: { id: number }[] }[],
+    monitorId: number
+): boolean {
+    return groups.some((group) => group.monitorList.some((m) => m.id === monitorId))
+}
+
 /**
  * 作成したモニターを、ダッシュボードが読む公開ステータスページへ載せる。
  *
@@ -283,7 +347,7 @@ async function ensureOnStatusPage(
     if (!config.slug) return false
 
     const groups = await fetchPublicGroupList(config.baseUrl, config.slug)
-    if (groups.some((group) => group.monitorList.some((m) => m.id === monitor.id))) {
+    if (isOnPage(groups, monitor.id)) {
         return true
     }
 

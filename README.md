@@ -1023,7 +1023,7 @@ TypeScriptはNodeの型除去でそのまま読み込み、`@/` の解決だけ 
 対象は、境界の判定が集中しているAI利用枠まわりの純粋な処理
 （`src/lib/ai-usage/` の `alerts`・`history`・`claude-credit-ledger`・`day-marks`）。CIの `verify` でも実行する。
 
-## Uptime Kuma へのモニター登録
+## Uptime Kuma へのモニター登録と削除
 
 監視タブの「モニター追加」と `POST /api/uptime-kuma/monitors` から、Uptime Kuma へモニターを登録できる（[issue #214](https://github.com/guchi-apps/status-hub/issues/214)）。新規アプリを作ったときの監視登録を手作業にしないための口である。
 
@@ -1050,6 +1050,15 @@ Content-Type: application/json
 | 401 | ログインセッションが無く、`Authorization` も一致しない |
 | 503 | 管理者認証情報が未設定 |
 | 502 | Kumaへ接続できない・ログインできない・Kumaが登録を拒否した |
+
+### モニターの削除
+
+監視タブの Uptime Kuma のカードで鉛筆ボタンを押し、「Uptime Kuma から削除…」→「削除する」で削除できる
+（[issue #735](https://github.com/guchi-apps/status-hub/issues/735)）。**Kuma本体から削除するため、稼働履歴も消えて元に戻せない。**
+
+- 削除の入口は共通アクセス設定の管理者にだけ出る。サーバー間トークンでは削除できない
+- 削除できるのは、ダッシュボードが読むステータスページに載っているモニターだけ
+- UptimeRobot のモニターは対象外
 
 ## デプロイ
 

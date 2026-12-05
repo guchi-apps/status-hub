@@ -59,7 +59,13 @@ function MonitorUrl({ url }: { url?: string }) {
     )
 }
 
-export function UptimeKumaDashboardCard({ monitor }: { monitor: UptimeKumaMonitor }) {
+export function UptimeKumaDashboardCard({
+    monitor,
+    canDelete = false,
+}: {
+    monitor: UptimeKumaMonitor
+    canDelete?: boolean
+}) {
     return (
         <DashboardCard className="h-full flex flex-col gap-2 px-3 py-3 sm:gap-3 sm:px-4 sm:py-4">
             <div className="flex items-center justify-between gap-2">
@@ -73,6 +79,7 @@ export function UptimeKumaDashboardCard({ monitor }: { monitor: UptimeKumaMonito
                         id={monitor.id}
                         name={monitor.name}
                         originalName={monitor.originalName}
+                        deletable={canDelete ? { url: monitor.url } : undefined}
                     />
                 </span>
             </div>

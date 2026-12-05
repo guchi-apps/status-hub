@@ -591,6 +591,7 @@ export function DashboardShell({
                         <MonitorSections
                             addMonitorUrl={addMonitorUrl}
                             canAddMonitor={canAddMonitor}
+                            canDeleteMonitor={isAdmin && canAddMonitor}
                         />
                     </div>
                 )}
