@@ -483,5 +483,16 @@ describe("applyAiUsageHistory: 期限前のリセット（#715）", () => {
         assert.equal(provider.weeklyMultiple?.fiveHourCount, 1)
         assert.equal(provider.weeklyMultiple?.fiveHourTotalPercent, 30)
         assert.equal(provider.weeklyMultiple?.multiple, 3)
+        assert.equal(provider.weeklyMultiple?.lowerBound, false)
+    })
+
+    it("週間枠だけがリセットされ、またいだ5時間枠があれば lowerBound を立てる（#719）", async (t) => {
+        setup(t)
+
+        await run(T0, [window5h(50, T0 + 3 * HOUR), weekly(60, weekReset)])
+        const provider = await run(T0 + MINUTE, [window5h(55, T0 + 3 * HOUR), weekly(10, weekReset)])
+
+        assert.equal(provider.weeklyMultiple?.fiveHourCount, 0)
+        assert.equal(provider.weeklyMultiple?.lowerBound, true)
     })
 })

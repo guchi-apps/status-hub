@@ -192,7 +192,9 @@ describe("evaluateUsageAlerts: 同じ枠へ重ねて送らない", () => {
         const result = evaluateUsageAlerts(makeSnapshot([makeProvider("claude", [fiveHour(92)])]), state, NOW)
 
         assert.deepEqual(state, { windows: {} })
-        assert.deepEqual(Object.values(result.state.windows), [{ resetsAt: RESET, level: "warn" }])
+        assert.deepEqual(Object.values(result.state.windows), [
+            { resetsAt: RESET, level: "warn", sentAt: new Date(NOW).toISOString() },
+        ])
     })
 
     it("判定に出てこなかった枠の記録は次の記録へ引き継ぐ", () => {
@@ -300,6 +302,24 @@ describe("期限前のリセット後の再通知（#715）", () => {
         const sent = evaluateUsageAlerts(snapshot(92), EMPTY, NOW).state
 
         assert.deepEqual(evaluateUsageAlerts(snapshot(85), sent, NOW).state, sent)
+    })
+
+    it("送った後にリセットを検知していれば、閾値付近まで戻っていても送り直す（#719）", () => {
+        const sent = evaluateUsageAlerts(snapshot(100), EMPTY, NOW).state
+        const after = (detectedAt: number) =>
+            makeSnapshot([
+                makeProvider("claude", [{ ...fiveHour(93), resetDetectedAt: new Date(detectedAt).toISOString() }]),
+            ])
+
+        const result = evaluateUsageAlerts(after(NOW + 5 * 60 * 1000), sent, NOW + 5 * 60 * 1000)
+        assert.deepEqual(result.alerts.map((alert) => alert.level), ["warn"])
+        // 同じ検知では1回だけ
+        assert.equal(
+            evaluateUsageAlerts(after(NOW + 5 * 60 * 1000), result.state, NOW + 10 * 60 * 1000).alerts.length,
+            0
+        )
+        // 送る前に検知したリセットでは送り直さない
+        assert.equal(evaluateUsageAlerts(after(NOW - 1), sent, NOW + 5 * 60 * 1000).alerts.length, 0)
     })
 
     it("送る通知が無い回でも、忘れたことを記録へ保存する", async (t) => {
