@@ -23,6 +23,12 @@ const CONNECT_TIMEOUT_MS = 30_000
 /** socketイベントの応答待ち */
 const ACK_TIMEOUT_MS = 20_000
 
+/** 削除の応答が時間切れになったあと、一覧を読み直すまでの間隔（1回目はすぐ読む） */
+const DELETE_CONFIRM_DELAYS_MS = [0, 3_000, 6_000]
+
+/** 上の読み直し全体の上限。Apacheの既定の打ち切り（60秒）より先に結果を返すため */
+const DELETE_CONFIRM_TIMEOUT_MS = 15_000
+
 /** ログイン後にサーバーが押し込んでくる通知一覧の待ち時間 */
 const NOTIFICATION_LIST_TIMEOUT_MS = 10_000
 
@@ -118,6 +124,12 @@ function readAdminConfig(): AdminConfig | null {
 
 /** 削除対象が、ダッシュボードの読むステータスページに載っていない */
 export class UptimeKumaMonitorNotFoundError extends UptimeKumaAdminError {}
+
+/** socketイベントの応答が時間内に返らなかった。Kuma側で処理されたかは分からない */
+export class UptimeKumaTimeoutError extends UptimeKumaAdminError {}
+
+/** 削除を送ったが、消えたことを確かめられなかった。失敗とは限らない */
+export class UptimeKumaDeleteUnconfirmedError extends UptimeKumaAdminError {}
 
 /** 管理者としての登録が使えるか。使えないときは画面側でKumaを開くリンクへ倒す */
 export function isUptimeKumaAdminConfigured(): boolean {
@@ -313,11 +325,89 @@ export async function deleteUptimeKumaMonitor(monitorId: number): Promise<void> 
         try {
             await waitForConnect(socket)
             await login(socket, config)
-            await emitWithAck(socket, "deleteMonitor", monitorId)
+            await sendDeleteWithConfirmation(
+                () => emitWithAck(socket, "deleteMonitor", monitorId),
+                () => confirmMonitorGone(config, monitorId)
+            )
         } finally {
             socket.disconnect()
         }
     })
+}
+
+/**
+ * 削除を送り、応答が時間切れのときだけ消えたかを確かめる（#742）。
+ *
+ * Kumaは稼働履歴ごと消すため、履歴が多いと削除が済んでも応答が間に合わないことがある。
+ * 時間切れをそのまま失敗にすると「削除できているのに失敗表示」になる。
+ */
+export async function sendDeleteWithConfirmation(
+    send: () => Promise<unknown>,
+    confirmGone: () => Promise<boolean>
+): Promise<void> {
+    try {
+        await send()
+    } catch (error) {
+        if (!(error instanceof UptimeKumaTimeoutError)) throw error
+
+        const gone = await confirmGone().catch(() => false)
+        if (!gone) {
+            throw new UptimeKumaDeleteUnconfirmedError(
+                "Uptime Kuma の応答がなく、削除できたか確認できません。少し待ってから画面を更新して確認してください"
+            )
+        }
+    }
+}
+
+/**
+ * 管理者のモニター一覧を読み直し、対象が消えていれば true。
+ *
+ * 応答しなかった接続は使い回さず、つなぎ直す。**一覧が一度も届いていないときは「消えた」と
+ * みなさない**（空の初期値を0件と読むと、消えていないのに成功になる）。
+ */
+async function confirmMonitorGone(config: AdminConfig, monitorId: number): Promise<boolean> {
+    const socket = openSocket(config)
+    let monitorList: KumaMonitorList | null = null
+    socket.on("monitorList", (list: KumaMonitorList) => {
+        monitorList = list ?? {}
+    })
+
+    let expired = false
+    let timeoutId: ReturnType<typeof setTimeout> | undefined
+    const deadline = new Promise<false>((resolve) => {
+        timeoutId = setTimeout(() => {
+            expired = true
+            resolve(false)
+        }, DELETE_CONFIRM_TIMEOUT_MS)
+    })
+
+    const poll = async () => {
+        await waitForConnect(socket)
+        await login(socket, config)
+
+        for (const delay of DELETE_CONFIRM_DELAYS_MS) {
+            await new Promise((resolve) => setTimeout(resolve, delay))
+            if (expired) break
+            await emitWithAck(socket, "getMonitorList")
+            if (isGoneFromList(monitorList, monitorId)) return true
+        }
+        return false
+    }
+
+    try {
+        return await Promise.race([poll(), deadline])
+    } finally {
+        expired = true
+        clearTimeout(timeoutId)
+        socket.disconnect()
+    }
+}
+
+export function isGoneFromList(
+    list: Record<string, { id: number }> | null,
+    monitorId: number
+): boolean {
+    return list !== null && !Object.values(list).some((m) => m.id === monitorId)
 }
 
 export function isMonitorId(value: number): boolean {
@@ -521,7 +611,7 @@ function emitRaw<T>(socket: Socket, event: string, ...args: unknown[]): Promise<
             .timeout(ACK_TIMEOUT_MS)
             .emit(event, ...args, (error: Error | null, response: T) => {
                 if (error) {
-                    reject(new UptimeKumaAdminError(`Uptime Kuma が応答しませんでした（${event}）`))
+                    reject(new UptimeKumaTimeoutError(`Uptime Kuma が応答しませんでした（${event}）`))
                     return
                 }
                 resolve(response)
