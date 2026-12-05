@@ -7,6 +7,7 @@ import {
     isMonitorId,
     isUptimeKumaAdminConfigured,
     UptimeKumaAdminError,
+    UptimeKumaDeleteUnconfirmedError,
     UptimeKumaMonitorNotFoundError,
 } from "@/lib/uptime-kuma-admin"
 
@@ -41,7 +42,13 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
         await deleteUptimeKumaMonitor(monitorId)
     } catch (error) {
         if (error instanceof UptimeKumaAdminError) {
-            const status = error instanceof UptimeKumaMonitorNotFoundError ? 404 : 502
+            // 504 は「失敗」ではなく「結果が分からない」。文面もそのまま画面に出る
+            const status =
+                error instanceof UptimeKumaMonitorNotFoundError
+                    ? 404
+                    : error instanceof UptimeKumaDeleteUnconfirmedError
+                      ? 504
+                      : 502
             return NextResponse.json({ error: error.message }, { status })
         }
 
