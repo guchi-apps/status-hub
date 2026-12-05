@@ -26,13 +26,14 @@ function formatAgo(resetsAt: string, now: number): string | null {
 }
 
 function describeRecord(record: AiUsageWindowRecord): string {
-    const resetsAt = new Date(record.resetsAt).toLocaleString("ja-JP", {
+    const resetsAt = new Date(record.resetEarlyAt ?? record.resetsAt).toLocaleString("ja-JP", {
         month: "numeric",
         day: "numeric",
         hour: "2-digit",
         minute: "2-digit",
     })
 
+    if (record.resetEarlyAt) return `${resetsAt} に途中でリセット・使用 ${record.usedPercent}%`
     if (record.inProgress) return `${resetsAt} にリセット（集計中）・使用 ${record.usedPercent}%`
     return `${resetsAt} リセット・使用 ${record.usedPercent}%${
         record.undersampled ? "（観測が足りず低い可能性）" : ""
@@ -63,7 +64,7 @@ function UsageColumn({ record }: { record: AiUsageWindowRecord }) {
 
 function HistoryRow({ history, now }: { history: AiUsageWindowHistory; now: number }) {
     const { records, averagePercent, completedCount, fullCount } = history
-    const oldest = records[0] ? formatAgo(records[0].resetsAt, now) : null
+    const oldest = records[0] ? formatAgo(records[0].resetEarlyAt ?? records[0].resetsAt, now) : null
     const hasCurrent = records.at(-1)?.inProgress === true
 
     return (
@@ -112,7 +113,8 @@ function HistoryRow({ history, now }: { history: AiUsageWindowHistory; now: numb
                     />
                 )}
                 {records.map((record) => (
-                    <UsageColumn key={record.resetsAt} record={record} />
+                    // 途中リセットでは前後の枠のリセット時刻が同じになる
+                    <UsageColumn key={`${record.resetsAt}-${record.resetEarlyAt ?? ""}`} record={record} />
                 ))}
             </div>
 

@@ -1,5 +1,6 @@
 import fs from "fs/promises"
 import path from "path"
+import { RESET_DROP_PERCENT } from "@/lib/ai-usage/common"
 import {
     hasSubscriptions,
     isWebPushConfigured,
@@ -21,6 +22,8 @@ import type { AiProviderUsage, AiUsageSnapshot, AiUsageWindow } from "@/types/ai
  * メトリクスを送るたびに取得が回るため、画面を開いていなくても5分おきに判定される。
  * 同じ枠・同じ段階は1回だけ送り、送ったことを `.data/ai-usage-alerts.json` に残す。
  * どの端末にも届かなかった通知は残さず、次の判定で送り直す（#297）。
+ * 使用率が警告の閾値を大きく下回ったら送ったことを忘れる。提供元が期限前に枠をリセットしても、
+ * 再び上限へ近づいたときに通知できるようにするため（#715）。
  */
 
 const FIVE_HOUR_SECONDS = 5 * 60 * 60
@@ -159,7 +162,7 @@ function buildMessage(
 
 /**
  * 今回のスナップショットで送るべき通知と、更新後の記録を求める。
- * 枠がリセットされていれば段階を忘れ、次の枠でまた送る。起動時点ですでに100%なら警告は飛ばす。
+ * 枠がリセットされていれば（期限どおりでも途中でも）段階を忘れ、次にまた送る。起動時点ですでに100%なら警告は飛ばす。
  */
 export function evaluateUsageAlerts(
     snapshot: AiUsageSnapshot,
@@ -175,12 +178,17 @@ export function evaluateUsageAlerts(
 
         for (const usageWindow of provider.windows) {
             const { resetsAt, windowSeconds } = usageWindow
-            if (!resetsAt || !windowSeconds || Number.isNaN(Date.parse(resetsAt))) continue
-
             const warnPercent = getWarnPercent(provider, usageWindow)
-            if (warnPercent === null) continue
+            if (warnPercent === null || !windowSeconds) continue
 
             const key = windowKey(provider, usageWindow)
+            // リセット直後はリセット時刻が返らないことがあるため、時刻を確かめる前に忘れる
+            if (usageWindow.usedPercent < warnPercent - RESET_DROP_PERCENT) {
+                delete windows[key]
+                continue
+            }
+            if (!resetsAt || Number.isNaN(Date.parse(resetsAt))) continue
+
             const stored = windows[key]
             const sent = stored && isSameWindow(stored, resetsAt, windowSeconds) ? stored.level : null
 
@@ -206,7 +214,7 @@ export function evaluateUsageAlerts(
 }
 
 /**
- * 判定前の記録へ、端末へ届いた通知の枠だけを反映する（#297）。
+ * 判定前の記録へ、端末へ届いた通知の枠と、忘れた枠だけを反映する（#297・#715）。
  * どの端末にも届かなかった枠は判定前の記録のままにして、次の判定で送り直させる。
  */
 export function commitDeliveredAlerts(
@@ -215,6 +223,9 @@ export function commitDeliveredAlerts(
     deliveredKeys: readonly string[]
 ): AlertState {
     const windows = { ...previous.windows }
+    for (const key of Object.keys(windows)) {
+        if (!evaluated.windows[key]) delete windows[key]
+    }
     for (const key of deliveredKeys) {
         if (evaluated.windows[key]) windows[key] = evaluated.windows[key]
     }
@@ -237,7 +248,8 @@ export function notifyUsageAlerts(snapshot: AiUsageSnapshot): Promise<void> {
 
         const previous = await readState()
         const { alerts, state } = evaluateUsageAlerts(snapshot, previous, Date.now())
-        if (alerts.length === 0) return
+        const forgot = Object.keys(previous.windows).some((key) => !state.windows[key])
+        if (alerts.length === 0 && !forgot) return
 
         const delivered: string[] = []
         const attempts = { ...previous.attempts }

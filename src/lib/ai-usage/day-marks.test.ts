@@ -267,6 +267,47 @@ describe("attachDayMarks: 枠の同定とリセット", () => {
     })
 })
 
+describe("attachDayMarks: 期限前のリセット（#715）", () => {
+    it("同じ枠のまま使用率が下がったら、リセット前の区切りを捨てる", async (t) => {
+        setup(t)
+
+        await observe(DAY1 - HOUR, 40)
+        await observe(DAY1 + HOUR, 42)
+        const marks = await observe(DAY1 + 2 * HOUR, 0)
+
+        assert.deepEqual(marks, [])
+    })
+
+    it("直前の観測が下がった値に置き換わった古い記録でも、残った区切りは消える", async (t) => {
+        const file = setup(t)
+        await writeFile(
+            file,
+            JSON.stringify({
+                windows: {
+                    "claude:週間:": {
+                        resetsAt: new Date(RESET).toISOString(),
+                        windowSeconds: WEEK_SECONDS,
+                        last: { at: new Date(DAY1 + HOUR).toISOString(), usedPercent: 0 },
+                        marks: [{ day: 1, usedPercent: 40, at: new Date(DAY1).toISOString(), observedAt: new Date(DAY1).toISOString() }],
+                    },
+                },
+            })
+        )
+
+        assert.deepEqual(await observe(DAY1 + 2 * HOUR, 0), [])
+    })
+
+    it("5ポイント未満の下げでは区切りを残す", async (t) => {
+        setup(t)
+
+        await observe(DAY1 - HOUR, 40)
+        await observe(DAY1 + HOUR, 42)
+        const marks = await observe(DAY1 + 2 * HOUR, 38)
+
+        assert.deepEqual(summary(marks), [[1, 40]])
+    })
+})
+
 describe("attachDayMarks: 記録の掃除と失敗", () => {
     async function keys(file: string) {
         return Object.keys(JSON.parse(await readFile(file, "utf8")).windows)
