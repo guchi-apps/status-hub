@@ -14,6 +14,13 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.62.1",
+        date: "2026-12-05",
+        changes: [
+            "AI利用枠が期限より前にリセットされた場合でも、使い切りの実績・1日ごとの区切り線・通知が正しく追随するようになりました。",
+        ],
+    },
+    {
         version: "0.62.0",
         date: "2026-12-02",
         changes: [
