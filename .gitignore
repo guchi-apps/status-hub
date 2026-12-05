@@ -48,6 +48,6 @@ next-env.d.ts
 # AIトークン使用状況のOAuthトークン永続化先（デプロイをまたいで残す運用データ）
 /.data/
 
-# claude-issue-dispatch.yml が無人実行のたびにcheckoutする（リポジトリ管理外）
+# 共有ワークフローがGitHub Actions上でcheckoutする（リポジトリ管理外）
 /.shared-context/
 /.shared-prompts/

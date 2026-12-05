@@ -383,7 +383,9 @@ AIDEタブの「定期ジョブの担当ホスト」は、AIDEの `GET/POST /api
 - **提供元は期限を待たずに枠をリセットすることがある**（リセット時刻が変わらず使用率だけ0%へ戻る場合もある。#715）。
   「使用率は枠の中で増える一方」を前提にしない。`isUsageReset`（`common.ts`。5ポイント以上の下げ）で判定し、
   実績はその枠を `resetAt` で締めて別の枠を積み、区切り線は捨てる（直前の値と区切りの値の最大と比べる）。通知は
-  使用率が「警告の閾値−5ポイント」未満になったら送ったことを忘れる。枠の記録を持つ処理を足すときは同じ前提で作る
+  使用率が「警告の閾値−5ポイント」未満になるか、送った後に実績の記録がリセットを検知した（`resetDetectedAt` が
+  `sentAt` より後。#719）ら送ったことを忘れる。週間枠だけがリセットされ、5時間枠がまたいで続いたときは、
+  週間の倍率に `lowerBound`（「以上」）を立てる。枠の記録を持つ処理を足すときは同じ前提で作る
 - **サンプルは1行ずつ足さず、枠ごとに最後の値だけを残す。** リセットを除けば使用率は枠の中で増える一方なので、
   確定値に要るのは最後の観測だけで、ログ形式にするとファイルだけが際限なく伸びる
 - **取得中の要求は同じ取得へ相乗りさせている**（`usage-cache.ts` の `createSingleFlight`。AI・GitHub・
@@ -417,7 +419,8 @@ ChatGPTの5時間枠は対象外（Issueの指定）。
   登録し直しでは `lastSeenAt` だけが進む（`createdAt` が新しければ、購読が入れ替わったということ）
 - **送信の結果は `.data/ai-usage-alerts.json` の `attempts` に枠ごとに残る**（送ろうとした日時・届いた台数
   `delivered`・404/410で消した数 `removed`・それ以外の失敗のステータス `failures`）。届かなかった回も残す。
-  `windows` は「届いた段階」なので、`attempts` にあって `windows` が進んでいなければ届いていない。
+  **届いたかは `attempts` の `delivered`（0なら届いていない）で見る。** `windows` は「届いた段階」だが、使用率が
+  下がると届いた枠でも消える（#715）ため、`windows` に無いことを未達の根拠にしない。
   #297の調査では本番のpm2ログから何も取れなかったため、ログ（`[ai-usage-alerts] … N台へ送信`）には頼らず
   こちらと `.data/ai-usage-windows.json`（枠ごとの最大使用率）を突き合わせる。**送信は `urgency: high`** で、
   iPhoneで配信を後回しにされないようにしている
@@ -575,17 +578,19 @@ mod_proxy はクライアントが送った値を消さず、末尾へ実IPを�
   から読む（`src/lib/github-app-rate-limit.ts`。issue-deck側の対応は guchi-apps/issue-deck#3830）。
   対応前は404で「取得不可」と出る。**PATの `/rate_limit` にGraphQLを足して代用しない**（Projects v2の消費が現れない）
 
-## マルチエージェント運用（GitHub Actions 無人実行）
+## マルチエージェント運用
 
-`@claude` コメントを起点に、計画提示〜実装〜develop向けPR作成までを GitHub Actions 上で無人実行する。
-ワークフローの実体は `guchi-apps/issue-deck` にあり、このリポジトリの `.github/workflows/` には
+Issueの計画・実装・計画レビューは、issue-deckがホスト（DeskMini・Mac mini）のセッションで実行する。
+**GitHub Actions上のIssue実装（`@claude` コメント起点の `claude-issue-dispatch.yml`）は廃止した**
+（guchi-apps/issue-deck#4680・#719）。Actionsに残るのはCI・デプロイ・公開・進捗同期・PRレビュー・CI修復・
+コンフリクト解消・レビュー修正。ワークフローの実体は `guchi-apps/issue-deck` にあり、このリポジトリの `.github/workflows/` には
 `uses:` で参照する薄い caller だけを置いている。**callerを追加・更新する
 ときは、`uses:` のタグと `prompts-ref` をリポジトリ内の全callerで同じ値に揃える。**
 
 設計・運用の詳細は issue-deck 側を参照する。
 
 - 進捗管理の設計: [progress-status-architecture.md](https://github.com/guchi-apps/issue-deck/blob/main/docs/progress-status-architecture.md)
-- 無人実行の挙動: [multi-agent/dispatch.md](https://github.com/guchi-apps/issue-deck/blob/main/docs/multi-agent/dispatch.md)
+- 公開（リリース）: [multi-agent/release.md](https://github.com/guchi-apps/issue-deck/blob/main/docs/multi-agent/release.md)
 
 ### ブランチ
 
@@ -616,8 +621,8 @@ Issue専用ブランチは `develop` から作成し、ブランチ名は **`iss
 **以前使っていた `feature/<番号>-<説明>` では進捗が一切遷移しない。** 既存の `feature/` ブランチは
 そのまま残してあるが、新しく作るブランチはすべて `issue-<番号>` にする。
 
-デフォルトブランチは `develop` にしておく。`issues`・`issue_comment` イベントはデフォルトブランチの
-ワークフローしか起動しないため、`main` にすると `@claude` コメントに反応しなくなる。
+デフォルトブランチは `develop` にしておく。`schedule`・`workflow_run`・`workflow_dispatch` はデフォルトブランチの
+ワークフロー定義を使うため、`main` にすると自動修復や版上げが `develop` の定義で動かなくなる。
 
 ### Issueの進捗
 
@@ -638,21 +643,25 @@ Issue専用ブランチは `develop` から作成し、ブランチ名は **`iss
 
 ### リリース（develop→main）
 
-**リリースは issue-deck の画面から起動する。** ヘッダーのロケットアイコン、またはブランチの流れ画面の
-リリースボタンが `.github/workflows/release-develop-to-main.yml` を `workflow_dispatch` で起動し、
-次の順に進む（issue-deck#1591）。
+**issue-deckの「公開」画面の「公開する」で起動する**（新方式の公開フロー。release/1＝PR #717 から）。
+1回の操作で、本番反映と稼働版の確認まで進む。
 
-1. バージョンbump PR（`release/vX.Y.Z` → `develop`）が作られる。上げ幅は画面で指定するか、
-   main と develop のコード差分から自動判定する。CI通過後に develop へ自動マージされる
-2. バンプPRのマージで `package.json` が変わると同じワークフローが再度起動し、develop → main の
-   リリースPRを作る
-3. **リリースPRのマージは人が行う**（自動マージ不可カテゴリ）。マージすると `deploy.yml` が
-   `v<version>` タグを作り、VPS へデプロイする
+1. `develop` の先端から `release/<番号>` と `main` 向けPR（本文に `## 対象issue`）を作る
+2. 点検（コンフリクト・CI・統合ビルド・全体レビュー・公開前の前提）
+3. 版上げ。`.github/workflows/release-flow-version.yml` がリリースブランチへ版・更新履歴の1コミットを積む。
+   上げ幅は差分から自動判定する
+4. 最終確認に合格すると**サーバーが自動でマージする。手動でマージしない**
+5. `deploy.yml` が `v<version>` タグを作ってVPSへデプロイし、稼働版を確かめたあと `main` を `develop` へ戻す
+   （`release-sync/*` のPR）
 
-バンプ時には `npm version` の `version` フックから `scripts/version-changelog.mjs` が走り、
+止まったときは公開画面に理由と選択肢が出る。全体レビューの止めない指摘は「公開後に対応すること」のIssueになる。
+旧方式のcaller（`release-develop-to-main.yml`。バンプPRを挟み、リリースPRを人がマージする）は、公開画面で
+旧方式へ戻したとき用に残してある。版の上げ方を変えるときは両方のcallerを揃える。
+
+版上げ時には `npm version` の `version` フックから `scripts/version-changelog.mjs` が走り、
 `src/data/changelog.ts` の先頭へ新バージョンのエントリを差し込む。文面は共有ワークフローが
-差分から生成して `RELEASE_CHANGELOG` で渡してくるので、**バンプPRのレビュー時に内容を確認し、
-必要なら直す**（利用者が読む文章のため）。
+差分から生成して `RELEASE_CHANGELOG` で渡してくる。**公開は人の確認を挟まずに進む**ため、利用者が読む文章を
+直したいときは公開後に通常のPRで直す。
 
 **`RELEASE_CHANGELOG` が空のときは、エントリを作らない**（バージョンだけが上がる。#336）。以前は
 仮の文言（「（変更内容を追記してください）」）を1件入れていたが、画面で体感できる変化が無いリリースでは
@@ -665,7 +674,6 @@ Issue専用ブランチは `develop` から作成し、ブランチ名は **`iss
 `ChangelogEntry.usage` として `changes` とは別に持たせ、更新履歴の画面でそのバージョンの
 変更点の下に「使い方」として出す。**画面で使える変化が無いリリースでは空文字で渡るため、
 そのときは `usage` の項目ごと出力しない**（空の見出しが残ると書き漏らしに見えるため）。
-共有ワークフローの参照タグ（`@workflows/vN`）が上がるまでは実際には常に空文字が渡る。
 
 **`preversion` にテストやlintを足さないこと。** 共有ワークフローはバージョンbumpのために
 依存関係をインストールしない（`setup-node` も `npm ci` も無い）ため、`node_modules` を要する
@@ -673,7 +681,7 @@ Issue専用ブランチは `develop` から作成し、ブランチ名は **`iss
 Node標準モジュールだけで書く。
 
 エージェントはこのフローを自分で起動しない。バージョンを手で書き換える必要もない
-（`package.json` の `version` はバンプPRだけが更新する）。
+（`package.json` の `version` は版上げワークフロー（旧方式ならバンプPR）だけが更新する）。
 
 ### 条件を表すラベル（進捗とは別軸）
 
@@ -683,7 +691,7 @@ Status = 今どこにいるか、Label = どんな性質・条件があるか、
 |---|---|
 | `00.check-user` | ユーザーの確認・指示が必要。どの段階でも併用する |
 | `00.qa-answered` | 質問への回答のみ完了（`00.check-user` と常に併用） |
-| `11.local` | ローカル（VSCode等）で対応中。付いている間は無人実行を起動しない |
+| `11.local` | ホストのセッションやローカル（VSCode等）で対応中 |
 | `21.plan-required` | 実装前に計画を提示し承認を得る |
 | `22.merge-confirm-required` | 内容によらず、developへのマージ前に必ず `00.check-user` を付ける |
 | `23.preview-required` | PR作成前に開発サーバーでの画面確認を必須にする |
@@ -701,7 +709,7 @@ Status = 今どこにいるか、Label = どんな性質・条件があるか、
 - 外部サービスのトークンを扱う経路（AI利用枠・UptimeRobot・GitHub の各APIクライアント）
 - 課金・決済
 - 大規模な依存関係の更新
-- `develop` → `main` のマージ
+- `develop` → `main` のマージ（公開フローでは「公開する」を押すことが承認。エージェントは起動もマージもしない）
 
 **develop向けPRのClaude Codeレビューは、このリポジトリでは毎回走る**（#233）。共有ワークフローの既定は
 「リスクパスに該当」か「10ファイルまたは500行以上」のときだけ `claude-review` を実行し、それ以外を

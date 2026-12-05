@@ -123,7 +123,7 @@ function WeeklyMultipleRow({ estimate }: { estimate: AiWeeklyMultiple }) {
         multiple === null
             ? `週間使用が10%に達すると表示します（いま ${estimate.weeklyPercent}%）`
             : `今週の5時間枠 ${estimate.fiveHourCount}本（合計 ${estimate.fiveHourTotalPercent}%）÷ 週間使用 ${estimate.weeklyPercent}%${
-                  estimate.lowerBound ? "。観測が足りない枠を含むため実際はこれ以上の可能性" : ""
+                  estimate.lowerBound ? "。数えきれていない使用があるため実際はこれ以上の可能性" : ""
               }`
 
     return (

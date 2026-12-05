@@ -287,6 +287,7 @@ export const MIN_WEEKLY_PERCENT_FOR_MULTIPLE = 10
  * 今週（週間枠の開始以降に始まった）5時間枠の使用率の合計 ÷ 週間枠の使用率。
  * 観測が足りない終了済みの5時間枠は低く記録されるため、含むときは `lowerBound` を立てる。
  * 週間枠が途中でリセットされていれば、それ以降に始まった5時間枠だけを数える（#715）。
+ * リセットをまたいで続いた5時間枠は、後半の使用が分子に入らないため `lowerBound` を立てる（#719）。
  */
 export function estimateWeeklyMultiple(
     fiveHourEntries: StoredEntry[],
@@ -297,6 +298,7 @@ export function estimateWeeklyMultiple(
     if (Number.isNaN(weeklyResetsAt) || weeklyResetsAt <= now || weeklyEntry.resetAt) return null
 
     const weekStart = entryStartMs(weeklyEntry, WEEK_SECONDS)
+    const startedByEarlyReset = weekStart > weeklyResetsAt - WEEK_SECONDS * 1000
     const tolerance = undersampledToleranceMs(FIVE_HOUR_SECONDS)
 
     let count = 0
@@ -310,7 +312,11 @@ export function estimateWeeklyMultiple(
         const resetsAt = Date.parse(entry.resetsAt)
         if (Number.isNaN(resetsAt)) continue
         // 週の境目をまたぐ枠は、どちらの週の使用か分からないので数えない
-        if (entryStartMs(entry, FIVE_HOUR_SECONDS) < weekStart) continue
+        if (entryStartMs(entry, FIVE_HOUR_SECONDS) < weekStart) {
+            // 週間枠だけが途中でリセットされると、またいだ枠の後半は週間の使用率にだけ入る
+            if (startedByEarlyReset && Date.parse(entry.resetAt ?? entry.resetsAt) > weekStart) lowerBound = true
+            continue
+        }
 
         count += 1
         total += entry.usedPercent
