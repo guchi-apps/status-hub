@@ -474,6 +474,16 @@ ChatGPTの5時間枠は対象外（Issueの指定）。
 - `/tmp` の対象は名前の除外（`tmux-*`・`ssh-*`・ドット始まりなど）と「中身に最近の更新・ソケットが無い」の両方で絞る。ディレクトリ自身の mtime だけで判定しない
 - tmuxの放置セッションは `closeStale`（依頼時刻だけを渡す専用の依頼。`close-requests.ts` の `enqueueCloseStaleRequest`）で閉じる。**セッション単位の閉じる依頼（#409）へ積まない**: 受信済みの一覧は先頭20件で切られ、一覧の外の放置セッションを指せなくなる。放置の判定はエージェント（`close_stale_sessions`）が全件に対して行い、`isStaleTmuxSession` と規則を合わせる。掃除ユニットでtmuxを触らない
 
+## ホストのシステム更新（#722）
+
+詳細は README の「システム更新（apt）」。守ること:
+
+- **画面・ダッシュボードからエージェントへ渡すのは依頼時刻だけ。** パッケージ名・apt のオプションを渡す形にしない（更新ユニットは root）。実行内容は `agent.sh` に固定する
+- 受け付けは**管理者のセッションだけ**（`requireAdminForApi`＋`rejectCrossSiteRequest`）。定期の自動実行は足していない（ボタンで実行する方式をユーザーが選んだ）
+- **`upgrade --with-new-pkgs` のまま。** `dist-upgrade`・`full-upgrade` はパッケージを削除しうる
+- apt は送信ユニットの中で実行しない（`ProtectSystem=strict` で書けず、長い実行で送信が止まるとホスト停止と判定される）。更新ユニットは時間で打ち切らず、needrestart の除外設定を一緒に配る
+- 一覧を作れないときは `total` を送らない（0件＝最新と取り違えない）
+
 ## モデル単価表の定期チェック（#497）
 
 詳細は [docs/model-price-watch.md](./docs/model-price-watch.md)。守ること:

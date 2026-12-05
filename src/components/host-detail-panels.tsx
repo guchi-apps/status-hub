@@ -6,6 +6,7 @@ import { SENSOR_TONES } from "@/components/host-card"
 import { getTemperatureColor, getUsageColor, NEUTRAL_METRIC_COLORS } from "@/components/metric-card"
 import { Sparkline } from "@/components/sparkline"
 import { StatusBadge, StatusDot, type StatusTone } from "@/components/status-badge"
+import { SystemUpdates } from "@/components/system-updates"
 import { describeCpu, formatAge, formatBytes, formatUptime } from "@/lib/host-stats/format"
 import { pickSeries, sumSeries } from "@/lib/host-stats/history"
 import { describeTimer, evaluateTimers, type TimerState } from "@/lib/host-stats/timers"
@@ -197,7 +198,7 @@ export function summarizeSystems(host: HostStatsHostView): SystemsSummary {
     }
 }
 
-function SystemsPanel({ host }: { host: HostStatsHostView }) {
+function SystemsPanel({ host, isAdmin }: { host: HostStatsHostView; isAdmin: boolean }) {
     const { latest } = host
     const services = latest.services
     const timerStatuses = evaluateTimers(latest.timers)
@@ -225,6 +226,12 @@ function SystemsPanel({ host }: { host: HostStatsHostView }) {
                     </div>
                 )}
             </Section>
+
+            {latest.aptUpgrade && (
+                <Section title="システム更新">
+                    <SystemUpdates host={host} isAdmin={isAdmin} />
+                </Section>
+            )}
 
             <Section title="定期ジョブ">
                 {timerStatuses.length === 0 ? (
@@ -333,10 +340,12 @@ export function HostDetailBody({
     kind,
     host,
     historyHours,
+    isAdmin = false,
 }: {
     kind: HostDetailKind
     host: HostStatsHostView
     historyHours: number
+    isAdmin?: boolean
 }) {
     const { latest, history } = host
     const hours = historyHours
@@ -538,7 +547,7 @@ export function HostDetailBody({
             </>
         )
     } else if (kind === "systems") {
-        body = <SystemsPanel host={host} />
+        body = <SystemsPanel host={host} isAdmin={isAdmin} />
     } else {
         body = <p className="text-xs text-muted-foreground">この指標は取得していません。</p>
     }

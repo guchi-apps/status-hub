@@ -195,6 +195,40 @@ export interface HostCleanupPending {
     requestedAt: number
 }
 
+/** 更新できるパッケージ1件。新しく入るパッケージは from が無い */
+export interface HostStatsAptPackage {
+    name: string
+    from?: string
+    to: string
+}
+
+/** システム更新の実行結果。直近の1回だけを持つ */
+export interface HostStatsAptRun {
+    /** 依頼を受け付けた時刻（エポックミリ秒） */
+    requestedAt: number
+    status: "running" | "ok" | "failed"
+    startedAt?: string
+    finishedAt?: string
+    upgraded?: number
+    held?: number
+    message?: string
+}
+
+/**
+ * システム更新（#722）。`HOST_STATS_APT_UPGRADE=1` を設定したホストだけが送ってくる。
+ * 送ってこないホストでは undefined で、画面の「システム更新」欄も出さない。
+ */
+export interface HostStatsAptUpgrade {
+    /** 更新されるパッケージ（上限あり。全体の数は total） */
+    packages: HostStatsAptPackage[]
+    /** 更新される総数。一覧を作れなかったときは undefined（0件とは区別する） */
+    total?: number
+    /** 通常更新では適用されず保留になる数 */
+    held?: number
+    listedAt?: string
+    lastRun?: HostStatsAptRun
+}
+
 /** 秒あたりの転送量。ネットワークとディスクI/Oで使う */
 export interface HostStatsRate {
     inBytesPerSecond: number
@@ -318,6 +352,7 @@ export interface HostStatsReport {
     apps?: HostStatsApps
     diskWatch?: HostStatsDiskWatch
     cleanup?: HostStatsCleanup
+    aptUpgrade?: HostStatsAptUpgrade
     services: HostStatsService[]
     /**
      * 定期ジョブ（systemd timer）の状態。
@@ -394,6 +429,8 @@ export interface HostStatsHostView {
     sensors?: HostSensorsView
     /** 掃除の依頼のうち、まだ終わっていないもの（#657）。依頼が無ければ undefined */
     cleanupPending?: HostCleanupPending[]
+    /** まだ終わっていないシステム更新の依頼の時刻（#722）。依頼が無ければ undefined */
+    aptPendingSince?: number
 }
 
 /** GET /api/host-stats のレスポンス */

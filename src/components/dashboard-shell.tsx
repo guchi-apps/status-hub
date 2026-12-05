@@ -536,7 +536,7 @@ export function DashboardShell({
 
                 {activeTab === "hosts" && (
                     <div className="space-y-5">
-                        <HostStats />
+                        <HostStats isAdmin={isAdmin} />
                     </div>
                 )}
 
