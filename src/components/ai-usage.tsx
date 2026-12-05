@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 
 import { useDashboardData } from "@/components/dashboard-data"
 import { AiUsageHistory } from "@/components/ai-usage-history"
+import { ClaudeApiCredit } from "@/components/claude-api-credit"
 import { ClaudeCreditLedger } from "@/components/claude-credit-ledger"
 import { DashboardCard } from "@/components/dashboard-card"
 import { AccessDenied, SkeletonBar, SkeletonGroup } from "@/components/skeleton"
@@ -212,10 +213,15 @@ function ProviderCard({ provider, now, isAdmin }: { provider: AiProviderUsage; n
 
             {provider.windowHistory && <AiUsageHistory history={provider.windowHistory} now={now} />}
 
-            {provider.credit && (
+            {(provider.apiCredit || provider.credit) && (
                 <div className="mt-auto space-y-2 border-t border-border pt-2.5">
-                    <CreditRow credit={provider.credit} now={now} />
-                    {provider.credit.ledger &&
+                    {provider.apiCredit && (
+                        <div className={provider.credit ? "pb-2" : undefined}>
+                            <ClaudeApiCredit apiCredit={provider.apiCredit} now={now} />
+                        </div>
+                    )}
+                    {provider.credit && <CreditRow credit={provider.credit} now={now} />}
+                    {provider.credit?.ledger &&
                         (provider.id === "typesafe" ? (
                             <ClaudeCreditLedger
                                 ledger={provider.credit.ledger}
@@ -229,7 +235,11 @@ function ProviderCard({ provider, now, isAdmin }: { provider: AiProviderUsage; n
             )}
 
             {canRelogin && !urgent && (
-                <div className={`flex justify-end border-t border-border pt-1.5 ${provider.credit ? "" : "mt-auto"}`}>
+                <div
+                    className={`flex justify-end border-t border-border pt-1.5 ${
+                        provider.credit || provider.apiCredit ? "" : "mt-auto"
+                    }`}
+                >
                     <Button
                         type="button"
                         variant="ghost"
