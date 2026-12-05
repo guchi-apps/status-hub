@@ -1,7 +1,7 @@
 "use client"
 
-import { useCallback, useState } from "react"
-import { RefreshCw } from "lucide-react"
+import { useCallback, useId, useState } from "react"
+import { ChevronDown, RefreshCw } from "lucide-react"
 import { AiReloginDialog } from "@/components/ai-relogin-dialog"
 import { Button } from "@/components/ui/button"
 
@@ -190,8 +190,62 @@ function ProviderCard({ provider, now, isAdmin }: { provider: AiProviderUsage; n
     const [reloginOpen, setReloginOpen] = useState(false)
     const closeRelogin = useCallback(() => setReloginOpen(false), [])
 
+    // 「枠の使い切り」から下は閉じておく（#732）。上限の無いTypeSafeは残高が主な情報なので畳まない。
+    // 急ぎの再ログイン案内は、閉じていても見えるように折りたたみの外へ置く
+    const collapsible = provider.id !== "typesafe"
+    const [detailsOpen, setDetailsOpen] = useState(false)
+    const detailsId = useId()
+    const hasHistory = Boolean(provider.windowHistory?.length)
+    const hasCredit = Boolean(provider.apiCredit || provider.credit)
+    const hasQuietRelogin = canRelogin && !urgent
+    const hasDetails = hasHistory || hasCredit || hasQuietRelogin
+    const detailsLabel =
+        [hasHistory && "枠の使い切り", hasCredit && "クレジット"].filter(Boolean).join("・") || "再ログイン"
+
+    const details = (
+        <>
+            {provider.windowHistory && <AiUsageHistory history={provider.windowHistory} now={now} />}
+
+            {hasCredit && (
+                <div className="space-y-2 border-t border-border pt-2.5">
+                    {provider.apiCredit && (
+                        <div className={provider.credit ? "pb-2" : undefined}>
+                            <ClaudeApiCredit apiCredit={provider.apiCredit} now={now} />
+                        </div>
+                    )}
+                    {provider.credit && <CreditRow credit={provider.credit} now={now} />}
+                    {provider.credit?.ledger &&
+                        (provider.id === "typesafe" ? (
+                            <ClaudeCreditLedger
+                                ledger={provider.credit.ledger}
+                                endpoint="/api/ai-usage/typesafe-credits"
+                                balanceHint="Jevの購入クレジットの残り。USD"
+                            />
+                        ) : (
+                            <ClaudeCreditLedger ledger={provider.credit.ledger} />
+                        ))}
+                </div>
+            )}
+
+            {hasQuietRelogin && (
+                <div className="flex justify-end border-t border-border pt-1.5">
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 px-2 text-xs"
+                        onClick={() => setReloginOpen(true)}
+                    >
+                        <RefreshCw aria-hidden />
+                        再ログイン
+                    </Button>
+                </div>
+            )}
+        </>
+    )
+
     return (
-        <DashboardCard className="h-full flex flex-col gap-3 px-3 py-3 sm:px-4 sm:py-4">
+        <DashboardCard className="flex flex-col gap-3 px-3 py-3 sm:px-4 sm:py-4">
             <div className="flex items-center justify-between gap-2">
                 <span className="min-w-0 truncate text-sm sm:text-base font-bold">{provider.name}</span>
                 <PlanBadge plan={provider.plan} />
@@ -231,46 +285,29 @@ function ProviderCard({ provider, now, isAdmin }: { provider: AiProviderUsage; n
                 </div>
             )}
 
-            {provider.windowHistory && <AiUsageHistory history={provider.windowHistory} now={now} />}
-
-            {(provider.apiCredit || provider.credit) && (
-                <div className="mt-auto space-y-2 border-t border-border pt-2.5">
-                    {provider.apiCredit && (
-                        <div className={provider.credit ? "pb-2" : undefined}>
-                            <ClaudeApiCredit apiCredit={provider.apiCredit} now={now} />
+            {!collapsible ? (
+                details
+            ) : (
+                hasDetails && (
+                    <>
+                        <button
+                            type="button"
+                            className="flex w-full items-center justify-between gap-2 rounded-sm border-t border-border pt-2.5 text-left outline-none focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+                            onClick={() => setDetailsOpen((current) => !current)}
+                            aria-expanded={detailsOpen}
+                            aria-controls={detailsId}
+                        >
+                            <span className="text-[11px] sm:text-xs font-bold">{detailsLabel}</span>
+                            <span className="flex shrink-0 items-center gap-1 text-[11px] sm:text-xs text-muted-foreground">
+                                {detailsOpen ? "閉じる" : "表示"}
+                                <ChevronDown aria-hidden className={`size-3.5 ${detailsOpen ? "rotate-180" : ""}`} />
+                            </span>
+                        </button>
+                        <div id={detailsId} hidden={!detailsOpen} className="flex flex-col gap-3">
+                            {details}
                         </div>
-                    )}
-                    {provider.credit && <CreditRow credit={provider.credit} now={now} />}
-                    {provider.credit?.ledger &&
-                        (provider.id === "typesafe" ? (
-                            <ClaudeCreditLedger
-                                ledger={provider.credit.ledger}
-                                endpoint="/api/ai-usage/typesafe-credits"
-                                balanceHint="Jevの購入クレジットの残り。USD"
-                            />
-                        ) : (
-                            <ClaudeCreditLedger ledger={provider.credit.ledger} />
-                        ))}
-                </div>
-            )}
-
-            {canRelogin && !urgent && (
-                <div
-                    className={`flex justify-end border-t border-border pt-1.5 ${
-                        provider.credit || provider.apiCredit ? "" : "mt-auto"
-                    }`}
-                >
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 px-2 text-xs"
-                        onClick={() => setReloginOpen(true)}
-                    >
-                        <RefreshCw aria-hidden />
-                        再ログイン
-                    </Button>
-                </div>
+                    </>
+                )
             )}
 
             {reloginOpen && reloginProvider && (
@@ -316,7 +353,8 @@ export function AiUsage({ isAdmin = false }: { isAdmin?: boolean }) {
                 }
             />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+            {/* 片方の詳細を開いたときに隣のカードが伸びないよう、高さは揃えない */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 items-start gap-3 sm:gap-4">
                 {snapshot.providers
                     .filter((provider) => provider.id !== "typesafe" || provider.status !== "unconfigured")
                     .map((provider) => (
