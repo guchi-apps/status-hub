@@ -1,5 +1,6 @@
 import fs from "fs/promises"
 import path from "path"
+import { isUsageReset } from "@/lib/ai-usage/common"
 import type { AiUsageDayMark, AiUsageSnapshot, AiUsageWindow } from "@/types/ai-usage"
 
 /**
@@ -159,6 +160,16 @@ function advance(record: WindowRecord, usedPercent: number, now: number): Window
     }
 }
 
+/**
+ * 同じ枠のまま使用率が下がった（期限前にリセットされた）か（#715）。
+ * 直前の観測だけでなく区切りの値とも比べる。記録側が気付かないまま `last` が下がった値へ
+ * 置き換わっていても、残った区切りから分かるようにする。
+ */
+function wasResetMidWindow(record: WindowRecord, usedPercent: number): boolean {
+    const highest = Math.max(record.last?.usedPercent ?? 0, ...record.marks.map((mark) => mark.usedPercent))
+    return isUsageReset(highest, usedPercent)
+}
+
 /** 今回観測しなかった枠は、リセットからしばらく経っていれば捨てる */
 function prune(
     windows: Record<string, WindowRecord>,
@@ -198,9 +209,11 @@ async function update(snapshot: AiUsageSnapshot, now: number): Promise<AiUsageSn
                 seen.add(key)
 
                 const previous = windows[key]
-                const current = isSameWindow(previous, window.resetsAt, window.windowSeconds)
-                    ? previous
-                    : { resetsAt: window.resetsAt, windowSeconds: window.windowSeconds, marks: [] }
+                const current =
+                    isSameWindow(previous, window.resetsAt, window.windowSeconds) &&
+                    !wasResetMidWindow(previous, window.usedPercent)
+                        ? previous
+                        : { resetsAt: window.resetsAt, windowSeconds: window.windowSeconds, marks: [] }
 
                 const next = advance(current, window.usedPercent, now)
                 windows[key] = next

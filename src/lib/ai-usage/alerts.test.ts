@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
+import { readFile, writeFile } from "node:fs/promises"
 import { describe, it } from "node:test"
-import { commitDeliveredAlerts, evaluateUsageAlerts } from "@/lib/ai-usage/alerts"
+import { commitDeliveredAlerts, evaluateUsageAlerts, notifyUsageAlerts } from "@/lib/ai-usage/alerts"
 import {
     DAY,
     FIVE_HOUR_SECONDS,
@@ -9,6 +10,7 @@ import {
     makeProvider,
     makeSnapshot,
     makeWindow,
+    redirectStateFile,
 } from "@/lib/ai-usage/test-support"
 
 const NOW = Date.UTC(2026, 8, 18, 3, 0, 0)
@@ -276,5 +278,50 @@ describe("evaluateUsageAlerts: 通知の文面", () => {
 
         // NOW は日本時間で 12:00、リセットは 14:00
         assert.match(result.alerts[0].message.body, /（14:00）$/)
+    })
+})
+
+describe("期限前のリセット後の再通知（#715）", () => {
+    const snapshot = (usedPercent: number, resetsAt: string | null = RESET) =>
+        makeSnapshot([makeProvider("claude", [{ ...fiveHour(usedPercent), resetsAt }])])
+
+    it("閾値を大きく下回ったら忘れ、再び超えたら送る（リセット時刻が返らなくても）", () => {
+        for (const resetsAt of [RESET, null]) {
+            const sent = evaluateUsageAlerts(snapshot(100), EMPTY, NOW).state
+            const reset = evaluateUsageAlerts(snapshot(0, resetsAt), sent, NOW)
+            const committed = commitDeliveredAlerts(sent, reset.state, [])
+
+            assert.deepEqual(committed.windows, {})
+            assert.equal(evaluateUsageAlerts(snapshot(95), committed, NOW).alerts.length, 1)
+        }
+    })
+
+    it("閾値から5ポイント以内の下げでは忘れない", () => {
+        const sent = evaluateUsageAlerts(snapshot(92), EMPTY, NOW).state
+
+        assert.deepEqual(evaluateUsageAlerts(snapshot(85), sent, NOW).state, sent)
+    })
+
+    it("送る通知が無い回でも、忘れたことを記録へ保存する", async (t) => {
+        const file = redirectStateFile(t, "AI_USAGE_ALERTS_PATH")
+        const subscriptions = redirectStateFile(t, "PUSH_SUBSCRIPTIONS_PATH")
+        const env = { ...process.env }
+        t.after(() => {
+            process.env.WEB_PUSH_VAPID_PUBLIC_KEY = env.WEB_PUSH_VAPID_PUBLIC_KEY ?? ""
+            process.env.WEB_PUSH_VAPID_PRIVATE_KEY = env.WEB_PUSH_VAPID_PRIVATE_KEY ?? ""
+        })
+        process.env.WEB_PUSH_VAPID_PUBLIC_KEY = "dummy"
+        process.env.WEB_PUSH_VAPID_PRIVATE_KEY = "dummy"
+        await writeFile(
+            subscriptions,
+            JSON.stringify({
+                subscriptions: [{ endpoint: "https://push.example.com/1", keys: { p256dh: "a", auth: "b" } }],
+            })
+        )
+        await writeFile(file, JSON.stringify(evaluateUsageAlerts(snapshot(100), EMPTY, NOW).state))
+
+        await notifyUsageAlerts(snapshot(0))
+
+        assert.deepEqual(JSON.parse(await readFile(file, "utf8")).windows, {})
     })
 })

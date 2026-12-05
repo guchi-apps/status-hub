@@ -38,6 +38,8 @@ export interface AiUsageWindow {
     note?: string
     /** 1日ごとの区切り。1日を超える枠でだけ入り、記録が無ければ空配列 */
     dayMarks?: AiUsageDayMark[]
+    /** この枠が期限前のリセットで始まったとき、それを検知した時刻（ISO 8601） */
+    resetDetectedAt?: string
 }
 
 /** APIの呼び出し元が記録した、上限を持たない従量課金の利用量 */
@@ -142,6 +144,8 @@ export interface AiUsageWindowRecord {
     resetsAt: string
     /** その枠で観測できた最大の使用率（0-100） */
     usedPercent: number
+    /** 期限より前にリセットされた枠で、それを検知した時刻（ISO 8601） */
+    resetEarlyAt?: string
     /** まだ終わっていない枠か */
     inProgress: boolean
     /** 枠の終了間際に観測できておらず、実際より低い値で確定している可能性があるか */

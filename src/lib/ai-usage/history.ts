@@ -1,5 +1,6 @@
 import fs from "fs/promises"
 import path from "path"
+import { isUsageReset } from "@/lib/ai-usage/common"
 import type {
     AiUsageSnapshot,
     AiUsageWindow,
@@ -13,7 +14,9 @@ import type {
  *
  * 提供元が返すのは常に「いまの枠の使用率」だけで、過去の枠の実績を返すAPIは無い（#244）。
  * そのため取得のたびに枠ごとの使用率を書き留めておき、リセット時刻を過ぎた枠を確定値として扱う。
- * 使用率は枠の中で増える一方なので、枠ごとに最後に観測した値だけを残せば足りる
+ * 提供元は期限を待たずに枠をリセットすることもあるため、使用率が下がったらそこで枠を切り上げ、
+ * 新しい枠として数え直す（#715）。
+ * それ以外では使用率は増える一方なので、枠ごとに最後に観測した値だけを残せば足りる
  * （1サンプル1行のログにすると際限なく伸びるうえ、集計にも使わない中間の値まで抱えることになる）。
  *
  * **記録できるのは観測できた時点の値だけ。** 取得はダッシュボードへのリクエストと
@@ -51,13 +54,20 @@ const MAX_UNDERSAMPLED_TOLERANCE_MS = 60 * 60 * 1000
  */
 const SAME_WINDOW_RATIO = 0.5
 
-/** 枠1つぶんの観測結果。`resetsAt` が枠の識別子を兼ねる */
+/** 期限までの残りがこれ以下の枠が次へ切り替わるのは、時計のずれの範囲とみなし途中リセットに数えない */
+const EARLY_RESET_MARGIN_MS = 60 * 1000
+
+/** 枠1つぶんの観測結果 */
 interface StoredEntry {
     resetsAt: string
     /** その枠で観測できた最大の使用率（0-100） */
     usedPercent: number
     /** 最後に観測した時刻（ISO 8601） */
     observedAt: string
+    /** 期限前のリセットで始まった枠なら、それを検知した時刻。これより前の使用は含まない */
+    startedAt?: string
+    /** 期限前にリセットされて終わった枠なら、それを検知した時刻。以後の観測は取り込まない */
+    resetAt?: string
 }
 
 /** 枠の種類（5時間・週間・週間Opus …）1つぶんの記録 */
@@ -120,19 +130,37 @@ function serialize<T>(task: () => Promise<T>): Promise<T> {
     return run
 }
 
+/** 記録した枠が、指定の時刻にまだ期限内で進行中だったか */
+function isRunning(entry: StoredEntry, at: number): boolean {
+    return !entry.resetAt && Date.parse(entry.resetsAt) - at > EARLY_RESET_MARGIN_MS
+}
+
 /** 今回観測した枠を記録へ反映する。反映するものがあれば true */
 function mergeWindow(
     windows: Record<string, StoredWindow>,
     usageWindow: AiUsageWindow,
     observedAt: string
 ): boolean {
-    if (!usageWindow.resetsAt || !usageWindow.windowSeconds) return false
-    if (Number.isNaN(Date.parse(usageWindow.resetsAt))) return false
+    const { resetsAt, windowSeconds, usedPercent } = usageWindow
+    if (!windowSeconds) return false
+    if (resetsAt && Number.isNaN(Date.parse(resetsAt))) return false
 
     const key = windowKey(usageWindow)
+    // 観測は時系列に並ぶため、突き合わせる相手は常に最後に記録した枠だけでよい
+    const latest = windows[key]?.entries.at(-1)
+    const running = latest !== undefined && isRunning(latest, Date.parse(observedAt))
+    const dropped = running && isUsageReset(latest.usedPercent, usedPercent)
+
+    if (!resetsAt) {
+        // リセット直後の未使用の枠は、リセット時刻が返らないことがある。進行中の枠だけは締める
+        if (!dropped) return false
+        latest.resetAt = observedAt
+        return true
+    }
+
     const stored: StoredWindow = windows[key] ?? {
         label: usageWindow.label,
-        windowSeconds: usageWindow.windowSeconds,
+        windowSeconds,
         entries: [],
     }
 
@@ -141,23 +169,31 @@ function mergeWindow(
     stored.note = usageWindow.note
     windows[key] = stored
 
-    // 観測は時系列に並ぶため、突き合わせる相手は常に最後に記録した枠だけでよい
-    const latest = stored.entries.at(-1)
-    const advanceMs = latest ? Date.parse(usageWindow.resetsAt) - Date.parse(latest.resetsAt) : 0
+    const sameWindow =
+        latest !== undefined &&
+        !latest.resetAt &&
+        Date.parse(resetsAt) - Date.parse(latest.resetsAt) < windowSeconds * 1000 * SAME_WINDOW_RATIO
 
-    if (latest && advanceMs < usageWindow.windowSeconds * 1000 * SAME_WINDOW_RATIO) {
-        // 秒単位のぶれに追随させる。使用率は枠の中で増える一方なので大きいほうを残す
-        latest.resetsAt = usageWindow.resetsAt
-        latest.usedPercent = Math.max(latest.usedPercent, usageWindow.usedPercent)
+    if (sameWindow && !dropped) {
+        // 秒単位のぶれに追随させる。小さな下げはぶれとみなし、大きいほうを残す
+        latest.resetsAt = resetsAt
+        latest.usedPercent = Math.max(latest.usedPercent, usedPercent)
         latest.observedAt = observedAt
         return true
     }
 
-    stored.entries.push({
-        resetsAt: usageWindow.resetsAt,
-        usedPercent: usageWindow.usedPercent,
-        observedAt,
-    })
+    let startedAt = latest?.resetAt
+    if (running) {
+        if (latest.usedPercent === 0) {
+            // 何も使っていない枠は実績にならない。切り上げた1本として残さず置き換える
+            stored.entries.pop()
+        } else {
+            latest.resetAt = observedAt
+            startedAt = observedAt
+        }
+    }
+
+    stored.entries.push({ resetsAt, usedPercent, observedAt, startedAt })
     stored.entries.splice(0, Math.max(0, stored.entries.length - MAX_STORED_ENTRIES))
 
     return true
@@ -197,13 +233,16 @@ function toHistory(stored: StoredWindow, now: number): AiUsageWindowHistory | nu
 
     const records = stored.entries.slice(-limit).map<AiUsageWindowRecord>((entry) => {
         const resetsAtMs = Date.parse(entry.resetsAt)
-        const inProgress = resetsAtMs > now
+        const inProgress = !entry.resetAt && resetsAtMs > now
 
         return {
             resetsAt: entry.resetsAt,
             usedPercent: Math.round(entry.usedPercent * 10) / 10,
             inProgress,
-            undersampled: !inProgress && resetsAtMs - Date.parse(entry.observedAt) > tolerance,
+            resetEarlyAt: entry.resetAt,
+            // 途中リセットはいつ起きるか分からないため、終了間際の観測の有無は問わない
+            undersampled:
+                !inProgress && !entry.resetAt && resetsAtMs - Date.parse(entry.observedAt) > tolerance,
         }
     })
 
@@ -224,6 +263,22 @@ function toHistory(stored: StoredWindow, now: number): AiUsageWindowHistory | nu
 const FIVE_HOUR_SECONDS = 5 * 60 * 60
 const WEEK_SECONDS = 7 * 24 * 60 * 60
 
+/** その枠の使用を数え始めた時刻。途中リセットで始まった枠は、検知した時刻から */
+function entryStartMs(entry: StoredEntry, windowSeconds: number): number {
+    const scheduled = Date.parse(entry.resetsAt) - windowSeconds * 1000
+    return entry.startedAt ? Math.max(scheduled, Date.parse(entry.startedAt)) : scheduled
+}
+
+/** 画面に出す「リセットを検知」の時刻。いまの枠が期限前のリセットで始まったときだけ付ける */
+function resetDetectedAt(stored: StoredWindow | undefined, now: number): string | undefined {
+    const entry = stored?.entries.at(-1)
+    if (!stored || !entry?.startedAt || entry.resetAt || Date.parse(entry.resetsAt) <= now) return undefined
+
+    // 検知より後の時刻から始まる枠へ切り替わっていれば、通常の新しい枠なので出さない
+    const scheduled = Date.parse(entry.resetsAt) - stored.windowSeconds * 1000
+    return Date.parse(entry.startedAt) > scheduled ? entry.startedAt : undefined
+}
+
 /** これ未満の週間使用率では、整数%の丸めで倍率が大きくぶれるため推定しない */
 export const MIN_WEEKLY_PERCENT_FOR_MULTIPLE = 10
 
@@ -231,6 +286,7 @@ export const MIN_WEEKLY_PERCENT_FOR_MULTIPLE = 10
  * 週間枠が5時間枠の何倍かを推定する（#523）。
  * 今週（週間枠の開始以降に始まった）5時間枠の使用率の合計 ÷ 週間枠の使用率。
  * 観測が足りない終了済みの5時間枠は低く記録されるため、含むときは `lowerBound` を立てる。
+ * 週間枠が途中でリセットされていれば、それ以降に始まった5時間枠だけを数える（#715）。
  */
 export function estimateWeeklyMultiple(
     fiveHourEntries: StoredEntry[],
@@ -238,9 +294,9 @@ export function estimateWeeklyMultiple(
     now: number
 ): AiWeeklyMultiple | null {
     const weeklyResetsAt = Date.parse(weeklyEntry.resetsAt)
-    if (Number.isNaN(weeklyResetsAt) || weeklyResetsAt <= now) return null
+    if (Number.isNaN(weeklyResetsAt) || weeklyResetsAt <= now || weeklyEntry.resetAt) return null
 
-    const weekStart = weeklyResetsAt - WEEK_SECONDS * 1000
+    const weekStart = entryStartMs(weeklyEntry, WEEK_SECONDS)
     const tolerance = undersampledToleranceMs(FIVE_HOUR_SECONDS)
 
     let count = 0
@@ -248,17 +304,19 @@ export function estimateWeeklyMultiple(
     // 保持数の上限で古い記録が切り捨てられ、週の始まりまで届いていないときも小さく出る
     let lowerBound =
         fiveHourEntries.length >= MAX_STORED_ENTRIES &&
-        Date.parse(fiveHourEntries[0].resetsAt) - FIVE_HOUR_SECONDS * 1000 > weekStart
+        entryStartMs(fiveHourEntries[0], FIVE_HOUR_SECONDS) > weekStart
 
     for (const entry of fiveHourEntries) {
         const resetsAt = Date.parse(entry.resetsAt)
         if (Number.isNaN(resetsAt)) continue
         // 週の境目をまたぐ枠は、どちらの週の使用か分からないので数えない
-        if (resetsAt - FIVE_HOUR_SECONDS * 1000 < weekStart) continue
+        if (entryStartMs(entry, FIVE_HOUR_SECONDS) < weekStart) continue
 
         count += 1
         total += entry.usedPercent
-        if (resetsAt <= now && resetsAt - Date.parse(entry.observedAt) > tolerance) lowerBound = true
+        if (!entry.resetAt && resetsAt <= now && resetsAt - Date.parse(entry.observedAt) > tolerance) {
+            lowerBound = true
+        }
     }
 
     const weeklyPercent = weeklyEntry.usedPercent
@@ -304,6 +362,13 @@ export async function applyAiUsageHistory(snapshot: AiUsageSnapshot): Promise<vo
 
         const history = buildHistory(stored, now)
         if (history.length > 0) provider.windowHistory = history
+
+        if (provider.status === "ok") {
+            provider.windows = provider.windows.map((usageWindow) => {
+                const detectedAt = resetDetectedAt(stored[windowKey(usageWindow)], now)
+                return detectedAt ? { ...usageWindow, resetDetectedAt: detectedAt } : usageWindow
+            })
+        }
 
         if (provider.id === "claude") {
             const fiveHour = stored[`${FIVE_HOUR_SECONDS}:`]?.entries
