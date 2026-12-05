@@ -18,10 +18,13 @@ import { getUptimeRobotStatusInfo } from "@/lib/uptimerobot-status"
 export function MonitorSections({
     addMonitorUrl,
     canAddMonitor,
+    canDeleteMonitor,
 }: {
     addMonitorUrl: string | null
     /** Kumaの管理者認証情報が揃っていて、この画面から直接登録できるか */
     canAddMonitor: boolean
+    /** 管理者で、Kumaの管理者認証情報が揃っているか */
+    canDeleteMonitor: boolean
 }) {
     const { uptimeKuma, uptimeRobot } = useDashboardData()
 
@@ -64,7 +67,11 @@ export function MonitorSections({
                     ) : (
                         <MonitorCardGrid count={uptimeKuma.monitors.length}>
                             {uptimeKuma.monitors.map((monitor) => (
-                                <UptimeKumaDashboardCard key={monitor.id} monitor={monitor} />
+                                <UptimeKumaDashboardCard
+                                    key={monitor.id}
+                                    monitor={monitor}
+                                    canDelete={canDeleteMonitor}
+                                />
                             ))}
                         </MonitorCardGrid>
                     )}

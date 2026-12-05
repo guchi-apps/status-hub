@@ -270,6 +270,18 @@ AIDEタブの「定期ジョブの担当ホスト」は、AIDEの `GET/POST /api
 「モニター追加」はKumaの `/add` を開くリンクへ戻る。設定を欠いたまま壊れないので、worktreeで
 そのまま動かしてよい。
 
+### モニターの削除（#735）
+
+監視タブのKumaカードの鉛筆 →「Uptime Kuma から削除…」で、`DELETE /api/uptime-kuma/monitors/<id>` が
+socket の `deleteMonitor` を送る。**稼働履歴ごと消え、元に戻せない。** 守ること:
+
+- **管理者の画面セッションだけ**（`requireAdminForApi`＋`rejectCrossSiteRequest`）。サーバー間トークンでは通さない
+- **消せるのはダッシュボードのステータスページに載っているモニターだけ。** IDの指定だけで画面に出ないモニターを
+  消せる形にしない。判定は登録と同じ `serialize` の中で、ページを読み直して行う
+- ページの保存し直しは要らない。v1.23.17 の `deleteMonitor` は `monitor_group` を連鎖削除し、公開APIの
+  キャッシュ（`apicache`）も消す。Kumaを更新したら確かめ直す
+- UptimeRobot は読み取り専用キーのため対象外
+
 ## アプリ別のAI利用（連携先のアプリが集計した使用量）
 
 「どのアプリが、どのモデルで、どれだけ使ったか」は、**各アプリが使用量APIを持ち、こちらが読みにいく**
