@@ -14,6 +14,19 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.65.0",
+        date: "2026-12-06",
+        changes: [
+            "監視タブから、Uptime Kuma のモニターを削除できるようになりました。モニター名の編集ダイアログに削除の操作が加わっています。",
+        ],
+        usage: [
+            "監視タブを開き、削除したい Uptime Kuma のモニターのカードにある鉛筆ボタンを押します。",
+            "ダイアログの「Uptime Kuma から削除…」を選びます。",
+            "確認の内容を読み、削除を実行します。稼働履歴ごと消え、元には戻せません。",
+            "管理者としてログインしているときだけ使えます。",
+        ],
+    },
+    {
         version: "0.64.0",
         date: "2026-12-05",
         changes: [
