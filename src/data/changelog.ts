@@ -14,6 +14,13 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.65.1",
+        date: "2026-12-06",
+        changes: [
+            "Uptime Kumaのモニター削除で、応答が遅れて時間切れになっても、実際に削除できていれば失敗と表示されないようにしました。削除できたか確認できない場合は、その旨のメッセージが出ます。",
+        ],
+    },
+    {
         version: "0.65.0",
         date: "2026-12-06",
         changes: [
