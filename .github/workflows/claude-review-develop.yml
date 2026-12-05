@@ -51,7 +51,7 @@ on:
 
 jobs:
   review:
-    uses: guchi-apps/issue-deck/.github/workflows/reusable-claude-review-develop.yml@workflows/v57
+    uses: guchi-apps/issue-deck/.github/workflows/reusable-claude-review-develop.yml@workflows/v58
     with:
       # 差分があれば毎回レビューする（冒頭コメント参照。#233）。
       review-file-threshold: "1"
@@ -81,7 +81,7 @@ jobs:
         ^scripts/host-stats/ :: ホストで root・持ち主の権限で動くエージェントの変更 (scripts/host-stats/**。tmuxを閉じる・ディスクの掃除を含む)
       # 上の uses: と同じタグを指定する。片方だけ上げると新しいワークフローで
       # 古いプロンプトが使われる。
-      prompts-ref: workflows/v57
+      prompts-ref: workflows/v58
     secrets: inherit
     permissions:
       contents: write
