@@ -78,13 +78,14 @@ describe("applyAiUsageHistory: 枠の同定", () => {
         assert.equal(next?.[0].records.length, 2)
     })
 
-    it("同じ枠の中では使用率の大きいほうを残す（下がった観測で上書きしない）", async (t) => {
+    it("同じ枠の中の小さな下げは、大きいほうを残す（下がった観測で上書きしない）", async (t) => {
         setup(t)
         const reset = T0 + 4 * HOUR
 
         await observe(T0, [window5h(60, reset)])
-        const history = await observe(T0 + MINUTE, [window5h(30, reset)])
+        const history = await observe(T0 + MINUTE, [window5h(56, reset)])
 
+        assert.equal(history?.[0].records.length, 1)
         assert.equal(history?.[0].records[0].usedPercent, 60)
     })
 
@@ -391,5 +392,96 @@ describe("applyAiUsageHistory: 週間枠が5時間枠の何倍か", () => {
         assert.equal(result.fiveHourTotalPercent, 150)
         assert.equal(result.multiple, 3)
         assert.equal(result.lowerBound, false)
+    })
+})
+
+describe("applyAiUsageHistory: 期限前のリセット（#715）", () => {
+    const weekReset = T0 + 3 * DAY
+
+    async function run(now: number, windows: AiUsageWindow[]) {
+        const snapshot = makeSnapshot([makeProvider("claude", windows)], now)
+        await applyAiUsageHistory(snapshot)
+        return snapshot.providers[0]
+    }
+
+    function rows(history: AiUsageWindowHistory | undefined) {
+        return history?.records.map((record) => [record.usedPercent, record.inProgress, Boolean(record.resetEarlyAt)])
+    }
+
+    it("リセット時刻が同じまま使用率が下がったら、前の枠を確定して数え直す", async (t) => {
+        setup(t)
+
+        await run(T0, [weekly(70, weekReset)])
+        await run(T0 + 5 * MINUTE, [weekly(0, weekReset)])
+        const provider = await run(T0 + DAY, [weekly(12, weekReset)])
+
+        const [series] = provider.windowHistory ?? []
+        assert.deepEqual(rows(series), [
+            [70, false, true],
+            [12, true, false],
+        ])
+        assert.equal(series.records[0].undersampled, false)
+        assert.equal(series.completedCount, 1)
+        assert.equal(provider.windows[0].resetDetectedAt, new Date(T0 + 5 * MINUTE).toISOString())
+    })
+
+    it("リセット時刻が枠の半分より先へ飛んでも、期限前の古い枠は進行中に残さない", async (t) => {
+        setup(t)
+
+        await run(T0, [weekly(60, weekReset)])
+        const provider = await run(T0 + HOUR, [weekly(0, T0 + HOUR + 7 * DAY)])
+
+        assert.deepEqual(rows(provider.windowHistory?.[0]), [
+            [60, false, true],
+            [0, true, false],
+        ])
+    })
+
+    it("リセット時刻が返らないリセット直後も前の枠を確定し、次の枠を別に積む", async (t) => {
+        setup(t)
+
+        await run(T0, [window5h(100, T0 + 3 * HOUR)])
+        const idle = await run(T0 + MINUTE, [window5h(0, T0, { resetsAt: null })])
+        assert.deepEqual(rows(idle.windowHistory?.[0]), [[100, false, true]])
+
+        const next = await run(T0 + 2 * MINUTE, [window5h(3, T0 + 2 * MINUTE + 5 * HOUR)])
+        assert.deepEqual(rows(next.windowHistory?.[0]), [
+            [100, false, true],
+            [3, true, false],
+        ])
+    })
+
+    it("未使用の枠のリセット時刻が進んだだけなら、リセットに数えない", async (t) => {
+        setup(t)
+
+        await run(T0, [window5h(0, T0 + 5 * HOUR)])
+        const provider = await run(T0 + 3 * HOUR, [window5h(0, T0 + 8 * HOUR)])
+
+        assert.deepEqual(rows(provider.windowHistory?.[0]), [[0, true, false]])
+        assert.equal(provider.windows[0].resetDetectedAt, undefined)
+    })
+
+    it("期限どおりに次の枠へ移ったときは、途中リセットにしない", async (t) => {
+        setup(t)
+
+        await run(T0, [window5h(80, T0 + HOUR)])
+        const provider = await run(T0 + 2 * HOUR, [window5h(2, T0 + 6 * HOUR)])
+
+        assert.deepEqual(rows(provider.windowHistory?.[0]), [
+            [80, false, false],
+            [2, true, false],
+        ])
+        assert.equal(provider.windows[0].resetDetectedAt, undefined)
+    })
+
+    it("週間の倍率は、リセット後の5時間枠だけで数え直す", async (t) => {
+        setup(t)
+
+        await run(T0, [window5h(90, T0 + 3 * HOUR), weekly(60, weekReset)])
+        const provider = await run(T0 + MINUTE, [window5h(30, T0 + 3 * HOUR), weekly(10, weekReset)])
+
+        assert.equal(provider.weeklyMultiple?.fiveHourCount, 1)
+        assert.equal(provider.weeklyMultiple?.fiveHourTotalPercent, 30)
+        assert.equal(provider.weeklyMultiple?.multiple, 3)
     })
 })

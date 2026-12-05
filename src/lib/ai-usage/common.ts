@@ -12,6 +12,17 @@ export function formatWindowLabel(seconds: number): string {
     return `${days}日間`
 }
 
+/** 使用率がこの幅（ポイント）以上下がったら、提供元が枠を途中でリセットしたとみなす */
+export const RESET_DROP_PERCENT = 5
+
+/**
+ * 枠の中の使用率は基本的に増える一方だが、提供元がリセット時刻を待たずに0%へ戻すことがある（#715）。
+ * 丸めや集計のぶれによる小さな下げは、リセットと数えない。
+ */
+export function isUsageReset(previousPercent: number, currentPercent: number): boolean {
+    return previousPercent - currentPercent >= RESET_DROP_PERCENT
+}
+
 /** 最小単位（USDならセント）で持つ金額を表示用の文字列にする */
 export function formatMoney(minorUnits: number, currency: string, decimals: number): string {
     const value = minorUnits / 10 ** decimals

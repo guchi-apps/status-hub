@@ -37,8 +37,17 @@ function getWindowElapsedPercent(usageWindow: AiUsageWindow, now: number): numbe
     return getElapsedPercent(resetsAtMs - usageWindow.windowSeconds * 1000, resetsAtMs, now)
 }
 
+function formatDetectedAt(at: string): string {
+    return new Date(at).toLocaleString("ja-JP", {
+        month: "numeric",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+    })
+}
+
 function UsageWindowRow({ window: usageWindow, now }: { window: AiUsageWindow; now: number }) {
-    return (
+    const bar = (
         <UsageBar
             label={usageWindow.label}
             note={usageWindow.note}
@@ -47,6 +56,17 @@ function UsageWindowRow({ window: usageWindow, now }: { window: AiUsageWindow; n
             remainingText={usageWindow.resetsAt ? formatRemaining(usageWindow.resetsAt, now) : null}
             markers={toDayMarkers(usageWindow.dayMarks)}
         />
+    )
+
+    if (!usageWindow.resetDetectedAt) return bar
+
+    return (
+        <>
+            {bar}
+            <p className="text-[10px] sm:text-xs text-muted-foreground">
+                {formatDetectedAt(usageWindow.resetDetectedAt)} にリセットを検知
+            </p>
+        </>
     )
 }
 
