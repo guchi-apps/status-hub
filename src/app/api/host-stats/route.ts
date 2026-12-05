@@ -7,6 +7,7 @@ import { getHostStatsView, saveHostStatsReport } from "@/lib/host-stats/store"
 import { resolveHostLabel } from "@/lib/host-stats/display-label"
 import { processTimerAlerts } from "@/lib/host-stats/timer-alerts"
 import { settleCloseRequests, settleCloseStaleRequest } from "@/lib/host-stats/close-requests"
+import { settleAptRequest } from "@/lib/host-stats/apt-requests"
 import { settleCleanupRequests } from "@/lib/host-stats/cleanup-requests"
 
 export const dynamic = "force-dynamic"
@@ -104,12 +105,21 @@ export async function POST(request: NextRequest) {
             console.error("Cleanup request error:", error)
         }
 
+        // システム更新の依頼（#722）。渡すのは依頼時刻だけ
+        let aptUpgradeRequest: number | null = null
+        try {
+            aptUpgradeRequest = await settleAptRequest(report.id, report.aptUpgrade)
+        } catch (error) {
+            console.error("Apt upgrade request error:", error)
+        }
+
         return NextResponse.json({
             ok: true,
             receivedAt: snapshot.receivedAt,
             ...(closeSessions.length > 0 && { closeSessions }),
             ...(closeStale !== null && { closeStale }),
             ...(cleanupRequests.length > 0 && { cleanupRequests }),
+            ...(aptUpgradeRequest !== null && { aptUpgradeRequest }),
         })
     } catch (error) {
         if (error instanceof HostStatsReportError) {

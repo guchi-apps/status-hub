@@ -9,6 +9,7 @@ import type {
 } from "@/types/host-stats"
 import { evaluateSensors, getSensorStaleAfterSeconds } from "@/lib/host-stats/sensors"
 import { resolveHostLabel } from "@/lib/host-stats/display-label"
+import { readPendingApt } from "@/lib/host-stats/apt-requests"
 import { readPendingCleanup } from "@/lib/host-stats/cleanup-requests"
 
 /**
@@ -278,6 +279,11 @@ async function readHostView(
     if (latest.cleanup) {
         const pending = await readPendingCleanup(id, now).catch(() => [])
         if (pending.length > 0) view.cleanupPending = pending
+    }
+    // システム更新の依頼（#722）
+    if (latest.aptUpgrade) {
+        const since = await readPendingApt(id, now).catch(() => null)
+        if (since !== null) view.aptPendingSince = since
     }
     return view
 }

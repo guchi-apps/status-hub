@@ -206,6 +206,31 @@ sudo systemctl enable --now ops-dashboard-host-stats-cleanup.path
 sudo systemctl start ops-dashboard-host-stats-disk.service   # 見込みの容量を測り直す（数分かかる）
 ```
 
+### システム更新（apt）
+
+ホストの「稼働システム」詳細の「システム更新」欄から、apt の通常更新を適用できる（[issue #722](https://github.com/guchi-apps/status-hub/issues/722)）。
+エージェントの env に `HOST_STATS_APT_UPGRADE=1` を設定したホスト（VPS）だけが欄を出す。**定期的な自動実行はせず、押したときだけ動く。**
+
+- 実行するのは `apt-get update` と `apt-get upgrade --with-new-pkgs`。パッケージは削除せず、設定ファイルは現在のものを残す。通常更新で入らないもの（段階的配信・削除を伴うもの）は「保留」と出る
+- 一覧は `apt-get -s` の結果（上限50件）。apt のリストか dpkg の状態が変わったとき、または1時間ごとに作り直す
+- ボタンは管理者だけに出し、`POST /api/host-apt-upgrade` も管理者のセッションしか受け付けない。依頼は毎分のPOSTの応答（`aptUpgradeRequest`・依頼時刻だけ）で渡る
+- 実行は `ops-dashboard-host-stats-apt.service`（root）。`.path` ユニットが依頼ファイルの変更で起こす。1時間より古い依頼は実行しない。直近の実行ログは `/var/lib/ops-dashboard-host-stats-apt/last-run.log` と `journalctl -u ops-dashboard-host-stats-apt`
+- 更新中は needrestart が MariaDB・Apache などを再起動することがある。再起動（OS）はこの機能では行わない
+
+有効にするには、VPSの管理者アカウントで次を実行する。
+
+```bash
+SRC=/home/github-user/apps/ops-dashboard/scripts/host-stats
+sudo cp "$SRC/agent.sh" /opt/ops-dashboard-host-stats/
+sudo cp "$SRC"/ops-dashboard-host-stats.service "$SRC"/ops-dashboard-host-stats-apt.{service,path} /etc/systemd/system/
+sudo mkdir -p /etc/needrestart/conf.d
+sudo cp "$SRC/needrestart-ops-dashboard-host-stats.conf" /etc/needrestart/conf.d/ops-dashboard-host-stats.conf
+echo 'HOST_STATS_APT_UPGRADE=1' | sudo tee -a /etc/ops-dashboard-host-stats.env >/dev/null
+sudo systemctl daemon-reload
+sudo systemctl enable --now ops-dashboard-host-stats-apt.path
+sudo systemctl start ops-dashboard-host-stats.service
+```
+
 ### tmuxセッション一覧
 
 DeskMiniはClaude Codeの作業セッションを常駐させるホストで、リポジトリをまたいだセッションが同じ `tmux ls` に並ぶ（セッション名は issue-deck 側で `<リポジトリ名>-issue-<番号>` に統一している）。

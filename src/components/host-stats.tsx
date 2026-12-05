@@ -56,10 +56,12 @@ function HostSection({
     host,
     offlineAfterSeconds,
     historyHours,
+    isAdmin,
 }: {
     host: HostStatsHostView
     offlineAfterSeconds: number
     historyHours: number
+    isAdmin: boolean
 }) {
     // 開いている詳細。早期 return より前に置く（フックの呼び出し順を変えないため）
     const [open, setOpen] = useState<{ kind: HostDetailKind; trigger: HTMLElement } | null>(null)
@@ -315,14 +317,14 @@ function HostSection({
                     returnFocusTo={open.trigger}
                     onClose={closeDetail}
                 >
-                    <HostDetailBody kind={open.kind} host={host} historyHours={historyHours} />
+                    <HostDetailBody kind={open.kind} host={host} historyHours={historyHours} isAdmin={isAdmin} />
                 </HostDetailDialog>
             )}
         </section>
     )
 }
 
-export function HostStats() {
+export function HostStats({ isAdmin = false }: { isAdmin?: boolean }) {
     const { hostStats: view } = useDashboardData()
 
     // 取得前は骨組みを出す。取得できて0台（エージェント未設置）ならセクションごと出さない
@@ -348,6 +350,7 @@ export function HostStats() {
                     host={host}
                     offlineAfterSeconds={view.offlineAfterSeconds}
                     historyHours={view.historyHours}
+                    isAdmin={isAdmin}
                 />
             ))}
         </>
