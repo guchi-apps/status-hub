@@ -595,6 +595,20 @@ ChatGPTの5時間枠は対象外（Issueの指定）。
 - バッジはAPNsの `aps.badge` に件数を載せるだけで、Web Pushの `seq`（巻き戻り防止）は効かない
 - メッセージハンドラ名（`statusHubPush`）・前面復帰の合図・`apns:` の接頭辞・トピック（Bundle ID）・entitlementsは `ios/scripts/check-consistency.mjs` が照合する
 
+### iOSウィジェット（AI利用枠。#778）
+
+詳細は [ios/README.md](./ios/README.md) の「ウィジェット」。守ること:
+
+- **読み取りAPI `GET /api/widget/usage` の認証は、`POST /api/widget/token` で発行した専用トークンだけ。** `OPS_API_TOKEN`・`PI_PANEL_TOKEN` を通さない・流用しない。
+  `/api/widget/usage` だけを `PUBLIC_PATH_PREFIXES` に載せ、`/api/widget/token`（セッション＋`rejectCrossSiteRequest`）は載せない
+- トークンは**ハッシュだけを `.data/widget-tokens.json` に持つ**（平文は発行時の1回だけ返す）。応答は使用率・リセット時刻・枠の長さだけで、金額・クレジット・履歴を足さない。
+  トークンの持ち主が共通アクセス設定で許可を外されたら、残っていても読めなくする
+- **枠は4つ（Claude・ChatGPTの5時間・週間）。** 選び方は `pi-ai-quota.ts` の `findWindow`（`windowSeconds` と `note`）を共有し、`label` で拾わない。ChatGPTの5時間枠はPi向けでは対象外だが、ここでは出す
+- トークンの受け渡しは通知と同じ分担: Web（`widget-token-sync.tsx`）がCookie・CSRFヘッダ付きで発行し、Swift（`WidgetBridge.swift`）は共有Keychainへ保存するだけ。
+  ハンドラ名・接続先・Keychain共有グループ・タップ先のスキームは `ios/scripts/check-consistency.mjs` が照合する
+- ウィジェットのSwift（`ios/UsageWidget`・`ios/Shared`・`ios/Config`）の変更も TestFlight 再配布の対象（`ios/scripts/ios-changes.mjs`）。
+  拡張のApp ID・Keychain共有の登録は手作業で、**未登録のままmainへ入れない**
+
 ## セッションで受ける書き込みAPIのCSRF対策
 
 **GET以外でログインセッション（Cookie）を受けるルートは、認証の直後に `rejectCrossSiteRequest(request)`

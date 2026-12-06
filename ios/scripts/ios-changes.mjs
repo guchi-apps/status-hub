@@ -14,8 +14,15 @@ import { fileURLToPath } from "node:url";
 
 const TAG_PREFIX = "ios-testflight/";
 
-// 配布物に入るパスだけ。README・scripts は入らない
-const DISTRIBUTED_PATHSPEC = ["ios/StatusHub", "ios/StatusHub.xcodeproj"];
+// 配布物に入るパスだけ。README・scripts・SnapshotTests（issue-deckの画像書き出し用）は入らない。
+// ウィジェット拡張（UsageWidget。#778）・共有コード（Shared）・署名の設定（Config）は、アプリに埋め込まれて配られる
+const DISTRIBUTED_PATHSPEC = [
+  "ios/StatusHub",
+  "ios/StatusHub.xcodeproj",
+  "ios/UsageWidget",
+  "ios/Shared",
+  "ios/Config",
+];
 
 const root = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const git = (args) => execFileSync("git", args, { cwd: root, encoding: "utf8" });

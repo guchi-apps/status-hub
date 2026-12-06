@@ -24,6 +24,7 @@ import { TmuxLegend, TmuxSessionList, TmuxSessionTable } from "@/components/tmux
 import { Button } from "@/components/ui/button"
 import { AiUsageCompact, GitHubUsageCompact } from "@/components/usage-compact"
 import { UsageNotifications } from "@/components/usage-notifications"
+import { WidgetTokenSync } from "@/components/widget-token-sync"
 import { AIDE_SEVERITY_TONE } from "@/lib/aide-status-format"
 import { formatAge } from "@/lib/host-stats/format"
 import { collectTmuxSessions, summarizeTmux } from "@/lib/host-stats/tmux"
@@ -328,6 +329,7 @@ export function DashboardShell({
                         <HeaderMenu userEmail={userEmail} isAdmin={isAdmin}>
                             <ModelPriceMenuItem />
                             <UsageNotifications isAdmin={isAdmin} />
+                            <WidgetTokenSync />
                         </HeaderMenu>
                     </div>
                 </header>
