@@ -36,6 +36,14 @@ final class PushCenter {
     var onTokenChanged: (() -> Void)?
 
     private static let receivingEnabledKey = "pushReceivingEnabled"
+    private static let lastTokenKey = "pushLastDeviceToken"
+
+    /// 最後に受け取った端末トークン。再起動直後にAPNsへの再登録が失敗しても、Webがサーバー上の宛先を
+    /// 特定して停止できるよう端末に残す（メモリだけだと nil になり、停止操作の対象を見失う）
+    private var storedToken: String? {
+        get { UserDefaults.standard.string(forKey: Self.lastTokenKey) }
+        set { UserDefaults.standard.set(newValue, forKey: Self.lastTokenKey) }
+    }
 
     /// この端末で通知を受け取る設定か。OSの許可とは別の、利用者のオン・オフ。
     /// 既定はオフ（Webの「通知をオンにする」で初めてオンになる）。オフの間はAPNsへ登録しない
@@ -88,7 +96,7 @@ final class PushCenter {
         [
             "permission": await authorizationState(),
             "enabled": isReceivingEnabled,
-            "token": deviceToken.map { $0 as Any } ?? NSNull(),
+            "token": (deviceToken ?? storedToken).map { $0 as Any } ?? NSNull(),
             "environment": Self.apnsEnvironment,
         ]
     }
@@ -112,6 +120,7 @@ final class PushCenter {
         let token = data.map { String(format: "%02x", $0) }.joined()
         let changed = deviceToken != token
         deviceToken = token
+        storedToken = token
         resumeWaiters(with: token)
         // Webの初期化がトークンの到着より先に終わっていても、取り直して登録し直せるように知らせる
         if changed { onTokenChanged?() }
