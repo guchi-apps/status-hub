@@ -8,6 +8,7 @@ import {
 } from "@/lib/incidents/engine"
 import { evaluateHosts, evaluateIncidents, type MonitorInputs } from "@/lib/incidents/evaluate"
 import { buildHostMessage } from "@/lib/incidents/messages"
+import { BADGE_MODES, countForBadge } from "@/lib/incidents/badge-mode"
 import { isHostAlertRecipient } from "@/lib/incidents/recipients"
 import { judgeHostOnline } from "@/lib/host-stats/store"
 import type { PushMessage, PushSendResult, StoredSubscription } from "@/lib/push/web-push"
@@ -251,15 +252,15 @@ describe("通知の送信と再送", () => {
     it("届いたら待ちから外し、届かなければ残して間隔を空けて再送する", async () => {
         const now = T0 + 6 * MIN
         const sent: PushMessage[] = []
-        const failed = await deliverPending(pendingState(), async (message) => (sent.push(message), result(0)), now)
+        const failed = await deliverPending(pendingState(), async (messageFor) => (sent.push(messageFor(undefined)), result(0)), now)
         assert.equal(failed.pending.length, 1)
         assert.equal(failed.pending[0].attempts, 1)
 
         // 再送の間隔内では送らない
-        await deliverPending(failed, async (message) => (sent.push(message), result(1)), now + 1000)
+        await deliverPending(failed, async (messageFor) => (sent.push(messageFor(undefined)), result(1)), now + 1000)
         assert.equal(sent.length, 1)
 
-        const ok = await deliverPending(failed, async (message) => (sent.push(message), result(1)), now + 31_000)
+        const ok = await deliverPending(failed, async (messageFor) => (sent.push(messageFor(undefined)), result(1)), now + 31_000)
         assert.equal(ok.pending.length, 0)
         assert.equal(sent.length, 2)
     })
@@ -293,5 +294,44 @@ describe("通知先の絞り込み", () => {
     it("取り消された利用者・利用者が未記録の購読には送らない", () => {
         assert.equal(isHostAlertRecipient(sub({ email: "revoked@example.com" }), allowed), false)
         assert.equal(isHostAlertRecipient(sub({}), allowed), false)
+    })
+})
+
+describe("バッジの件数の基準（#798）", () => {
+    const incidents = [
+        { kind: "host-down" as const },
+        { kind: "service" as const },
+        { kind: "timer" as const },
+        { kind: "sensor" as const },
+        { kind: "monitor" as const },
+        { kind: "monitor" as const },
+    ]
+
+    it("基準ごとに数える種類を絞り、未設定・不明な値はすべてを数える", () => {
+        assert.equal(countForBadge(incidents, "all"), 6)
+        assert.equal(countForBadge(incidents, "host-and-site"), 3)
+        assert.equal(countForBadge(incidents, "host"), 1)
+        assert.equal(countForBadge(incidents, "off"), 0)
+        assert.equal(countForBadge(incidents, undefined), 6)
+        assert.equal(countForBadge(incidents, "unknown" as never), 6)
+        assert.equal(BADGE_MODES.length, 4)
+    })
+
+    it("ホスト通知のPushは、宛先の基準で数えた件数を載せる", async () => {
+        let state = step(EMPTY_INCIDENT_STATE, [makeHost(T0), makeHost(T0, { id: "mac" })], T0)
+        const services = [{ name: "nginx", state: "failed", active: false }]
+        state = step(state, [makeHost(T0 + 6 * MIN, { agoSeconds: 360 }), makeHost(T0 + 6 * MIN, { id: "mac", services })], T0 + 6 * MIN)
+        assert.equal(state.incidents.length, 2)
+
+        const badges: Record<string, number | undefined> = {}
+        await deliverPending(
+            state,
+            async (messageFor) => {
+                for (const mode of ["all", "host", "off"] as const) badges[mode] = messageFor(mode).badge
+                return { delivered: 1, removed: 0, failures: [] }
+            },
+            T0 + 6 * MIN
+        )
+        assert.deepEqual(badges, { all: 2, host: 1, off: 0 })
     })
 })

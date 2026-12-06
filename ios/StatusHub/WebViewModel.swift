@@ -384,6 +384,14 @@ extension WebViewModel: WKScriptMessageHandlerWithReply {
             case "openSettings":
                 if let url = URL(string: UIApplication.openSettingsURLString) { _ = await UIApplication.shared.open(url) }
                 reply.send(nil)
+            case "setBadge":
+                // 画面が数えた件数（端末が選んだ基準。#798）にアイコンのバッジを合わせる
+                if let count = body["count"] as? Int, count >= 0 {
+                    await PushCenter.shared.setBadge(count)
+                    reply.send(nil)
+                } else {
+                    reply.fail("invalid")
+                }
             default:
                 reply.fail("unsupported")
             }

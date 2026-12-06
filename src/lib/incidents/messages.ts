@@ -19,7 +19,7 @@ export function formatJst(iso: string): string {
 /**
  * ホストの出来事をPushの内容にする。受信が途絶えた原因（電源断・回線断・エージェント停止など）は
  * 区別できないため断定しない。再起動も、正常終了か異常終了かの根拠が無いので「再起動」とだけ書く。
- * `badge`・`seq` は送る時点の最新の件数と通番（再送でも古い件数を載せない）。
+ * `badge`・`seq` は送る時点の最新の件数と通番（再送でも古い件数を載せない）。件数は宛先の端末の基準（#798）で数えたもの。
  */
 export function buildHostMessage(
     event: HostEvent,
@@ -54,7 +54,7 @@ export function buildHostMessage(
 export function buildTestMessage(latest: { count: number; seq: number }): PushMessage {
     return {
         title: "テスト通知",
-        body: `ホスト停止・再起動の通知はこのように届きます。現在の未解消エラーは${latest.count}件です。`,
+        body: `ホスト停止・再起動の通知はこのように届きます。この端末のバッジに出る件数は、いま${latest.count}件です。`,
         tag: "host-test",
         url: INCIDENTS_URL,
         badge: latest.count,

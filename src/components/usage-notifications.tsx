@@ -14,6 +14,9 @@ import {
     type NativePushStatus,
 } from "@/lib/push/native-push-client"
 import type { LoginAlertsMode } from "@/lib/push/web-push"
+import { BADGE_MODE_OPTIONS, countForBadge, DEFAULT_BADGE_MODE, type BadgeMode } from "@/lib/incidents/badge-mode"
+import { saveBadgeMode } from "@/lib/incidents/badge-client"
+import type { IncidentSnapshot } from "@/lib/incidents/types"
 import { cn } from "@/lib/utils"
 
 /**
@@ -92,7 +95,7 @@ function endpointOf(target: DeviceTarget): string {
 async function postDevice(
     target: DeviceTarget,
     confirm: boolean,
-    extra: { hostAlerts?: boolean; loginAlerts?: LoginAlertsMode; test?: boolean } = {}
+    extra: { hostAlerts?: boolean; loginAlerts?: LoginAlertsMode; badgeMode?: BadgeMode; test?: boolean } = {}
 ): Promise<{ ok: boolean; delivered?: boolean }> {
     const device =
         target.kind === "web"
@@ -113,15 +116,23 @@ async function postDevice(
     return { ok: res.ok, delivered: body.delivered }
 }
 
-/** この端末のホスト・監視の通知とログイン通知の設定。サーバーに記録が無い・取れないときは null */
-async function fetchDeviceSettings(
-    target: DeviceTarget
-): Promise<{ hostAlerts: boolean | null; loginAlerts: LoginAlertsMode | null }> {
+interface DeviceSettings {
+    hostAlerts: boolean | null
+    loginAlerts: LoginAlertsMode | null
+    badgeMode: BadgeMode | null
+}
+
+/** この端末のホスト・監視の通知・ログイン通知・バッジの基準の設定。サーバーに記録が無い・取れないときは null */
+async function fetchDeviceSettings(target: DeviceTarget): Promise<DeviceSettings> {
     const url = `/api/push-subscriptions?endpoint=${encodeURIComponent(endpointOf(target))}`
     const res = await fetch(url, { cache: "no-store" }).catch(() => null)
-    if (!res?.ok) return { hostAlerts: null, loginAlerts: null }
-    const body = (await res.json()) as { hostAlerts?: boolean | null; loginAlerts?: LoginAlertsMode | null }
-    return { hostAlerts: body.hostAlerts ?? null, loginAlerts: body.loginAlerts ?? null }
+    if (!res?.ok) return { hostAlerts: null, loginAlerts: null, badgeMode: null }
+    const body = (await res.json()) as Partial<DeviceSettings>
+    return {
+        hostAlerts: body.hostAlerts ?? null,
+        loginAlerts: body.loginAlerts ?? null,
+        badgeMode: body.badgeMode ?? null,
+    }
 }
 
 function nativeTarget(status: NativePushStatus): DeviceTarget | null {
@@ -170,6 +181,7 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
     const [error, setError] = useState<string | null>(null)
     const [hostAlerts, setHostAlerts] = useState<boolean | null>(null)
     const [loginAlerts, setLoginAlerts] = useState<LoginAlertsMode | null>(null)
+    const [badgeMode, setBadgeMode] = useState<BadgeMode | null>(null)
     const [testResult, setTestResult] = useState<string | null>(null)
     const menu = useHeaderMenu()
 
@@ -188,6 +200,9 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
         const settings = await fetchDeviceSettings(target)
         setHostAlerts(settings.hostAlerts)
         setLoginAlerts(settings.loginAlerts)
+        setBadgeMode(settings.badgeMode)
+        // バッジの同期（useIncidentBadgeSync）が読む基準を、サーバーの記録に揃える（#798）
+        if (settings.badgeMode) void saveBadgeMode(settings.badgeMode)
     }, [])
 
     /**
@@ -357,6 +372,26 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
         }
     }, [native])
 
+    const changeBadgeMode = useCallback(async (next: BadgeMode) => {
+        setBusy(true)
+        setError(null)
+        try {
+            const target = await currentTarget(native)
+            if (!target) return
+            if (!(await postDevice(target, false, { badgeMode: next })).ok) {
+                setError("設定を保存できませんでした。時間をおいてもう一度押してください。")
+                return
+            }
+            setBadgeMode(next)
+            await saveBadgeMode(next)
+        } catch (reason) {
+            console.error("バッジの基準を変えられませんでした:", reason)
+            setError("設定を保存できませんでした。")
+        } finally {
+            setBusy(false)
+        }
+    }, [native])
+
     const sendTest = useCallback(async () => {
         setBusy(true)
         setError(null)
@@ -477,6 +512,11 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
                             {hostAlerts === false ? "オンにする" : "オフにする"}
                         </Button>
                     </div>
+                    <BadgeModeSetting
+                        mode={badgeMode ?? DEFAULT_BADGE_MODE}
+                        onChange={changeBadgeMode}
+                        disabled={busy}
+                    />
                     {isAdmin && (
                         <div className="flex flex-col gap-1.5 rounded-md border border-border p-2">
                             <span>
@@ -641,12 +681,88 @@ function NotificationSettingsModal({
     )
 }
 
+/**
+ * ホーム画面のバッジに出す件数の基準（#798）。端末ごとの設定で、右にいまの基準で数えた件数を出す。
+ * 件数は開いたときの `GET /api/incidents` から数える（バッジの同期と同じ値）
+ */
+function BadgeModeSetting({
+    mode,
+    onChange,
+    disabled,
+}: {
+    mode: BadgeMode
+    onChange: (mode: BadgeMode) => void
+    disabled: boolean
+}) {
+    const [snapshot, setSnapshot] = useState<IncidentSnapshot | null>(null)
+    const labelId = useId()
+
+    useEffect(() => {
+        let cancelled = false
+        void fetch("/api/incidents", { cache: "no-store" })
+            .then((res) => (res.ok ? (res.json() as Promise<IncidentSnapshot>) : null))
+            .catch(() => null)
+            .then((next) => {
+                if (!cancelled && next) setSnapshot(next)
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [])
+
+    const selected = BADGE_MODE_OPTIONS.find((option) => option.value === mode) ?? BADGE_MODE_OPTIONS[0]
+    const count = snapshot ? countForBadge(snapshot.incidents, mode) : null
+
+    return (
+        <div className="flex flex-col gap-1.5 rounded-md border border-border p-2">
+            <div className="flex items-center gap-2">
+                <span className="flex-1">
+                    <span id={labelId} className="font-bold">
+                        ホーム画面のバッジ
+                    </span>
+                    <span className="ml-1.5 text-muted-foreground">この端末だけの設定</span>
+                </span>
+                {count !== null && mode !== "off" && (
+                    <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                        いま
+                        <span
+                            className={cn(
+                                "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold",
+                                count > 0 ? "bg-destructive text-white" : "bg-muted text-muted-foreground"
+                            )}
+                        >
+                            {count}
+                        </span>
+                    </span>
+                )}
+            </div>
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-labelledby={labelId}>
+                {BADGE_MODE_OPTIONS.map((option) => (
+                    <Button
+                        key={option.value}
+                        variant={mode === option.value ? "default" : "outline"}
+                        size="sm"
+                        type="button"
+                        role="radio"
+                        aria-checked={mode === option.value}
+                        onClick={() => onChange(option.value)}
+                        disabled={disabled}
+                    >
+                        {option.label}
+                    </Button>
+                ))}
+            </div>
+            <p className="text-xs text-muted-foreground">{selected.description}</p>
+        </div>
+    )
+}
+
 function BadgeNotes({ native }: { native: boolean }) {
     return (
         <p className="text-muted-foreground">
             {native
-                ? "アプリのアイコンには、ホストの通知が届いた時点の未解消エラーの件数を表示します。"
-                : "ホーム画面のアイコンには、未解消エラーの件数を表示します（iOS 16.4以降のホーム画面に追加したアプリ）。"}
+                ? "アプリのアイコンには、「ホーム画面のバッジ」で選んだ基準の未解消エラーの件数を、通知が届いたときとアプリを開いたときに表示します。"
+                : "ホーム画面のアイコンには、「ホーム画面のバッジ」で選んだ基準の未解消エラーの件数を表示します（iOS 16.4以降のホーム画面に追加したアプリ）。"}
             通知やバッジは端末の設定でオフにされていると出ません。その場合も、画面右上のボタンから件数と一覧を確認できます。
         </p>
     )

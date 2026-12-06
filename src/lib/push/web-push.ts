@@ -9,6 +9,7 @@ import {
     sendApns,
     type ApnsEnvironment,
 } from "@/lib/push/apns"
+import type { BadgeMode } from "@/lib/incidents/badge-mode"
 
 /**
  * AI利用枠の通知（#263）を端末へ届けるWeb Push。
@@ -76,6 +77,8 @@ export interface StoredSubscription extends PushSubscription {
     hostAlerts?: boolean
     /** ログイン通知（#516）。未設定は毎回。管理者の端末にだけ送る */
     loginAlerts?: LoginAlertsMode
+    /** ホーム画面のバッジに出す件数の基準（#798）。未設定はすべての未解消エラー */
+    badgeMode?: BadgeMode
     /** 初めて登録した日時。同じ端末の登録し直しでは変えない（購読が入れ替わったかを見分けるため。#297） */
     createdAt: string
     /** 最後に端末から登録し直された日時。アプリを開くたびに更新される */
@@ -160,12 +163,17 @@ export function isPushSubscription(value: unknown): value is PushSubscription {
     return typeof p256dh === "string" && typeof auth === "string"
 }
 
-type SubscriptionOwner = { email: string; hostAlerts?: boolean; loginAlerts?: LoginAlertsMode }
+type SubscriptionOwner = {
+    email: string
+    hostAlerts?: boolean
+    loginAlerts?: LoginAlertsMode
+    badgeMode?: BadgeMode
+}
 
 /**
  * 宛先を登録する。同じ端末（エンドポイント）はすでにあれば鍵だけ置き換える。
  *
- * 起動のたびに登録し直されるため、端末ごとの設定（`hostAlerts`）は既存の記録から引き継ぐ。
+ * 起動のたびに登録し直されるため、端末ごとの設定（`hostAlerts`・`loginAlerts`・`badgeMode`）は既存の記録から引き継ぐ。
  * 利用者はログインセッションのメールで毎回付け直す。`hostAlerts` は渡されたときだけ変える
  */
 function upsertSubscription(
@@ -199,6 +207,9 @@ function upsertSubscription(
             }),
             ...((owner?.loginAlerts ?? existing?.loginAlerts) !== undefined && {
                 loginAlerts: owner?.loginAlerts ?? existing?.loginAlerts,
+            }),
+            ...((owner?.badgeMode ?? existing?.badgeMode) !== undefined && {
+                badgeMode: owner?.badgeMode ?? existing?.badgeMode,
             }),
             ...(apnsEnvironment && { apnsEnvironment }),
         })
@@ -392,6 +403,33 @@ export async function sendPushWhere(
     message: PushMessage
 ): Promise<PushSendResult> {
     return sendTo((await readState()).subscriptions.filter(predicate), message)
+}
+
+/**
+ * 条件に合う購読へ、宛先ごとに作った内容を送る。同じ内容になった宛先はまとめて送る。
+ * ホスト通知のバッジ件数を、端末が選んだ基準（#798）で数えるために使う
+ */
+export async function sendPushEach(
+    predicate: (subscription: StoredSubscription) => boolean,
+    messageFor: (subscription: StoredSubscription) => PushMessage
+): Promise<PushSendResult> {
+    const groups = new Map<string, { message: PushMessage; targets: StoredSubscription[] }>()
+    for (const subscription of (await readState()).subscriptions.filter(predicate)) {
+        const message = messageFor(subscription)
+        const key = JSON.stringify(message)
+        const group = groups.get(key)
+        if (group) group.targets.push(subscription)
+        else groups.set(key, { message, targets: [subscription] })
+    }
+    const results = await Promise.all([...groups.values()].map(({ message, targets }) => sendTo(targets, message)))
+    return results.reduce<PushSendResult>(
+        (total, result) => ({
+            delivered: total.delivered + result.delivered,
+            removed: total.removed + result.removed,
+            failures: [...total.failures, ...result.failures],
+        }),
+        { delivered: 0, removed: 0, failures: [] }
+    )
 }
 
 /** 1台だけへ送る（通知をオンにした直後の確認用）。APNsの宛先は `saveApnsDevice` が返した記録を渡す */
