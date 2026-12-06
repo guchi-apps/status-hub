@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.67.0",
+        date: "2026-12-06",
+        changes: [
+            "StatusHubのiOSアプリ（本番画面を開くアプリ）で、Googleログインができるようになりました。",
+            "Mac miniのSwap表示を、使用率ではなくメモリの圧迫レベルで色分けするようにしました。",
+            "Mac miniのDiskカードで、既定でデータボリュームの容量を表示するようにしました。",
+        ],
+    },
+    {
         version: "0.66.0",
         date: "2026-12-06",
         changes: [
