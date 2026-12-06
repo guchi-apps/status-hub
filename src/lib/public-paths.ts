@@ -28,6 +28,7 @@ export const PUBLIC_PATH_PREFIXES = [
   "/api/ai-app-usage",
   "/api/pi-ai-quota",
   "/api/widget/usage",
+  "/api/widget/hosts",
   "/api/github-usage",
   "/api/onepassword-usage",
 ];
