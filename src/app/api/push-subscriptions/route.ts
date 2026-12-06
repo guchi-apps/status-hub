@@ -83,12 +83,13 @@ export async function POST(request: NextRequest) {
         if (!isApnsConfigured()) {
             return NextResponse.json({ error: "APNsの認証情報が設定されていません" }, { status: 503 })
         }
-        const { deviceToken, environment } = (apns ?? {}) as Record<string, unknown>
+        const { deviceToken, environment, previousDeviceToken } = (apns ?? {}) as Record<string, unknown>
         const token = parseDeviceToken(deviceToken)
+        const previous = previousDeviceToken === undefined ? undefined : parseDeviceToken(previousDeviceToken)
         if (!token || !isApnsEnvironment(environment)) {
             return NextResponse.json({ error: "端末トークンの形式が正しくありません" }, { status: 400 })
         }
-        target = await saveApnsDevice(token, environment, owner)
+        target = await saveApnsDevice(token, environment, owner, previous ?? undefined)
     } else {
         if (!isWebPushConfigured()) {
             return NextResponse.json({ error: "通知の鍵が設定されていません" }, { status: 503 })

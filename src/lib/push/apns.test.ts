@@ -142,6 +142,20 @@ describe("APNsの宛先への送信（Web Pushと同じ送信口）", () => {
             }
         ))
 
+    it("端末トークンが更新されたら、旧宛先の通知設定を引き継いで旧宛先を消す", () =>
+        withStub(
+            () => ({ status: 200 }),
+            async () => {
+                await saveApnsDevice(TOKEN_A, "production", { email: owner.email, hostAlerts: false, loginAlerts: "off" })
+                await saveApnsDevice(TOKEN_B, "production", owner, TOKEN_A)
+                const list = await listSubscriptions()
+                assert.equal(list.length, 1)
+                assert.equal(list[0].endpoint, `apns:${TOKEN_B}`)
+                assert.equal(list[0].hostAlerts, false)
+                assert.equal(list[0].loginAlerts, "off")
+            }
+        ))
+
     it("BadDeviceTokenなら反対側の環境で送り直し、通った環境を記録する", () =>
         withStub(
             (_token, count) => (count === 1 ? { status: 400, reason: "BadDeviceToken" } : { status: 200 }),

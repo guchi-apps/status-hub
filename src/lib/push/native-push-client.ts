@@ -27,6 +27,8 @@ export interface NativePushStatus {
     token: string | null
     /** 開発ビルドは sandbox、TestFlight・App Storeは production */
     environment: "production" | "sandbox"
+    /** 端末トークンが更新されたときの旧トークン。サーバーが旧宛先の通知設定を引き継ぐのに使う（古いビルドでは無い） */
+    previousToken?: string | null
 }
 
 type Handler = { postMessage(message: { action: string }): Promise<unknown> }

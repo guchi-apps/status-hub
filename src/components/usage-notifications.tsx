@@ -83,7 +83,7 @@ function toApplicationServerKey(base64Url: string): Uint8Array<ArrayBuffer> {
 /** 通知の宛先。ブラウザの購読（Web Push）か、iOSアプリの端末トークン（APNs。#763） */
 type DeviceTarget =
     | { kind: "web"; subscription: PushSubscription }
-    | { kind: "apns"; token: string; environment: NativePushStatus["environment"] }
+    | { kind: "apns"; token: string; environment: NativePushStatus["environment"]; previousToken?: string | null }
 
 function endpointOf(target: DeviceTarget): string {
     return target.kind === "web" ? target.subscription.endpoint : nativePushEndpoint(target.token)
@@ -97,7 +97,13 @@ async function postDevice(
     const device =
         target.kind === "web"
             ? { subscription: target.subscription.toJSON() }
-            : { apns: { deviceToken: target.token, environment: target.environment } }
+            : {
+                  apns: {
+                      deviceToken: target.token,
+                      environment: target.environment,
+                      ...(target.previousToken && { previousDeviceToken: target.previousToken }),
+                  },
+              }
     const res = await fetch("/api/push-subscriptions", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...CSRF_HEADERS },
@@ -119,7 +125,9 @@ async function fetchDeviceSettings(
 }
 
 function nativeTarget(status: NativePushStatus): DeviceTarget | null {
-    return status.token ? { kind: "apns", token: status.token, environment: status.environment } : null
+    return status.token
+        ? { kind: "apns", token: status.token, environment: status.environment, previousToken: status.previousToken }
+        : null
 }
 
 /** この端末の宛先。Web Pushは購読、アプリはSwift側が持つ端末トークンから作る */

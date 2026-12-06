@@ -37,12 +37,19 @@ final class PushCenter {
 
     private static let receivingEnabledKey = "pushReceivingEnabled"
     private static let lastTokenKey = "pushLastDeviceToken"
+    private static let previousTokenKey = "pushPreviousDeviceToken"
 
     /// 最後に受け取った端末トークン。再起動直後にAPNsへの再登録が失敗しても、Webがサーバー上の宛先を
     /// 特定して停止できるよう端末に残す（メモリだけだと nil になり、停止操作の対象を見失う）
     private var storedToken: String? {
         get { UserDefaults.standard.string(forKey: Self.lastTokenKey) }
         set { UserDefaults.standard.set(newValue, forKey: Self.lastTokenKey) }
+    }
+
+    /// 直前に使っていた端末トークン（トークンが更新されたときだけ入る）
+    private var previousToken: String? {
+        get { UserDefaults.standard.string(forKey: Self.previousTokenKey) }
+        set { UserDefaults.standard.set(newValue, forKey: Self.previousTokenKey) }
     }
 
     /// この端末で通知を受け取る設定か。OSの許可とは別の、利用者のオン・オフ。
@@ -98,6 +105,7 @@ final class PushCenter {
             "enabled": isReceivingEnabled,
             "token": (deviceToken ?? storedToken).map { $0 as Any } ?? NSNull(),
             "environment": Self.apnsEnvironment,
+            "previousToken": previousToken.map { $0 as Any } ?? NSNull(),
         ]
     }
 
@@ -119,6 +127,8 @@ final class PushCenter {
     fileprivate func didRegister(deviceToken data: Data) {
         let token = data.map { String(format: "%02x", $0) }.joined()
         let changed = deviceToken != token
+        // 端末トークンが変わったら旧トークンを残し、サーバーが旧宛先の通知設定を新宛先へ引き継げるようにする
+        if let old = storedToken, old != token { previousToken = old }
         deviceToken = token
         storedToken = token
         resumeWaiters(with: token)

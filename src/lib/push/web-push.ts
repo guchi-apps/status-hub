@@ -171,12 +171,22 @@ type SubscriptionOwner = { email: string; hostAlerts?: boolean; loginAlerts?: Lo
 function upsertSubscription(
     subscription: PushSubscription,
     owner: SubscriptionOwner | undefined,
-    apnsEnvironment?: ApnsEnvironment
+    apnsEnvironment?: ApnsEnvironment,
+    previousEndpoint?: string
 ): Promise<void> {
     return serialize(async () => {
         const state = await readState()
-        const existing = state.subscriptions.find((item) => item.endpoint === subscription.endpoint)
-        const others = state.subscriptions.filter((item) => item.endpoint !== subscription.endpoint)
+        let existing = state.subscriptions.find((item) => item.endpoint === subscription.endpoint)
+        // 端末トークンの更新: 新しい宛先がまだ無ければ、同じ持ち主の旧宛先の設定と作成日時を引き継いで旧宛先を消す
+        const previous =
+            !existing && previousEndpoint && previousEndpoint !== subscription.endpoint
+                ? state.subscriptions.find((item) => item.endpoint === previousEndpoint)
+                : undefined
+        const inherit = previous && (!previous.email || previous.email === owner?.email) ? previous : undefined
+        if (inherit) existing = inherit
+        const others = state.subscriptions.filter(
+            (item) => item.endpoint !== subscription.endpoint && item.endpoint !== inherit?.endpoint
+        )
         const now = new Date().toISOString()
         others.push({
             endpoint: subscription.endpoint,
@@ -205,10 +215,16 @@ export function saveSubscription(subscription: PushSubscription, owner?: Subscri
 export async function saveApnsDevice(
     deviceToken: string,
     environment: ApnsEnvironment,
-    owner: SubscriptionOwner
+    owner: SubscriptionOwner,
+    previousDeviceToken?: string
 ): Promise<StoredSubscription> {
     const endpoint = apnsEndpoint(deviceToken)
-    await upsertSubscription({ endpoint, keys: { p256dh: "", auth: "" } }, owner, environment)
+    await upsertSubscription(
+        { endpoint, keys: { p256dh: "", auth: "" } },
+        owner,
+        environment,
+        previousDeviceToken ? apnsEndpoint(previousDeviceToken) : undefined
+    )
     const saved = (await readState()).subscriptions.find((item) => item.endpoint === endpoint)
     if (!saved) throw new Error("APNsの宛先を保存できませんでした")
     return saved
