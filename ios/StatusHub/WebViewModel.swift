@@ -40,6 +40,9 @@ final class WebViewModel: NSObject, ObservableObject {
         // 通知のタップはそのパスを開く
         webView.configuration.userContentController.addScriptMessageHandler(
             self, contentWorld: .page, name: PushCenter.messageHandlerName)
+        // ウィジェット（#778）用トークンの保存
+        webView.configuration.userContentController.addScriptMessageHandler(
+            self, contentWorld: .page, name: WidgetBridge.messageHandlerName)
         PushCenter.shared.onOpenPath = { [weak self] in self?.loadAppPath($0) }
         PushCenter.shared.onTokenChanged = { [weak self] in self?.notifyPushStateChanged() }
     }
@@ -78,6 +81,13 @@ final class WebViewModel: NSObject, ObservableObject {
             return
         }
         load(url)
+    }
+
+    /// ウィジェットのタップ（`statushub://usage`。`WidgetConfig.openURL`）で、利用枠の画面を開く。
+    /// 認証シートの戻り先（`statushub://auth-callback`）など、ほかのURLは無視する
+    func openWidgetURL(_ url: URL) {
+        guard url.scheme == AppConfig.authCallbackScheme, url.host == "usage" else { return }
+        loadAppPath("/?tab=usage")
     }
 
     /// Webの「通知」行へ「状態を取り直して」と伝える（前面への復帰・設定アプリから戻ったとき）
@@ -344,6 +354,23 @@ extension WebViewModel: WKScriptMessageHandlerWithReply {
             return
         }
         let reply = ReplyBox(replyHandler)
+        if message.name == WidgetBridge.messageHandlerName {
+            switch action {
+            case "status":
+                reply.send(WidgetBridge.status())
+            case "clear":
+                reply.send(WidgetBridge.clear())
+            case "save":
+                if let token = body["token"] as? String, !token.isEmpty {
+                    reply.send(WidgetBridge.save(token: token))
+                } else {
+                    reply.fail("invalid")
+                }
+            default:
+                reply.fail("unsupported")
+            }
+            return
+        }
         Task { @MainActor in
             switch action {
             case "status":

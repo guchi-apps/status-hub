@@ -33,7 +33,7 @@ export interface PiAiQuotaResponse {
     stale: boolean
 }
 
-interface QuotaSlot {
+export interface QuotaSlot {
     id: string
     label: string
     provider: AiProviderId
@@ -55,7 +55,7 @@ export type HeldWindows = Map<AiProviderId, AiUsageWindow[]>
 
 const held: HeldWindows = new Map()
 
-function findWindow(windows: AiUsageWindow[], slot: QuotaSlot): AiUsageWindow | undefined {
+export function findWindow(windows: AiUsageWindow[], slot: QuotaSlot): AiUsageWindow | undefined {
     return windows.find((window) => window.windowSeconds === slot.windowSeconds && !window.note)
 }
 

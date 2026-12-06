@@ -12,7 +12,8 @@
 | Xcode scheme | `StatusHub`（共有スキーム。`xcshareddata/xcschemes`） |
 | 認証シートの戻り先 | `statushub://auth-callback` |
 | Push Notifications | 使う（APNs。#763。`ios/Config/StatusHub.entitlements` の `aps-environment`） |
-| Associated Domains / App Group / Widget | 使わない |
+| ウィジェット | 使う（`UsageWidget`。#778。下の「ウィジェット」） |
+| Associated Domains / App Group | 使わない（ウィジェットとのトークン共有はKeychain共有グループ） |
 
 ## 更新が要る場所
 
@@ -37,6 +38,23 @@ StatusHubの通知（AI利用枠・ホスト停止/復旧/再起動・ログイ�
   未設定ならアプリの「通知」行は出ません（PWAの鍵だけがあるときは「非対応」）
 - App IDのPush Notifications capabilityは自動署名で付きます。Archive時にプロファイルの不一致で失敗したら、Developerサイトの Identifiers で
   `com.gucchii.statushub` の Push Notifications を有効にしてから再実行してください
+
+## ウィジェット（AI利用枠。#778）
+
+ロック画面（丸型・横長）とホーム画面（小・中）に、Claude・ChatGPTの5時間枠と週間枠の4つをゲージで出す。読み方: 下に隙間のある弧（左下が0%・右下が100%）の
+明るい部分が使用量、弧を横切る短い目盛りが枠の経過（時間の進捗）、中央が枠名（5h／週）。弧の先端が目盛りを越えていれば、時間より速く使っている。
+
+- **ウィジェットはWebViewのログインCookieを読めない**ため、専用トークンで `GET /api/widget/usage` を呼ぶ。トークンはログイン済みの画面が
+  `POST /api/widget/token` で発行し、`statusHubWidget` メッセージハンドラ（`StatusHub/WidgetBridge.swift`）経由で共有Keychainへ保存される
+  （`src/components/widget-token-sync.tsx`。アプリを開くたびに、Keychainに無ければ発行する）。**このトークンで読めるのは使用状況だけ**
+- ウィジェットが401を受けたらトークンを捨て、「StatusHubを開くと表示されます」と出す。アプリを開けば発行し直される
+- 取り消しは `.data/widget-tokens.json`（SHA-256のハッシュだけを持つ）から該当行を消す。持ち主が共通アクセス設定で許可を外されたときも読めなくなる
+- タップで `statushub://usage`（`Config/StatusHub-Info.plist` のURLスキーム）→ `/?tab=usage` を開く
+- 表示のビュー（`UsageWidget/UsageWidgetViews.swift`）は `@main` のある `UsageWidget.swift` と別ファイル。issue-deckの「iOS拡張」画面が実描画を取り込むため、
+  `SnapshotTests`（`StatusHubSnapshotTests`・共有スキーム `StatusHubSnapshots`）と `scripts/render-widget-snapshots.sh` がある（取り決めは issue-deck の `docs/ios-app.md`）。
+  **表示のファイルはウィジェットと同じディレクトリに置く**
+- 拡張の署名: 拡張のApp ID（`com.gucchii.statushub.UsageWidget`）をDeveloperサイトで登録し、**アプリ本体と拡張の両方にKeychain共有を有効にする**
+  （クラウド署名ではApp IDを作れない。登録前にmainへ入るとTestFlight配布が署名で失敗する）
 
 ## ビルド方法（Mac + Xcode）
 
