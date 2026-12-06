@@ -4,11 +4,13 @@ import { LogOut, Menu, ShieldCheck } from "lucide-react"
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { CSRF_HEADERS } from "@/lib/csrf-headers"
-import { hasWidgetBridge, widgetBridge } from "@/lib/widget-bridge"
+import { hasWidgetBridge, waitForTokenIssue, widgetBridge } from "@/lib/widget-bridge"
 
 /** Keychainのトークンを消し、その端末のぶんだけサーバーでも失効させる。失敗してもログアウトは止めない */
 async function revokeAndClearWidgetToken(): Promise<void> {
     try {
+        // 発行中なら保存まで待つ。待たずに消すと、ログアウト後に発行応答がKeychainへ保存されて残る
+        await waitForTokenIssue()
         const { previousToken } = await widgetBridge.clear()
         if (!previousToken) return
         await fetch("/api/widget/token", {

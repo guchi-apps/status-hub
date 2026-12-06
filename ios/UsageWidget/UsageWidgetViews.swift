@@ -67,11 +67,11 @@ struct UsageWidgetView: View {
         switch family {
         case .accessoryCircular:
             // 丸型は1つだけ。いちばん気にするClaudeの週間枠
-            UsageGauge(slot: snapshot.slot(.claude7d), now: entry.date, diameter: 52, showsProvider: false)
+            UsageGauge(slot: snapshot.slot(.claude7d), now: entry.date, snapshotOld: isOld(snapshot), diameter: 52, showsProvider: false)
         case .accessoryRectangular:
             HStack(spacing: 4) {
                 ForEach(Self.order, id: \.self) { id in
-                    UsageGauge(slot: snapshot.slot(id), now: entry.date, diameter: 34, showsProvider: true)
+                    UsageGauge(slot: snapshot.slot(id), now: entry.date, snapshotOld: isOld(snapshot), diameter: 34, showsProvider: true)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -84,11 +84,16 @@ struct UsageWidgetView: View {
         default:
             HStack(spacing: 8) {
                 ForEach(Self.order, id: \.self) { id in
-                    UsageGauge(slot: snapshot.slot(id), now: entry.date, diameter: 62, showsProvider: true, showsDetail: true)
+                    UsageGauge(slot: snapshot.slot(id), now: entry.date, snapshotOld: isOld(snapshot), diameter: 62, showsProvider: true, showsDetail: true)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    /// 最後に取れてから`staleAfter`以上たっている
+    private func isOld(_ snapshot: UsageSnapshot) -> Bool {
+        entry.date.timeIntervalSince1970 - snapshot.fetchedAt / 1000 > UsageSlot.staleAfter
     }
 
     /// 表示順。Claudeの5時間・週間、ChatGPTの5時間・週間
@@ -97,7 +102,7 @@ struct UsageWidgetView: View {
     @ViewBuilder
     private func gauges(_ snapshot: UsageSnapshot, ids: [UsageSlot.ID], diameter: CGFloat) -> some View {
         ForEach(ids, id: \.self) { id in
-            UsageGauge(slot: snapshot.slot(id), now: entry.date, diameter: diameter, showsProvider: false)
+            UsageGauge(slot: snapshot.slot(id), now: entry.date, snapshotOld: isOld(snapshot), diameter: diameter, showsProvider: false)
         }
     }
 
@@ -119,6 +124,8 @@ struct UsageGauge: View {
 
     let slot: UsageSlot?
     let now: Date
+    /// スナップショット全体が古い（端末が長くオフラインなど）。サーバーの`stale`とは別に薄く出す
+    var snapshotOld = false
     let diameter: CGFloat
     var showsProvider: Bool
     /// 使用率と「あとN日」を弧の下に添える
@@ -127,7 +134,7 @@ struct UsageGauge: View {
     private var used: Double? { slot?.used(at: now) }
     private var elapsed: Double? { slot.flatMap { $0.isExpired(at: now) ? nil : $0.elapsedPercent(at: now) } }
     private var thickness: CGFloat { max(4, diameter * 0.1) }
-    private var isDim: Bool { slot.map { $0.stale } ?? true }
+    private var isDim: Bool { slot.map { $0.stale || snapshotOld } ?? true }
 
     var body: some View {
         VStack(spacing: 2) {

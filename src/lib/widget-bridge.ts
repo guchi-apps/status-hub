@@ -46,3 +46,18 @@ export const widgetBridge = {
     clear: () => call<WidgetBridgeCleared>({ action: "clear" }),
     save: (token: string) => call<WidgetBridgeStatus>({ action: "save", token }),
 }
+
+let pendingIssue: Promise<void> | null = null
+
+/** 発行中の処理を登録する。ログアウトが完了を待てるようにするため（発行がログアウト後に保存されるのを防ぐ） */
+export function trackTokenIssue(task: Promise<void>): void {
+    const tracked = task.catch(() => {}).finally(() => {
+        if (pendingIssue === tracked) pendingIssue = null
+    })
+    pendingIssue = tracked
+}
+
+/** 発行中の処理があれば、その完了（保存まで）を待つ */
+export async function waitForTokenIssue(): Promise<void> {
+    await pendingIssue
+}

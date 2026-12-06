@@ -3,7 +3,7 @@
 import { useEffect } from "react"
 import { CSRF_HEADERS } from "@/lib/csrf-headers"
 import { NATIVE_PUSH_REFRESH_EVENT } from "@/lib/push/native-push-client"
-import { hasWidgetBridge, widgetBridge } from "@/lib/widget-bridge"
+import { hasWidgetBridge, trackTokenIssue, widgetBridge } from "@/lib/widget-bridge"
 
 /**
  * iOSアプリの中でだけ働く、ウィジェット用トークンの受け渡し（#778）。アプリの共有Keychainにトークンが
@@ -16,9 +16,7 @@ export function WidgetTokenSync() {
         if (!hasWidgetBridge()) return
         let running = false
 
-        const run = async () => {
-            if (running) return
-            running = true
+        const issue = async () => {
             try {
                 if ((await widgetBridge.status()).hasToken) return
                 const response = await fetch("/api/widget/token", {
@@ -34,8 +32,14 @@ export function WidgetTokenSync() {
                 running = false
             }
         }
+        const run = () => {
+            if (running) return
+            running = true
+            // ログアウトが発行の完了（保存）を待てるように登録する
+            trackTokenIssue(issue())
+        }
 
-        void run()
+        run()
         window.addEventListener(NATIVE_PUSH_REFRESH_EVENT, run)
         return () => window.removeEventListener(NATIVE_PUSH_REFRESH_EVENT, run)
     }, [])
