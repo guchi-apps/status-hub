@@ -568,6 +568,19 @@ ChatGPTの5時間枠は対象外（Issueの指定）。
 - 反映状況は**StatusHub側だけの推定**（アプリが申告する `appliedVersion` の記録）。保存成功を「反映済み」にしない
 - 認可の判定・管理画面・復旧CLIのパスは `claude-review-develop.yml` の `risk-paths` に載せてある。新しいファイルを足したら合わせる
 
+## iOSアプリ（#760）
+
+`ios/` は本番を開く SwiftUI + WKWebView の殻で、詳細は [ios/README.md](./ios/README.md)。守ること:
+
+- **画面・機能はWeb版に書く。** アプリ側（Swift）へ画面の機能を足さない。`src/` の変更はデプロイだけでアプリにも出る
+- **ログインは `/auth/signin` を横取りして認証シートで行う。** ログイン画面のボタンを素のリンク（`<a href="/auth/signin">`）から
+  Server Action・`onClick` に戻すと、アプリが遷移を捕まえられずWebView内でGoogleに拒まれる
+- 引き継ぎコードはプロセス内のMap（`src/lib/native-auth/handoff.ts`。`globalThis` に1つ・60秒・1回限り）。PM2を複数プロセスにしたら保管先を見直す
+- `/auth/callback` の `native=1` の経路も、許可判定・ログイン通知はWeb版と同じ処理を通す。失敗はアプリのスキームへ返す（認証シートの中のログイン画面へ進ませない）
+- スキーム・CSRFヘッダ・横取りするパス・User-Agentの識別子は Swift と TS の両方にある。`ios/scripts/check-consistency.mjs`（`npm test` からも走る）が照合する
+- **WKWebViewではWeb Pushを使えない。** 通知はPWAで受け取る（「通知」行はUser-Agentの `StatusHubIOS/` で「非対応」にする）
+- Swiftを変えたら、push後に issue-deck の `scripts/ios-precheck.sh` でMac miniのビルドを通す（subpcにXcodeが無い）
+
 ## セッションで受ける書き込みAPIのCSRF対策
 
 **GET以外でログインセッション（Cookie）を受けるルートは、認証の直後に `rejectCrossSiteRequest(request)`

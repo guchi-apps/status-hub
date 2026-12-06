@@ -51,6 +51,14 @@ function isIosBrowserTab(): boolean {
     return ios && !standalone
 }
 
+/**
+ * StatusHubのiOSアプリ（WKWebView。#760）の中か。アプリはUser-Agentの末尾に `StatusHubIOS/<版>` を足す
+ * （`ios/StatusHub/AppConfig.swift`）。WKWebViewではWeb Pushを使えないため、PWAへ案内する
+ */
+function isNativeIosApp(): boolean {
+    return /\bStatusHubIOS\//.test(navigator.userAgent)
+}
+
 /** VAPIDの公開鍵（base64url）を購読に渡す形へ */
 function toApplicationServerKey(base64Url: string): Uint8Array<ArrayBuffer> {
     const padding = "=".repeat((4 - (base64Url.length % 4)) % 4)
@@ -111,6 +119,7 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
     const [publicKey, setPublicKey] = useState<string | null>(null)
     const [state, setState] = useState<NotifyState>("default")
     const [iosTab, setIosTab] = useState(false)
+    const [nativeApp, setNativeApp] = useState(false)
     const [open, setOpen] = useState(false)
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -129,7 +138,8 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
             const key = res?.ok ? ((await res.json()) as { publicKey: string | null }).publicKey : null
             if (cancelled || !key) return
 
-            if (!isPushSupported()) {
+            if (isNativeIosApp() || !isPushSupported()) {
+                setNativeApp(isNativeIosApp())
                 setIosTab(isIosBrowserTab())
                 setState("unsupported")
                 setPublicKey(key)
@@ -390,7 +400,9 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
                 <>
                     <p className="font-bold">この開き方では通知を受け取れません</p>
                     <p className="text-muted-foreground">
-                        {iosTab
+                        {nativeApp
+                            ? "StatusHubのiOSアプリでは通知を受け取れません。Safariで開き、共有メニューの「ホーム画面に追加」から追加したアプリで通知をオンにしてください。"
+                            : iosTab
                             ? "iPhone・iPadでは、共有メニューの「ホーム画面に追加」から追加したアプリで開くと使えます。"
                             : "このブラウザはプッシュ通知に対応していません。"}
                     </p>
