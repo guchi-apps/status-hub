@@ -440,6 +440,7 @@ macOSには `/proc`・`systemctl`・`/sys/class/*` が無く、`agent.sh` はそ
 | CPU機種名・スレッド数 | `/proc/cpuinfo` の `model name` と `nproc` | `sysctl machdep.cpu.brand_string` と `hw.ncpu`。ホストタブのCPUカードの補足行に出る（#419）。送らない世代のエージェントでは何も出ない |
 | メモリ使用率 | `/proc/meminfo` | `vm_stat` + `sysctl hw.memsize`（Activity Monitorの「使用中のメモリ」に合わせ、アクティブ+Wired+圧縮の合計） |
 | Swap使用率 | `/proc/meminfo` | `sysctl vm.swapusage`。使っていなければ送らない |
+| メモリ圧迫レベル | （送らない） | `sysctl kern.memorystatus_vm_pressure_level`（1=正常・2=注意・4=逼迫）。macOSのSwapは `dynamic_pager` が必要に応じて1GBずつ増やすため、`vm.swapusage` の total は上限ではなく使用率は常に高く出る。これが届いたホストではSwapの色を圧迫レベルで決め、「自動拡張」と注記する（#755）。macOSにはSwapの量を増やす設定は無い |
 | ディスク使用率 | `df -B1 -P` | `df -k` |
 | ネットワーク（受信・送信の速度） | `/proc/net/dev` | `netstat -ib`（物理NIC `en*` のリンク層の行を合算し、1秒あけた2回の差分。#680） |
 | Load Average | `/proc/loadavg` | `sysctl vm.loadavg` |

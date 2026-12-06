@@ -1,6 +1,7 @@
 "use client"
 
 import { StatusBadge, StatusDot, type StatusTone } from "@/components/status-badge"
+import { getSwapColor } from "@/components/metric-card"
 import { UsageRing } from "@/components/usage-ring"
 import { formatAge, formatUptime } from "@/lib/host-stats/format"
 import { describeTimer, evaluateTimers, type TimerState, type TimerStatus } from "@/lib/host-stats/timers"
@@ -164,7 +165,8 @@ export function HostCard({
                 <UsageRing
                     label="Swap"
                     percent={hasSwap ? latest.swap!.usedPercent : null}
-                    caption={hasSwap ? undefined : "なし"}
+                    caption={hasSwap ? (latest.memoryPressure ? "自動拡張" : undefined) : "なし"}
+                    colorClass={hasSwap ? getSwapColor(latest.swap!.usedPercent, latest.memoryPressure) : undefined}
                 />
                 <UsageRing label="Disk" percent={worstDisk.usedPercent} />
             </div>

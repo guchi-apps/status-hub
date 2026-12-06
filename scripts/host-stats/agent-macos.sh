@@ -164,6 +164,18 @@ collect_swap() {
         "$(awk -v t="$total" 'BEGIN { printf "%.0f", t * 1024 * 1024 }')"
 }
 
+# メモリ圧迫レベル（#755）。macOSのSwapは dynamic_pager が必要に応じて1GBずつ増やすため、
+# vm.swapusage の total は上限ではなく「いま作ってある分」で、使用率は常に高く出る。
+# 逼迫しているかはカーネルの圧迫レベル（1=normal・2=warning・4=critical。Activity Monitorの
+# メモリプレッシャーの緑・黄・赤）で見る。読めない・知らない値なら何も出さない
+collect_memory_pressure() {
+    case "$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || true)" in
+        1) printf 'normal' ;;
+        2) printf 'warning' ;;
+        4) printf 'critical' ;;
+    esac
+}
+
 collect_disks() {
     local first=1 path fields size used
     printf '['
@@ -561,8 +573,9 @@ run_brew_upgrade() {
 }
 
 build_payload() {
-    local swap cpu_model cpu_threads services brew_upgrade
+    local swap memory_pressure cpu_model cpu_threads services brew_upgrade
     swap="$(collect_swap)"
+    memory_pressure="$(collect_memory_pressure)"
 
     # HOST_STATS_SERVICES 未設定のホストでは空になり、項目ごと送らない
     services="$(collect_services)"
@@ -584,6 +597,7 @@ build_payload() {
     case "$cpu_threads" in "" | *[!0-9]*) ;; *) printf '"cpuThreads":%d,' "$cpu_threads" ;; esac
     printf '"memory":%s,' "$(collect_memory)"
     [ -z "$swap" ] || printf '"swap":%s,' "$swap"
+    [ -z "$memory_pressure" ] || printf '"memoryPressure":"%s",' "$memory_pressure"
     printf '"disks":%s,' "$(collect_disks)"
     printf '"network":%s,' "$(collect_network)"
     printf '"loadAverage":[%s],' "$(collect_load_average)"

@@ -5,6 +5,9 @@ export interface HostStatsUsage {
     usedPercent: number
 }
 
+/** macOSのメモリ圧迫レベル。Activity Monitorの「メモリプレッシャー」の緑・黄・赤に当たる（#755） */
+export type HostMemoryPressure = "normal" | "warning" | "critical"
+
 export interface HostStatsDisk extends HostStatsUsage {
     path: string
 }
@@ -394,6 +397,12 @@ export interface HostStatsReport {
     cpuThreads?: number
     memory: HostStatsUsage
     swap?: HostStatsUsage
+    /**
+     * macOSのメモリ圧迫レベル（`kern.memorystatus_vm_pressure_level`。#755）。macOSのSwapは
+     * 必要に応じて自動で増えるため、`swap` の使用率は逼迫の目安にならない。これが届いたホストでは
+     * Swapの色をこちらで決める。Linuxや古いエージェントでは undefined
+     */
+    memoryPressure?: HostMemoryPressure
     disks: HostStatsDisk[]
     loadAverage: [number, number, number]
     uptimeSeconds: number

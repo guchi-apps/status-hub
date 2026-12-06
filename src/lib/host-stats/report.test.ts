@@ -150,3 +150,21 @@ describe("ディスクの掃除（cleanup）", () => {
         assert.throws(() => parseHostStatsReport({ ...BASE, cleanup: { targets: "x" } }), HostStatsReportError)
     })
 })
+
+describe("メモリ圧迫レベル（memoryPressure。#755）", () => {
+    it("normal・warning・critical を受け取る", () => {
+        for (const level of ["normal", "warning", "critical"] as const) {
+            assert.equal(parseHostStatsReport({ ...BASE, memoryPressure: level }).memoryPressure, level)
+        }
+    })
+
+    it("送ってこない世代のエージェントでは undefined", () => {
+        assert.equal(parseHostStatsReport(BASE).memoryPressure, undefined)
+        assert.equal(parseHostStatsReport({ ...BASE, memoryPressure: null }).memoryPressure, undefined)
+    })
+
+    it("知らない値は送信全体を拒否せず捨てる", () => {
+        assert.equal(parseHostStatsReport({ ...BASE, memoryPressure: "urgent" }).memoryPressure, undefined)
+        assert.equal(parseHostStatsReport({ ...BASE, memoryPressure: 4 }).memoryPressure, undefined)
+    })
+})
