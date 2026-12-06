@@ -2,6 +2,9 @@ import SwiftUI
 
 @main
 struct StatusHubApp: App {
+    /// ネイティブ通知（APNs。#763）の許可・端末トークン・タップ時の遷移
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
     var body: some Scene {
         WindowGroup {
             ContentView()
@@ -32,6 +35,8 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, phase in
             // 別アプリへ行っているあいだに回線が戻っていることがある
             if phase == .active, model.failure != nil { model.retry() }
+            // 設定アプリで通知を許可し直して戻ったときなど、Webの「通知」行に状態を読み直させる
+            if phase == .active { model.notifyPushStateChanged() }
         }
     }
 }

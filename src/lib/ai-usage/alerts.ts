@@ -3,7 +3,7 @@ import path from "path"
 import { RESET_DROP_PERCENT } from "@/lib/ai-usage/common"
 import {
     hasSubscriptions,
-    isWebPushConfigured,
+    isPushConfigured,
     sendPushToAll,
     type PushMessage,
     type PushSendResult,
@@ -259,7 +259,7 @@ let running: Promise<void> = Promise.resolve()
  */
 export function notifyUsageAlerts(snapshot: AiUsageSnapshot): Promise<void> {
     const run = running.then(async () => {
-        if (!isWebPushConfigured() || !(await hasSubscriptions())) return
+        if (!isPushConfigured() || !(await hasSubscriptions())) return
 
         const previous = await readState()
         const { alerts, state } = evaluateUsageAlerts(snapshot, previous, Date.now())

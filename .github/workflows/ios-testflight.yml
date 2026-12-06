@@ -119,7 +119,7 @@ jobs:
       - name: 前提の確認（バージョンの整合・APIキー）
         run: |
           for k in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
-            [ -n "${!k}" ] || { echo "::error::$k が未登録です。ios/README.md の「TestFlight自動配布の初期設定」を参照"; exit 1; }
+            [ -n "${!k}" ] || { echo "::error::$k が未登録です。ios/README.md の「初期設定（一度だけ・本人操作）」を参照"; exit 1; }
           done
           PBX=$(grep -o 'MARKETING_VERSION = [^;]*' ios/StatusHub.xcodeproj/project.pbxproj | sort -u | sed 's/MARKETING_VERSION = //')
           if [ "$PBX" != "$VERSION" ]; then

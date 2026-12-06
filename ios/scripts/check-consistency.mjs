@@ -20,6 +20,10 @@ export function checkConsistency() {
   const loginPage = read("src/app/login/page.tsx");
   const notifications = read("src/components/usage-notifications.tsx");
   const pbxproj = read("ios/StatusHub.xcodeproj/project.pbxproj");
+  const pushCenter = read("ios/StatusHub/PushCenter.swift");
+  const nativePush = read("src/lib/push/native-push-client.ts");
+  const apns = read("src/lib/push/apns.ts");
+  const entitlements = read("ios/Config/StatusHub.entitlements");
 
   const swiftScheme = appConfig.match(/authCallbackScheme = "([^"]+)"/)?.[1];
   const tsScheme = nativeApp.match(/NATIVE_SCHEME = "([^"]+)"/)?.[1];
@@ -79,6 +83,31 @@ export function checkConsistency() {
     problems.push("Bundle ID が com.gucchii.statushub ではありません");
   }
   if (!pbxproj.includes("INFOPLIST_KEY_CFBundleDisplayName = StatusHub;")) problems.push("表示名が StatusHub ではありません");
+
+  // ネイティブ通知（APNs。#763）: メッセージハンドラ名・前面復帰の合図・宛先の接頭辞・送信先のトピック
+  const swiftHandler = pushCenter.match(/messageHandlerName = "([^"]+)"/)?.[1];
+  const tsHandler = nativePush.match(/NATIVE_PUSH_HANDLER = "([^"]+)"/)?.[1];
+  if (!swiftHandler || swiftHandler !== tsHandler) {
+    problems.push(`通知のメッセージハンドラ名が一致しません: Swift=${swiftHandler} / TS=${tsHandler}`);
+  }
+  const swiftRefresh = pushCenter.match(/refreshEventName = "([^"]+)"/)?.[1];
+  const tsRefresh = nativePush.match(/NATIVE_PUSH_REFRESH_EVENT = "([^"]+)"/)?.[1];
+  if (!swiftRefresh || swiftRefresh !== tsRefresh) {
+    problems.push(`通知の状態を読み直す合図が一致しません: Swift=${swiftRefresh} / TS=${tsRefresh}`);
+  }
+  const clientPrefix = nativePush.match(/NATIVE_PUSH_ENDPOINT_PREFIX = "([^"]+)"/)?.[1];
+  const serverPrefix = apns.match(/APNS_ENDPOINT_PREFIX = "([^"]+)"/)?.[1];
+  if (!clientPrefix || clientPrefix !== serverPrefix) {
+    problems.push(`APNsの宛先の接頭辞が一致しません: 画面=${clientPrefix} / サーバー=${serverPrefix}`);
+  }
+  const topic = apns.match(/APNS_TOPIC = "([^"]+)"/)?.[1];
+  if (!topic || !pbxproj.includes(`PRODUCT_BUNDLE_IDENTIFIER = ${topic};`)) {
+    problems.push(`APNsのトピック（${topic}）が Bundle ID と一致しません`);
+  }
+  if (!/<key>aps-environment<\/key>/.test(entitlements)) problems.push("entitlements に aps-environment がありません");
+  if ((pbxproj.match(/CODE_SIGN_ENTITLEMENTS = Config\/StatusHub\.entitlements;/g) ?? []).length !== 2) {
+    problems.push("Debug・Release の両方に CODE_SIGN_ENTITLEMENTS = Config/StatusHub.entitlements がありません");
+  }
 
   // 開発用のURLをコミットしていない
   if (!/baseURL = URL\(string: "https:\/\/admin\.gucchii\.com\/"\)!/.test(appConfig)) {

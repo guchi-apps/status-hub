@@ -25,19 +25,40 @@ function latestDistributedTag() {
   return tags.split("\n").filter(Boolean)[0] ?? null;
 }
 
+// 版上げ（sync-version.mjs）が毎リリース書き換える行。これだけの差分は配布物の変更とみなさない
+const VERSION_LINE = /^[+-][\t ]*(MARKETING_VERSION|CURRENT_PROJECT_VERSION) = [^;]+;[\t ]*$/;
+
+/** `git diff -U0` の出力から、配布物に影響する変更行だけを返す（純関数）。 */
+export function meaningfulChangeLines(diffText) {
+  return diffText
+    .split("\n")
+    .filter((line) => /^[+-]/.test(line) && !/^(\+\+\+|---)/.test(line))
+    .filter((line) => !VERSION_LINE.test(line));
+}
+
+/** 意味のある変更行を持つファイルだけを、diff の見出しから拾う（版番号だけのpbxprojは含めない）。 */
+export function changedFilesOf(diffText) {
+  const files = [];
+  for (const block of diffText.split(/^diff --git /m).slice(1)) {
+    const name = block.match(/^a\/(.+?) b\//)?.[1];
+    if (name && meaningfulChangeLines(block).length > 0) files.push(name);
+  }
+  return files;
+}
+
 function decide({ base, head = "HEAD" }) {
   const baseRef = base ?? latestDistributedTag();
   if (!baseRef) {
     return { needed: true, reason: "TestFlightへの配布実績が無い（初回）", changedFiles: [] };
   }
-  const changedFiles = git(["diff", "--name-only", `${baseRef}..${head}`, "--", ...DISTRIBUTED_PATHSPEC])
-    .split("\n")
-    .filter(Boolean);
+  const diff = git(["diff", "-U0", `${baseRef}..${head}`, "--", ...DISTRIBUTED_PATHSPEC]);
+  const changedFiles = changedFilesOf(diff);
   return changedFiles.length === 0
-    ? { needed: false, reason: `${baseRef} 以降、配布物（Swift・Xcode設定・アセット）に変更なし`, changedFiles }
+    ? { needed: false, reason: `${baseRef} 以降、配布物（Swift・Xcode設定・アセット）に変更なし（版番号の更新のみを除く）`, changedFiles }
     : { needed: true, reason: `${baseRef} 以降、配布物の${changedFiles.length}ファイルに変更あり`, changedFiles };
 }
 
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
 const args = process.argv.slice(2);
 const options = {};
 let json = false;
@@ -54,4 +75,5 @@ if (json) {
 } else {
   console.log(`${result.needed ? "要配布" : "配布不要"}: ${result.reason}`);
   for (const file of result.changedFiles) console.log(`  ${file}`);
+}
 }

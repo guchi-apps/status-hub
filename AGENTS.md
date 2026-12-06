@@ -578,8 +578,22 @@ ChatGPTの5時間枠は対象外（Issueの指定）。
 - 引き継ぎコードはプロセス内のMap（`src/lib/native-auth/handoff.ts`。`globalThis` に1つ・60秒・1回限り）。PM2を複数プロセスにしたら保管先を見直す
 - `/auth/callback` の `native=1` の経路も、許可判定・ログイン通知はWeb版と同じ処理を通す。失敗はアプリのスキームへ返す（認証シートの中のログイン画面へ進ませない）
 - スキーム・CSRFヘッダ・横取りするパス・User-Agentの識別子は Swift と TS の両方にある。`ios/scripts/check-consistency.mjs`（`npm test` からも走る）が照合する
-- **WKWebViewではWeb Pushを使えない。** 通知はPWAで受け取る（「通知」行はUser-Agentの `StatusHubIOS/` で「非対応」にする）
+- **WKWebViewではWeb Pushを使えないため、アプリの通知はAPNs**（#763。下の「iOSアプリの通知（APNs）」）。ネイティブ通知に対応する前のビルドだけ「通知」行が「非対応」になり、PWAへ案内する
 - Swiftを変えたら、push後に issue-deck の `scripts/ios-precheck.sh` でMac miniのビルドを通す（subpcにXcodeが無い）
+
+### iOSアプリの通知（APNs。#763）
+
+- **宛先はWeb Pushの購読ファイル（`.data/push-subscriptions.json`）に `endpoint = "apns:<端末トークン>"` で同居させる。**
+  送信口（`web-push.ts` の `sendTo`）が接頭辞で振り分けるので、判定（利用枠・ホスト・ログイン・単価チェック）と宛先の選び方
+  （`isHostAlertRecipient` など）はWeb Pushと共有する。APNs専用の送信経路・宛先の選び方を別に作らない。送るかの判定は `isPushConfigured()`（どちらかの鍵がある）で見る
+- **依存は足していない**（`src/lib/push/apns.ts` がNode標準の `http2`・`crypto` でES256のJWTを作る）。JWTは50分使い回す
+- 認証情報（`APNS_KEY_ID`・`APNS_TEAM_ID`・`APNS_KEY_P8`）は**チーム共通の `op://apps/AppStoreConnect/*` を参照するだけ**で、複製しない。3つ揃わなければAPNsの経路ごと無効
+- **送り先の環境は端末ごと**（`apnsEnvironment`）。アプリが登録時に申告し（Debugビルド=sandbox・Archive=production）、`BadDeviceToken` のときだけ反対側で送り直して、通った側へ記録を直す。
+  1つの環境変数で固定しない（開発ビルドかTestFlightの片方に届かなくなる）。**消すのは410・`Unregistered`だけ**（`BadDeviceToken` は環境の取り違えでも出る）
+- 登録・設定・テスト通知・停止のAPIはWeb Pushと同じ `/api/push-subscriptions`（`subscription` の代わりに `apns: { deviceToken, environment }`）。
+  Swift（`PushCenter.swift`）は許可と端末トークンの取得だけを持ち、サーバーへはWeb側がCookie・CSRFヘッダ付きで送る
+- バッジはAPNsの `aps.badge` に件数を載せるだけで、Web Pushの `seq`（巻き戻り防止）は効かない
+- メッセージハンドラ名（`statusHubPush`）・前面復帰の合図・`apns:` の接頭辞・トピック（Bundle ID）・entitlementsは `ios/scripts/check-consistency.mjs` が照合する
 
 ## セッションで受ける書き込みAPIのCSRF対策
 

@@ -1,6 +1,6 @@
 import { getStatusHubAccess } from "@/lib/access/status-hub"
 import { isHostAlertRecipient } from "@/lib/incidents/recipients"
-import { isWebPushConfigured, sendPushWhere, type PushMessage } from "@/lib/push/web-push"
+import { isPushConfigured, sendPushWhere, type PushMessage } from "@/lib/push/web-push"
 
 /**
  * 単価の更新候補・チェック失敗の通知先（#497）。
@@ -11,7 +11,7 @@ import { isWebPushConfigured, sendPushWhere, type PushMessage } from "@/lib/push
  * 1台以上へ届いたときだけ true を返し、届かなければ次の実行で送り直す。
  */
 export async function sendPriceWatchPush(message: PushMessage): Promise<boolean> {
-    if (!isWebPushConfigured()) return false
+    if (!isPushConfigured()) return false
     const result = await sendPushWhere(
         (subscription) => isHostAlertRecipient(subscription, (email) => getStatusHubAccess(email).allowed),
         message
