@@ -165,7 +165,7 @@ export function HostCard({
                 <UsageRing
                     label="Swap"
                     percent={hasSwap ? latest.swap!.usedPercent : null}
-                    caption={hasSwap ? (latest.memoryPressure ? "自動拡張" : undefined) : "なし"}
+                    caption={hasSwap ? undefined : "なし"}
                     colorClass={hasSwap ? getSwapColor(latest.swap!.usedPercent, latest.memoryPressure) : undefined}
                 />
                 <UsageRing label="Disk" percent={worstDisk.usedPercent} />
