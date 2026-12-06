@@ -497,6 +497,9 @@ ChatGPTの5時間枠は対象外（Issueの指定）。
 - **`upgrade --with-new-pkgs` のまま。** `dist-upgrade`・`full-upgrade` はパッケージを削除しうる
 - apt は送信ユニットの中で実行しない（`ProtectSystem=strict` で書けず、長い実行で送信が止まるとホスト停止と判定される）。更新ユニットは時間で打ち切らず、needrestart の除外設定を一緒に配る
 - 一覧を作れないときは `total` を送らない（0件＝最新と取り違えない）
+- **Mac miniは同じ `aptUpgrade` に `manager: "brew"` を付けて送る**（#747。省略はapt。項目名・API・依頼の保管は共用）。画面の文面は `manager` で分け、ホストIDで分けない。
+  `brew upgrade --formula` に固定し、cask・macOS本体は更新しない。brewはユーザー権限のジョブで動かし、**root の送信側はユーザーが書いた一覧・結果を形に合う値だけ読む**。
+  Macに再起動は足さない（FileVaultの解除が要る。ユーザーの判断）。`agent-macos.sh` は bash 3.2 で動く書き方にする
 
 ## ホストの再起動（#746）
 
@@ -506,6 +509,7 @@ ChatGPTの5時間枠は対象外（Issueの指定）。
 - 受け付けは**管理者のセッションだけ**（`requireAdminForApi`＋`rejectCrossSiteRequest`）。再起動待ちのホストだけ受け付ける
 - 「安全なとき」の判定はホスト側（送信ユニットが毎分、再起動ユニットが直前にもう一度）。ダッシュボードは予約を渡し続けるだけで判定しない
 - **同じ依頼時刻では二度と再起動しない**（結果ファイルの依頼時刻で判定）。起動直後の再起動ループを防ぐ歯止めなので外さない
+- 条件には作業中のtmuxセッション（`reboot_busy_tmux_count`）も含める（#747）。DeskMiniの作業は `who` に現れない
 - apt の判定で `unattended-upgr` を名前で拾わない（常駐の `unattended-upgrade-shutdown` に当たり、いつまでも「実行中」になる）
 
 ## モデル単価表の定期チェック（#497）

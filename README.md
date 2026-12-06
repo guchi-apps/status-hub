@@ -209,7 +209,7 @@ sudo systemctl start ops-dashboard-host-stats-disk.service   # 見込みの容�
 ### システム更新（apt）
 
 ホストの「稼働システム」詳細の「システム更新」欄から、apt の通常更新を適用できる（[issue #722](https://github.com/guchi-apps/status-hub/issues/722)）。
-エージェントの env に `HOST_STATS_APT_UPGRADE=1` を設定したホスト（VPS）だけが欄を出す。**定期的な自動実行はせず、押したときだけ動く。**
+エージェントの env に `HOST_STATS_APT_UPGRADE=1` を設定したLinuxホスト（VPS・DeskMini。macOSは下の「Mac miniの更新」）だけが欄を出す。**定期的な自動実行はせず、押したときだけ動く。**
 
 - 実行するのは `apt-get update` と `apt-get upgrade --with-new-pkgs`。パッケージは削除せず、設定ファイルは現在のものを残す。通常更新で入らないもの（段階的配信・削除を伴うもの）は「保留」と出る
 - 一覧は `apt-get -s` の結果（上限50件）。apt のリストか dpkg の状態が変わったとき、または1時間ごとに作り直す
@@ -217,7 +217,7 @@ sudo systemctl start ops-dashboard-host-stats-disk.service   # 見込みの容�
 - 実行は `ops-dashboard-host-stats-apt.service`（root）。`.path` ユニットが依頼ファイルの変更で起こす。1時間より古い依頼は実行しない。直近の実行ログは `/var/lib/ops-dashboard-host-stats-apt/last-run.log` と `journalctl -u ops-dashboard-host-stats-apt`
 - 更新中は needrestart が MariaDB・Apache などを再起動することがある。再起動（OS）はこの機能では行わない
 
-有効にするには、VPSの管理者アカウントで次を実行する。
+有効にするには、VPSの管理者アカウントで次を実行する（DeskMiniでは `SRC` をリポジトリの `scripts/host-stats` にする）。
 
 ```bash
 SRC=/home/github-user/apps/ops-dashboard/scripts/host-stats
@@ -231,23 +231,48 @@ sudo systemctl enable --now ops-dashboard-host-stats-apt.path
 sudo systemctl start ops-dashboard-host-stats.service
 ```
 
+### Mac miniの更新（Homebrew）
+
+Mac miniの「システム更新」欄からは、Homebrew の formula を更新できる（[issue #747](https://github.com/guchi-apps/status-hub/issues/747)）。
+エージェントの env に `HOST_STATS_BREW_UPGRADE=1` を設定する。ボタン・管理者限定・依頼の渡し方は apt と同じで、ペイロードは `aptUpgrade` の `manager: "brew"`。
+
+- 実行するのは `brew update` と `brew upgrade --formula`。pinしたものは「固定」と出して更新しない。**cask と macOS 本体は更新しない**
+- macOS 本体などの未適用の更新（`softwareupdate -l`）は表示だけ。適用はMacの「ソフトウェアアップデート」で行う
+- **再起動ボタンは出さない。** FileVaultが有効で、再起動すると人がロックを解除してログインするまでTailscaleや常駐ジョブが止まる
+- brew は root を拒むため、一覧（`…-brew-list.plist`・1時間ごと）と更新（`…-brew.plist`・依頼ファイルの変更で起動）は `UserName` のユーザーで動かす。送信（root）は依頼ファイルを書き、ユーザーが書いた結果を読むだけ
+- ログは `/var/db/ops-dashboard-host-stats-brew/` の `last-run.log`・`upgrade.log`・`list.log`
+
+有効にするには、Mac miniの管理者アカウントで次を実行する（`SRC` は配布元の `scripts/host-stats`。plistの `UserName` と `HOME` は Homebrew の持ち主に合わせる）。
+
+```bash
+sudo cp "$SRC/agent-macos.sh" /opt/ops-dashboard-host-stats/
+sudo mkdir -p /var/db/ops-dashboard-host-stats /var/db/ops-dashboard-host-stats-brew
+sudo chown guchi /var/db/ops-dashboard-host-stats-brew
+sudo touch /var/db/ops-dashboard-host-stats/brew-request
+sudo cp "$SRC"/com.gucchii.ops-dashboard-host-stats-brew*.plist /Library/LaunchDaemons/
+sudo launchctl load -w /Library/LaunchDaemons/com.gucchii.ops-dashboard-host-stats-brew-list.plist
+sudo launchctl load -w /Library/LaunchDaemons/com.gucchii.ops-dashboard-host-stats-brew.plist
+echo 'HOST_STATS_BREW_UPGRADE=1' | sudo tee -a /etc/ops-dashboard-host-stats.env >/dev/null
+```
+
 ### 再起動
 
 ホストの「稼働システム」詳細の「再起動」欄から、再起動待ち（`/var/run/reboot-required`）のホストを再起動できる（[issue #746](https://github.com/guchi-apps/status-hub/issues/746)）。
-エージェントの env に `HOST_STATS_REBOOT=1` を設定したホスト（VPS）だけが欄を出す。ボタンは管理者だけで、`POST/DELETE /api/host-reboot` も管理者のセッションしか受け付けない。
+エージェントの env に `HOST_STATS_REBOOT=1` を設定したLinuxホスト（VPS・DeskMini）だけが欄を出す。ボタンは管理者だけで、`POST/DELETE /api/host-reboot` も管理者のセッションしか受け付けない。
 
 - **安全なときに再起動**（予約）: 次の条件がすべてそろった回に、ホストのエージェントが自分で再起動する。期限は7日で、取り消せる
   - 許可時間帯の中（`HOST_STATS_REBOOT_WINDOW`。既定 `04:00-06:00`、タイムゾーンは `HOST_STATS_REBOOT_TZ`（既定 `Asia/Tokyo`））
   - ログイン中のユーザーがいない（`who` が0件）
   - apt・dpkg・unattended-upgrades の本体が動いていない
+  - tmuxでシェル以外が動いているセッションが無い（[issue #747](https://github.com/guchi-apps/status-hub/issues/747)。デタッチしたまま動く作業は `who` に現れないため。tmuxの無いホストは条件に含めない）
   - まだ再起動待ち（手で再起動して解消したら予約は消える）
 - **今すぐ…**: 確認のあと、条件を待たずに再起動する
 - 依頼は毎分のPOSTの応答（`rebootRequest`・`rebootMode`。依頼時刻と種類だけ）で渡る。送信側が条件を判定し、そろったら依頼ファイルを書く
-- 実行は `ops-dashboard-host-stats-reboot.service`（root）。`.path` ユニットが依頼ファイルの変更で起こし、ログインと apt を確かめ直してから
+- 実行は `ops-dashboard-host-stats-reboot.service`（root）。`.path` ユニットが依頼ファイルの変更で起こし、ログイン・apt・tmuxを確かめ直してから
   `shutdown -r +1` で1分後に再起動する。結果は `/var/lib/ops-dashboard-host-stats-reboot/result.tsv`。**同じ依頼時刻では二度と再起動しない**
 - 再起動するとホストの「再起動」Push（#495）が届く
 
-有効にするには、VPSの管理者アカウントで次を実行する。
+有効にするには、VPSの管理者アカウントで次を実行する（DeskMiniでは `SRC` をリポジトリの `scripts/host-stats` にする）。
 
 ```bash
 SRC=/home/github-user/apps/ops-dashboard/scripts/host-stats

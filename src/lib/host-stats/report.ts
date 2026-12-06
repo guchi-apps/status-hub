@@ -379,6 +379,8 @@ function parseCleanup(value: unknown): HostStatsCleanup | undefined {
 
 /** エージェントの MAX_APT_PACKAGES と合わせる */
 const MAX_APT_PACKAGES = 50
+/** エージェント（agent-macos.sh）の MAX_OS_UPDATES と合わせる */
+const MAX_OS_UPDATES = 10
 
 function parseAptRun(value: unknown): HostStatsAptRun | undefined {
     if (value === undefined || value === null) return undefined
@@ -405,7 +407,17 @@ function parseAptUpgrade(value: unknown): HostStatsAptUpgrade | undefined {
     const packages = record.packages
     if (!Array.isArray(packages)) fail("aptUpgrade.packages が配列ではありません")
 
+    const osUpdates = Array.isArray(record.osUpdates) ? record.osUpdates : []
+
     return {
+        ...(record.manager === "brew" && { manager: "brew" as const }),
+        ...(osUpdates.length > 0 && {
+            osUpdates: osUpdates.slice(0, MAX_OS_UPDATES).map((entry, index) => {
+                const field = `aptUpgrade.osUpdates[${index}]`
+                const item = asRecord(entry, field)
+                return { name: asText(item.name, `${field}.name`), restart: item.restart === true }
+            }),
+        }),
         packages: packages.slice(0, MAX_APT_PACKAGES).map((entry, index) => {
             const field = `aptUpgrade.packages[${index}]`
             const item = asRecord(entry, field)
@@ -464,6 +476,9 @@ function parseReboot(value: unknown): HostStatsReboot | undefined {
             logins: Math.round(nonNegative(asNumber(conditions.logins, "reboot.conditions.logins"))),
             // 表示用の写し（判定はホスト側で行う）。値が欠けたら条件を満たしていない側に倒す
             aptBusy: conditions.aptBusy !== false,
+            ...(typeof conditions.tmuxBusy === "number" && {
+                tmuxBusy: Math.round(nonNegative(asNumber(conditions.tmuxBusy, "reboot.conditions.tmuxBusy"))),
+            }),
         },
         lastRun: parseRebootRun(record.lastRun),
     }

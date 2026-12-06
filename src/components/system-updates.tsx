@@ -38,7 +38,7 @@ function LastRun({ run, now }: { run: HostStatsAptRun; now: number }) {
 }
 
 /**
- * システム更新（#722）。「稼働システム」の詳細に出す。
+ * システム更新（#722）。「稼働システム」の詳細に出す。方式（apt / Homebrew）はエージェントの `manager` で分ける。
  *
  * エージェントが `aptUpgrade` を送ってくるホストだけに出す（呼び出し側で判定）。ボタンは管理者だけで、
  * 押すと確認を出し、もう一度押すと依頼する。実行するのはホストのエージェント（最大1分ほどで受け取る）。
@@ -60,14 +60,17 @@ export function SystemUpdates({ host, isAdmin }: { host: HostStatsHostView; isAd
     const shown = expanded ? packages : packages.slice(0, COLLAPSED_COUNT)
     const omitted = Math.max(0, (total ?? 0) - packages.length)
 
+    const brew = apt.manager === "brew"
+    const osUpdates = apt.osUpdates ?? []
+    const suffix = brew ? "（Homebrew）" : ""
     const heading =
         total === undefined
-            ? "更新の一覧を取得できません"
+            ? `更新の一覧を取得できません${suffix}`
             : total === 0
-              ? "適用できる更新はありません"
-              : `${total}件の更新があります`
+              ? `適用できる更新はありません${suffix}`
+              : `${total}件の更新があります${suffix}`
     const notes = [
-        held ? `保留 ${held}件（通常の更新では適用されません）` : null,
+        held ? (brew ? `固定 ${held}件（pinしたものは更新しません）` : `保留 ${held}件（通常の更新では適用されません）`) : null,
         ageText(apt.listedAt, now) ? `一覧は${ageText(apt.listedAt, now)}に取得` : null,
         // 再起動欄（#746）を出すホストでは、そちらに状態と操作があるので重ねない
         host.latest.maintenance?.rebootRequired && !host.latest.reboot ? "再起動待ちです" : null,
@@ -134,7 +137,9 @@ export function SystemUpdates({ host, isAdmin }: { host: HostStatsHostView; isAd
                     className="space-y-2 rounded-md border border-amber-700/70 bg-amber-950/40 px-3 py-2 text-xs leading-relaxed"
                 >
                     <p>
-                        {host.label}で{total}件を更新します。MariaDBやApacheなどが一時的に再起動し、アプリが数十秒つながらないことがあります。パッケージの削除はしません。
+                        {brew
+                            ? `${host.label}でHomebrewのパッケージ${total}件を更新します。Node.jsなど常駐ジョブが使うものも置き換わります。macOS本体とアプリ（cask）は更新しません。`
+                            : `${host.label}で${total}件を更新します。データベースやWebサーバーなどのサービスが一時的に再起動し、アプリが数十秒つながらないことがあります。パッケージの削除はしません。`}
                     </p>
                     <div className="flex justify-end gap-2">
                         <button type="button" className={PLAIN_BUTTON_CLASS} onClick={() => setConfirming(false)}>
@@ -175,6 +180,23 @@ export function SystemUpdates({ host, isAdmin }: { host: HostStatsHostView; isAd
             )}
             {expanded && omitted > 0 && (
                 <p className="text-[11px] text-muted-foreground">ほか {omitted}件は一覧を省略しています。</p>
+            )}
+
+            {osUpdates.length > 0 && (
+                <div className="space-y-1 rounded-md border border-amber-700/70 px-3 py-2">
+                    <p className="text-xs font-semibold text-amber-300">macOSの更新があります（{osUpdates.length}件）</p>
+                    <ul className="space-y-0.5">
+                        {osUpdates.map((item) => (
+                            <li key={item.name} className="flex flex-wrap justify-between gap-x-3 font-mono text-[11px]">
+                                <span className="[overflow-wrap:anywhere]">{item.name}</span>
+                                {item.restart && <span className="text-muted-foreground">再起動が必要</span>}
+                            </li>
+                        ))}
+                    </ul>
+                    <p className="text-[11px] text-muted-foreground">
+                        画面からは適用できません。{host.label}の「ソフトウェアアップデート」で適用してください。
+                    </p>
+                </div>
             )}
 
             {lastRun && <LastRun run={lastRun} now={now} />}

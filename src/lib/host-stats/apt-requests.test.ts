@@ -86,3 +86,34 @@ test("受信の解析: 一覧と結果を読み、総数が無ければ0件に�
     assert.equal(parseHostStatsReport({ ...base, aptUpgrade: { packages: [] } }).aptUpgrade?.total, undefined)
     assert.equal(parseHostStatsReport(base).aptUpgrade, undefined)
 })
+
+test("Homebrewの一覧（#747）: 方式とOSの更新を読み、同じ依頼の仕組みで完了まで進む", () =>
+    withDataDir(async () => {
+        const report = parseHostStatsReport({
+            version: 1,
+            id: "macmini",
+            hostname: "macmini",
+            cpuPercent: 1,
+            memory: { usedBytes: 1, totalBytes: 2, usedPercent: 50 },
+            disks: [{ path: "/", usedBytes: 1, totalBytes: 2, usedPercent: 50 }],
+            loadAverage: [0, 0, 0],
+            uptimeSeconds: 1,
+            aptUpgrade: {
+                manager: "brew",
+                packages: [{ name: "node@24", from: "24.22.3_1", to: "24.23.0_1" }],
+                total: 1,
+                held: 0,
+                osUpdates: [{ name: "macOS 27.2.1", restart: true }],
+            },
+        })
+        const list = report.aptUpgrade
+        assert.ok(list)
+        assert.equal(list.manager, "brew")
+        assert.deepEqual(list.osUpdates, [{ name: "macOS 27.2.1", restart: true }])
+
+        assert.equal(await enqueueAptRequest("macmini", list, NOW), "queued")
+        assert.equal(await settleAptRequest("macmini", list, NOW + 1), NOW)
+        const done = { ...list, lastRun: { requestedAt: NOW, status: "ok" as const, upgraded: 1 } }
+        assert.equal(await settleAptRequest("macmini", done, NOW + 2), null)
+        assert.equal(await readPendingApt("macmini", NOW + 3), null)
+    }))
