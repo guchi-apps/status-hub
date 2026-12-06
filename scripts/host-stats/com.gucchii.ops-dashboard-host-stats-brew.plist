@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+    ダッシュボードから届いたシステム更新（brew upgrade）の依頼を実行する（#747）。
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.gucchii.ops-dashboard-host-stats-brew</string>
+
+    <!-- brew は root を拒むためユーザーで動かす。Homebrew の持ち主に合わせる -->
+    <key>UserName</key>
+    <string>guchi</string>
+
+    <!-- トークンを含む /etc/ops-dashboard-host-stats.env は読ませない -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>/opt/ops-dashboard-host-stats/agent-macos.sh</string>
+        <string>--brew-upgrade</string>
+    </array>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>HOME</key>
+        <string>/Users/guchi</string>
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/opt/homebrew/sbin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    </dict>
+
+    <!-- 送信側が依頼ファイルを書き換えたら起こす -->
+    <key>WatchPaths</key>
+    <array>
+        <string>/var/db/ops-dashboard-host-stats/brew-request</string>
+    </array>
+
+    <key>StandardOutPath</key>
+    <string>/var/db/ops-dashboard-host-stats-brew/upgrade.log</string>
+    <key>StandardErrorPath</key>
+    <string>/var/db/ops-dashboard-host-stats-brew/upgrade.log</string>
+</dict>
+</plist>

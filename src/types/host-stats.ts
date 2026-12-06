@@ -214,11 +214,25 @@ export interface HostStatsAptRun {
     message?: string
 }
 
+/** システム更新の方式。apt は Linux、brew は macOS（Homebrewのformula） */
+export type HostPackageManager = "apt" | "brew"
+
+/** 画面からは適用できないOS本体の更新（macOS。#747） */
+export interface HostStatsOsUpdate {
+    name: string
+    /** 適用に再起動が要る */
+    restart: boolean
+}
+
 /**
- * システム更新（#722）。`HOST_STATS_APT_UPGRADE=1` を設定したホストだけが送ってくる。
+ * システム更新（#722）。`HOST_STATS_APT_UPGRADE=1`（macOSは `HOST_STATS_BREW_UPGRADE=1`）を設定したホストだけが送ってくる。
  * 送ってこないホストでは undefined で、画面の「システム更新」欄も出さない。
  */
 export interface HostStatsAptUpgrade {
+    /** 省略は apt（稼働中のエージェントとの互換のため。#747） */
+    manager?: HostPackageManager
+    /** OS本体の未適用の更新（表示だけ。macOSだけが送る） */
+    osUpdates?: HostStatsOsUpdate[]
     /** 更新されるパッケージ（上限あり。全体の数は total） */
     packages: HostStatsAptPackage[]
     /** 更新される総数。一覧を作れなかったときは undefined（0件とは区別する） */
@@ -254,6 +268,8 @@ export interface HostStatsRebootConditions {
     logins: number
     /** apt・dpkg・unattended-upgrades が動いている */
     aptBusy: boolean
+    /** 作業中のtmuxセッションの数（#747）。tmuxが無いホスト・古いエージェントは送らない */
+    tmuxBusy?: number
 }
 
 /**

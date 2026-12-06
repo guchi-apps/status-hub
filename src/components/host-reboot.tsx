@@ -182,6 +182,11 @@ export function HostReboot({ host, isAdmin }: { host: HostStatsHostView; isAdmin
                         <strong>この上で動くアプリ・データベース・Webサーバーが数分止まり</strong>
                         {conditions.logins > 0 &&
                             `、ログイン中の${conditions.logins}件${users.length > 0 ? `（${users.join("・")}）` : ""}は切断されます`}
+                        {conditions.tmuxBusy ? (
+                            <>
+                                。<strong>tmuxで作業中の{conditions.tmuxBusy}セッションは打ち切られます</strong>
+                            </>
+                        ) : null}
                         。条件は待ちません。
                     </p>
                     <div className="flex justify-end gap-2">
@@ -216,6 +221,14 @@ export function HostReboot({ host, isAdmin }: { host: HostStatsHostView; isAdmin
                         ngText={`${conditions.logins}件${users.length > 0 ? `（${users.join("・")}）` : ""}`}
                     />
                     <Condition label="システム更新・dpkg" ok={!conditions.aptBusy} okText="動いていない" ngText="実行中" />
+                    {conditions.tmuxBusy !== undefined && (
+                        <Condition
+                            label="作業中のtmuxセッション"
+                            ok={conditions.tmuxBusy === 0}
+                            okText="なし"
+                            ngText={`${conditions.tmuxBusy}件`}
+                        />
+                    )}
                 </ul>
             )}
 

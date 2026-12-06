@@ -1924,10 +1924,34 @@ reboot_apt_busy() {
     pgrep -f '/usr/bin/unattended-upgrade( |$)' >/dev/null 2>&1
 }
 
+# 作業中（シェル以外が動いている）のtmuxセッションの数（#747）。DeskMiniはデタッチしたまま claude が
+# 動くのが常態で、`who` には現れないため、ログインとは別に数える。tmuxが無いホストでは何も出さない
+reboot_busy_tmux_count() {
+    local dir socket busy count=0 name windows created attached activity commands directory
+    command -v tmux >/dev/null 2>&1 || return 0
+    for dir in "$TMUX_SOCKET_ROOT"/tmux-*; do
+        [ -d "$dir" ] || continue
+        for socket in "$dir"/*; do
+            [ -S "$socket" ] || continue
+            while IFS=$'\x1f' read -r name windows created attached activity busy commands directory; do
+                [ "${busy:-0}" != "1" ] || count=$((count + 1))
+            done < <(tmux_sessions_tsv "$socket" "")
+        done
+    done
+    printf '%d' "$count"
+}
+
+# tmuxで作業中のセッションが無いか（tmuxが無いホストは「無い」）
+reboot_tmux_idle() {
+    local count
+    count="$(reboot_busy_tmux_count)"
+    [ "${count:-0}" = "0" ]
+}
+
 # 「安全なときに再起動」の条件がすべてそろっているか
 reboot_conditions_ok() {
     [ -f /var/run/reboot-required ] && in_reboot_window &&
-        [ "$(reboot_login_count)" = "0" ] && ! reboot_apt_busy
+        [ "$(reboot_login_count)" = "0" ] && ! reboot_apt_busy && reboot_tmux_idle
 }
 
 # 結果ファイル（依頼時刻<TAB>種類<TAB>状態<TAB>開始<TAB>終了<TAB>理由）の1行を返す
@@ -1973,7 +1997,7 @@ reboot_last_run_json() {
 
 # 送るペイロードの "reboot"。有効にしていないホストでは何も返さず、項目ごと送らない
 collect_reboot() {
-    local name first=1 run in_window="false" apt_busy="false" zone
+    local name first=1 run in_window="false" apt_busy="false" zone tmux_busy
     [ "$REBOOT_ENABLED" = "1" ] || return 0
 
     in_reboot_window && in_window="true"
@@ -1992,8 +2016,12 @@ collect_reboot() {
             printf '"%s"' "$(json_escape "${name:0:80}")"
         done < <(sort -u /var/run/reboot-required.pkgs 2>/dev/null | head -n "$MAX_REBOOT_PACKAGES")
     fi
-    printf '],"conditions":{"window":"%s","inWindow":%s,"logins":%d,"aptBusy":%s}' \
+    printf '],"conditions":{"window":"%s","inWindow":%s,"logins":%d,"aptBusy":%s' \
         "$(json_escape "${REBOOT_WINDOW:0:20}${zone:+ $zone}")" "$in_window" "$(reboot_login_count)" "$apt_busy"
+    # tmuxが無いホストでは項目ごと送らず、画面にも条件の行を出さない
+    tmux_busy="$(reboot_busy_tmux_count)"
+    [ -z "$tmux_busy" ] || printf ',"tmuxBusy":%d' "$tmux_busy"
+    printf '}'
     run="$(reboot_last_run_json)"
     [ -z "$run" ] || printf ',"lastRun":%s' "$run"
     printf '}'
@@ -2041,7 +2069,7 @@ run_reboot() {
     # 送信側で判定してから1分足らずだが、その間にログインや apt が始まっていないかを確かめ直す。
     # 許可時間帯は送信側の判定に任せる（このユニットには env を渡さず、時間帯の設定を知らないため）
     if [ "$mode" = "auto" ] && ! { [ -f /var/run/reboot-required ] &&
-        [ "$(reboot_login_count)" = "0" ] && ! reboot_apt_busy; }; then
+        [ "$(reboot_login_count)" = "0" ] && ! reboot_apt_busy && reboot_tmux_idle; }; then
         echo "条件がそろわなくなったため再起動しません（${requested}）" >&2
         return 0
     fi
