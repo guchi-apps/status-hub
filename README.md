@@ -1047,6 +1047,7 @@ op --version
 | `icon-192.png` / `icon-512.png` | PWAの`purpose: "any"`。`icon.svg`から書き出す |
 | `icon-maskable-192.png` / `icon-maskable-512.png` | Androidのアダプティブアイコン（`purpose: "maskable"`）。`icon-maskable.svg`から書き出す |
 | `apple-touch-icon.png` | iOSのホーム画面。`icon-maskable.svg`から180pxで書き出す |
+| `ios/StatusHub/Assets.xcassets/AppIcon.appiconset/statushub-app-icon-1024.png` | iOSアプリ（[#760](https://github.com/guchi-apps/status-hub/issues/760)）。`icon-maskable.svg`から1024pxで書き出し、透過を地色で埋める（App Storeは透過を受け付けない） |
 
 デザインを変えるときは**SVGを2つとも直してから**書き出し、PNGもあわせてコミットする。
 
@@ -1062,6 +1063,15 @@ op --version
 `public/`配下の静的ファイルも`src/proxy.ts`を通り、matcherが除外しているのは`_next/static`・
 `_next/image`・`favicon.ico`だけのため。ログイン画面でタブアイコンが出ないのはこれが理由で、
 `curl`でアイコンを取得する検証もそのままでは通らない（[#165](https://github.com/guchi-apps/status-hub/issues/165)）。
+
+## iOSアプリ
+
+本番をiPhoneの独立したアプリとして開く、SwiftUI + WKWebView の薄い殻を `ios/` に置いている
+（[#760](https://github.com/guchi-apps/status-hub/issues/760)）。画面・機能はWeb版が正本で、`src/` の変更はmainへの
+デプロイだけでアプリにも出る。ビルド・配布の手順、Googleログインの引き継ぎの仕組みは [ios/README.md](./ios/README.md)。
+
+- アプリの中ではWeb Pushを使えないため、通知（AI利用枠・ホスト停止）は従来どおりホーム画面に追加したPWAで受け取る。
+  メニューの「通知」行は、アプリの中では「非対応」になる
 
 ## テスト
 

@@ -1,0 +1,98 @@
+#!/usr/bin/env node
+// サーバー（TypeScript）とiOSアプリ（Swift）で揃えておく値・判定が食い違っていないかを照合する（#760）。
+// Xcodeの無い環境（subpc・CI）でも動く。`npm test` の `src/lib/native-auth/ios-consistency.test.ts`
+// が同じ関数を使う。単独でも `node ios/scripts/check-consistency.mjs` で実行できる。
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const read = (path) => readFileSync(join(root, path), "utf-8");
+
+/** 問題の一覧を返す（空なら整合している）。 */
+export function checkConsistency() {
+  const problems = [];
+  const appConfig = read("ios/StatusHub/AppConfig.swift");
+  const nativeApp = read("src/lib/native-auth/native-app.ts");
+  const csrfHeaders = read("src/lib/csrf-headers.ts");
+  const webViewModel = read("ios/StatusHub/WebViewModel.swift");
+  const nativeAuth = read("ios/StatusHub/NativeAuth.swift");
+  const loginPage = read("src/app/login/page.tsx");
+  const notifications = read("src/components/usage-notifications.tsx");
+  const pbxproj = read("ios/StatusHub.xcodeproj/project.pbxproj");
+
+  const swiftScheme = appConfig.match(/authCallbackScheme = "([^"]+)"/)?.[1];
+  const tsScheme = nativeApp.match(/NATIVE_SCHEME = "([^"]+)"/)?.[1];
+  if (!swiftScheme || swiftScheme !== tsScheme) {
+    problems.push(`戻り先スキームが一致しません: Swift=${swiftScheme} / TS=${tsScheme}`);
+  }
+
+  // 戻り先のホスト（auth-callback）
+  if (!nativeApp.includes("://auth-callback")) problems.push("native-app.ts に auth-callback がありません");
+  if (!webViewModel.includes('"auth-callback"')) problems.push("WebViewModel.swift に auth-callback がありません");
+
+  // CSRF対策のヘッダ（consumeが求める）
+  const swiftHeaderName = appConfig.match(/csrfHeaderName = "([^"]+)"/)?.[1];
+  const swiftHeaderValue = appConfig.match(/csrfHeaderValue = "([^"]+)"/)?.[1];
+  const tsHeaderName = csrfHeaders.match(/REQUESTED_WITH_HEADER = "([^"]+)"/)?.[1];
+  const tsHeaderValue = csrfHeaders.match(/REQUESTED_WITH_VALUE = "([^"]+)"/)?.[1];
+  if (!swiftHeaderName || swiftHeaderName !== tsHeaderName || swiftHeaderValue !== tsHeaderValue) {
+    problems.push(
+      `CSRFヘッダが一致しません: Swift=${swiftHeaderName}:${swiftHeaderValue} / TS=${tsHeaderName}:${tsHeaderValue}`,
+    );
+  }
+
+  // 横取りするパスは、Web版のログイン画面のリンク先と同じ
+  if (!appConfig.includes('"/auth/signin"')) problems.push("AppConfig.swift が /auth/signin を横取りしていません");
+  if (!loginPage.includes('href="/auth/signin"')) problems.push("ログイン画面のリンク先が /auth/signin ではありません");
+
+  // 引き継ぎの経路
+  for (const path of ["auth/native/start", "/auth/native/consume"]) {
+    if (!webViewModel.includes(path)) problems.push(`WebViewModel.swift が ${path} を使っていません`);
+  }
+
+  // 失敗時に開くログイン画面の error は、Web版が文言を持つキーだけ
+  for (const key of webViewModel.matchAll(/\/login\?error=([a-z_]+)/g)) {
+    if (!loginPage.includes(`${key[1]}:`)) problems.push(`ログイン画面に error=${key[1]} の文言がありません`);
+  }
+
+  // User-Agentの識別子（通知の行がこれでアプリ内かを見分ける）
+  if (!appConfig.includes("StatusHubIOS/") || !notifications.includes("StatusHubIOS")) {
+    problems.push("User-Agentの識別子 StatusHubIOS が AppConfig.swift と usage-notifications.tsx で揃っていません");
+  }
+
+  // 同一オリジン判定は、スキーム・ホスト・ポートまで見る（StatusHub外はWebViewへ読み込まない）
+  if (!/url\.scheme == baseURL\.scheme && url\.host == baseURL\.host && url\.port == baseURL\.port/.test(appConfig)) {
+    problems.push("AppConfig.isAppURL がスキーム・ホスト・ポートの一致を見ていません");
+  }
+  if (!/openExternally\(url\)\s*\n\s*return \.cancel/.test(webViewModel)) {
+    problems.push("WebViewModel.swift が外部URLをSafariで開いて .cancel していません");
+  }
+
+  // 認証シートは毎回エフェメラル（Safariの既存セッションに触れない）
+  if (!nativeAuth.includes("prefersEphemeralWebBrowserSession = true")) {
+    problems.push("認証シートがエフェメラルではありません");
+  }
+
+  // Bundle ID・表示名
+  if (!pbxproj.includes("PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.statushub;")) {
+    problems.push("Bundle ID が com.gucchii.statushub ではありません");
+  }
+  if (!pbxproj.includes("INFOPLIST_KEY_CFBundleDisplayName = StatusHub;")) problems.push("表示名が StatusHub ではありません");
+
+  // 開発用のURLをコミットしていない
+  if (!/baseURL = URL\(string: "https:\/\/admin\.gucchii\.com\/"\)!/.test(appConfig)) {
+    problems.push("AppConfig.baseURL が本番URLではありません（開発用のまま？）");
+  }
+
+  return problems;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const problems = checkConsistency();
+  if (problems.length > 0) {
+    for (const problem of problems) console.error(`✖ ${problem}`);
+    process.exit(1);
+  }
+  console.log("iOSアプリとサーバーの整合: OK");
+}
