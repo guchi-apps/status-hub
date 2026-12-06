@@ -3,6 +3,25 @@
 import { LogOut, Menu, ShieldCheck } from "lucide-react"
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { CSRF_HEADERS } from "@/lib/csrf-headers"
+import { hasWidgetBridge, waitForTokenIssue, widgetBridge } from "@/lib/widget-bridge"
+
+/** Keychainのトークンを消し、その端末のぶんだけサーバーでも失効させる。失敗してもログアウトは止めない */
+async function revokeAndClearWidgetToken(): Promise<void> {
+    try {
+        // 発行中なら保存まで待つ。待たずに消すと、ログアウト後に発行応答がKeychainへ保存されて残る
+        await waitForTokenIssue()
+        const { previousToken } = await widgetBridge.clear()
+        if (!previousToken) return
+        await fetch("/api/widget/token", {
+            method: "DELETE",
+            headers: { ...CSRF_HEADERS, "Content-Type": "application/json" },
+            body: JSON.stringify({ token: previousToken }),
+        })
+    } catch {
+        // 失効できなくても、Keychainは消してある
+    }
+}
 
 /** メニューの中身から、メニューを閉じる・メニューボタンへフォーカスを戻すための操作（#503） */
 const HeaderMenuContext = createContext<{ closeMenu: () => void; focusMenuButton: () => void } | null>(null)
@@ -106,7 +125,17 @@ export function HeaderMenu({
                 )}
 
                 <div className="mt-1 border-t border-border pt-1">
-                    <form action="/auth/signout" method="POST">
+                    <form
+                        action="/auth/signout"
+                        method="POST"
+                        onSubmit={(event) => {
+                            // iOSアプリでは、この端末のウィジェット用トークンをサーバーで失効し、共有Keychainからも消してからログアウトする（#778）
+                            if (!hasWidgetBridge()) return
+                            event.preventDefault()
+                            const form = event.currentTarget
+                            void revokeAndClearWidgetToken().finally(() => form.submit())
+                        }}
+                    >
                         <button type="submit" className={MENU_ITEM_CLASS}>
                             <LogOut className="size-3.5 text-muted-foreground" aria-hidden />
                             ログアウト

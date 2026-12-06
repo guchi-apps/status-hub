@@ -13,6 +13,9 @@ name: iOS TestFlight
 #
 # アーカイブは署名せず、書き出しでクラウド署名する（App Store Connect APIキー＋ -allowProvisioningUpdates）。
 # アーカイブから署名すると、使い捨てランナーが実行のたびに開発用証明書を作り、チームの上限に達する。
+# ただし書き出しはアーカイブ内の署名にある entitlements を元に署名するため、署名なしのままだと
+# aps-environment（APNs）・keychain-access-groups（ウィジェット）が成果物から落ちる（#789）。
+# アーカイブ後に証明書を使わない仮署名（ad-hoc）で entitlements を埋め込み、書き出したIPAで検査する。
 # 署名済みのIPAは公開リポジトリのartifactに載せないため、書き出しとアップロードは同じジョブで行う。
 on:
   workflow_dispatch:
@@ -150,6 +153,13 @@ jobs:
             CURRENT_PROJECT_VERSION="$BUILD" \
             | tail -n 60
 
+      # 署名なしのアーカイブには entitlements が無く、書き出しても付かない（#789）。
+      # 証明書を使わない仮署名で .entitlements を埋め込み、クラウド署名へ引き継がせる
+      - name: entitlementsの埋め込み（仮署名）
+        run: |
+          bash ios/scripts/embed-entitlements.sh "$RUNNER_TEMP/StatusHub.xcarchive"
+          bash ios/scripts/verify-entitlements.sh "$RUNNER_TEMP/StatusHub.xcarchive/Products/Applications/StatusHub.app" development
+
       - name: エクスポート（IPA）
         run: |
           xcodebuild -exportArchive \
@@ -161,6 +171,10 @@ jobs:
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
           ls "$RUNNER_TEMP/export"
+
+      # 書き出しが成功しても entitlements が落ちたまま配れてしまう（TestFlight 201・301）。上げる前に止める
+      - name: entitlementsの検査（IPA）
+        run: bash ios/scripts/verify-entitlements.sh "$(ls "$RUNNER_TEMP"/export/*.ipa | head -n 1)" production
 
       - name: アップロード（App Store Connect）
         run: |

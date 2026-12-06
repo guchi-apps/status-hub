@@ -14,6 +14,19 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.69.0",
+        date: "2026-12-06",
+        changes: [
+            "iOSアプリのホーム画面に、AI利用枠（ClaudeとChatGPTの5時間枠・週間枠）の使用率を表示するウィジェットを追加しました。ログアウトすると、その端末のウィジェットの接続も解除されます。",
+        ],
+        usage: [
+            "iOSアプリでStatusHubにログインする",
+            "ホーム画面を長押しして、ウィジェットの追加からStatusHubの「AI利用枠」を選ぶ",
+            "ホーム画面に置くと、各枠の使用率とリセット時刻を確認できる",
+            "ウィジェットをタップするとアプリが開く",
+        ],
+    },
+    {
         version: "0.68.0",
         date: "2026-12-06",
         changes: [

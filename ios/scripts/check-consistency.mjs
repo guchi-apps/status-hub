@@ -109,6 +109,37 @@ export function checkConsistency() {
     problems.push("Debug・Release の両方に CODE_SIGN_ENTITLEMENTS = Config/StatusHub.entitlements がありません");
   }
 
+  // ウィジェット（#778）: トークンの受け渡し（メッセージハンドラ名）・読み取りAPIの宛先・Keychain共有グループ
+  const widgetSession = read("ios/Shared/WidgetSession.swift");
+  const widgetBridgeSwift = read("ios/StatusHub/WidgetBridge.swift");
+  const widgetBridgeTs = read("src/lib/widget-bridge.ts");
+  const widgetEntitlements = read("ios/Config/UsageWidget.entitlements");
+  const widgetSnapshotApi = read("ios/Shared/UsageSnapshot.swift");
+  const publicPaths = read("src/lib/public-paths.ts");
+  const swiftWidgetHandler = widgetBridgeSwift.match(/messageHandlerName = "([^"]+)"/)?.[1];
+  const tsWidgetHandler = widgetBridgeTs.match(/WIDGET_HANDLER = "([^"]+)"/)?.[1];
+  if (!swiftWidgetHandler || swiftWidgetHandler !== tsWidgetHandler) {
+    problems.push(`ウィジェットのメッセージハンドラ名が一致しません: Swift=${swiftWidgetHandler} / TS=${tsWidgetHandler}`);
+  }
+  const widgetBaseUrl = widgetSession.match(/serverBaseURL = URL\(string: "([^"]+)"\)!/)?.[1];
+  const appBaseUrl = appConfig.match(/baseURL = URL\(string: "([^"]+)"\)!/)?.[1];
+  if (!widgetBaseUrl || widgetBaseUrl !== appBaseUrl) {
+    problems.push(`ウィジェットの接続先がアプリと一致しません: ウィジェット=${widgetBaseUrl} / アプリ=${appBaseUrl}`);
+  }
+  if (!widgetSnapshotApi.includes('"api/widget/usage"') || !publicPaths.includes('"/api/widget/usage"')) {
+    problems.push("ウィジェットの読み取りAPI（api/widget/usage）が Swift と public-paths.ts で揃っていません");
+  }
+  const keychainGroup = (plist) => plist.match(/<key>keychain-access-groups<\/key>\s*<array>\s*<string>([^<]+)<\/string>/)?.[1];
+  if (!keychainGroup(entitlements) || keychainGroup(entitlements) !== keychainGroup(widgetEntitlements)) {
+    problems.push("アプリとウィジェットの keychain-access-groups の先頭が一致しません（トークンを共有できません）");
+  }
+  if (!read("ios/Config/StatusHub-Info.plist").includes("<string>statushub</string>")) {
+    problems.push("StatusHub-Info.plist に URLスキーム statushub がありません（ウィジェットのタップでアプリが開けません）");
+  }
+  if (!widgetSession.includes('"statushub://usage"') || !read("ios/StatusHub/WebViewModel.swift").includes('url.host == "usage"')) {
+    problems.push("ウィジェットのタップ先（statushub://usage）をアプリが受けていません");
+  }
+
   // 開発用のURLをコミットしていない
   if (!/baseURL = URL\(string: "https:\/\/admin\.gucchii\.com\/"\)!/.test(appConfig)) {
     problems.push("AppConfig.baseURL が本番URLではありません（開発用のまま？）");

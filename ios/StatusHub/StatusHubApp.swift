@@ -32,6 +32,7 @@ struct ContentView: View {
         }
         .animation(.easeOut(duration: 0.2), value: model.failure)
         .onAppear { model.startIfNeeded() }
+        .onOpenURL { model.openWidgetURL($0) }
         .onChange(of: scenePhase) { _, phase in
             // 別アプリへ行っているあいだに回線が戻っていることがある
             if phase == .active, model.failure != nil { model.retry() }

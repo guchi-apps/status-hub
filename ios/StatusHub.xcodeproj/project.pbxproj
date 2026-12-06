@@ -6,9 +6,49 @@
 	objectVersion = 110;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		5C63B3013061842400F8C8D5 /* UsageWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5C63B3023061842400F8C8D5 /* UsageWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		5C63B3103061842400F8C8D5 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5C63B2E93061842200F8C8D5 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5C63B30A3061842400F8C8D5;
+			remoteInfo = UsageWidget;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		5C63B3183061842400F8C8D5 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				5C63B3013061842400F8C8D5 /* UsageWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		5C63B2F13061842200F8C8D5 /* StatusHub.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = StatusHub.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5C63B3023061842400F8C8D5 /* UsageWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = UsageWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		5C63B3033061842400F8C8D5 /* StatusHubSnapshotTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StatusHubSnapshotTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		5C63B3043061842400F8C8D5 /* Exceptions for "UsageWidget" folder in "StatusHubSnapshotTests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				UsageWidget.swift,
+			);
+			target = 5C63B30B3061842400F8C8D5 /* StatusHubSnapshotTests */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		5C63B2F33061842200F8C8D5 /* StatusHub */ = {
@@ -16,10 +56,42 @@
 			path = StatusHub;
 			sourceTree = "<group>";
 		};
+		5C63B3063061842400F8C8D5 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		5C63B3073061842400F8C8D5 /* SnapshotTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SnapshotTests;
+			sourceTree = "<group>";
+		};
+		5C63B3053061842400F8C8D5 /* UsageWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5C63B3043061842400F8C8D5 /* Exceptions for "UsageWidget" folder in "StatusHubSnapshotTests" target */,
+			);
+			path = UsageWidget;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		5C63B2EE3061842200F8C8D5 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C63B3083061842400F8C8D5 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C63B3093061842400F8C8D5 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -33,6 +105,9 @@
 			isa = PBXGroup;
 			children = (
 				5C63B2F33061842200F8C8D5 /* StatusHub */,
+				5C63B3063061842400F8C8D5 /* Shared */,
+				5C63B3053061842400F8C8D5 /* UsageWidget */,
+				5C63B3073061842400F8C8D5 /* SnapshotTests */,
 				5C63B2F23061842200F8C8D5 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -41,6 +116,8 @@
 			isa = PBXGroup;
 			children = (
 				5C63B2F13061842200F8C8D5 /* StatusHub.app */,
+				5C63B3023061842400F8C8D5 /* UsageWidget.appex */,
+				5C63B3033061842400F8C8D5 /* StatusHubSnapshotTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -55,18 +132,64 @@
 				5C63B2ED3061842200F8C8D5 /* Sources */,
 				5C63B2EE3061842200F8C8D5 /* Frameworks */,
 				5C63B2EF3061842200F8C8D5 /* Resources */,
+				5C63B3183061842400F8C8D5 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5C63B3113061842400F8C8D5 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				5C63B2F33061842200F8C8D5 /* StatusHub */,
+				5C63B3063061842400F8C8D5 /* Shared */,
+			);
+			name = StatusHub;
+			productName = StatusHub;
+			productReference = 5C63B2F13061842200F8C8D5 /* StatusHub.app */;
+			productType = "com.apple.product-type.application";
+		};
+		5C63B30A3061842400F8C8D5 /* UsageWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5C63B3123061842400F8C8D5 /* Build configuration list for PBXNativeTarget "UsageWidget" */;
+			buildPhases = (
+				5C63B30E3061842400F8C8D5 /* Sources */,
+				5C63B3083061842400F8C8D5 /* Frameworks */,
+				5C63B30C3061842400F8C8D5 /* Resources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				5C63B2F33061842200F8C8D5 /* StatusHub */,
+				5C63B3053061842400F8C8D5 /* UsageWidget */,
+				5C63B3063061842400F8C8D5 /* Shared */,
 			);
-			name = StatusHub;
-			productName = StatusHub;
-			productReference = 5C63B2F13061842200F8C8D5 /* StatusHub.app */;
-			productType = "com.apple.product-type.application";
+			name = UsageWidget;
+			productName = UsageWidget;
+			productReference = 5C63B3023061842400F8C8D5 /* UsageWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		5C63B30B3061842400F8C8D5 /* StatusHubSnapshotTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5C63B3153061842400F8C8D5 /* Build configuration list for PBXNativeTarget "StatusHubSnapshotTests" */;
+			buildPhases = (
+				5C63B30F3061842400F8C8D5 /* Sources */,
+				5C63B3093061842400F8C8D5 /* Frameworks */,
+				5C63B30D3061842400F8C8D5 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5C63B3073061842400F8C8D5 /* SnapshotTests */,
+				5C63B3053061842400F8C8D5 /* UsageWidget */,
+				5C63B3063061842400F8C8D5 /* Shared */,
+			);
+			name = StatusHubSnapshotTests;
+			productName = StatusHubSnapshotTests;
+			productReference = 5C63B3033061842400F8C8D5 /* StatusHubSnapshotTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
@@ -98,12 +221,28 @@
 			projectRoot = "";
 			targets = (
 				5C63B2F03061842200F8C8D5 /* StatusHub */,
+				5C63B30A3061842400F8C8D5 /* UsageWidget */,
+				5C63B30B3061842400F8C8D5 /* StatusHubSnapshotTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		5C63B2EF3061842200F8C8D5 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C63B30C3061842400F8C8D5 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C63B30D3061842400F8C8D5 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -120,7 +259,29 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5C63B30E3061842400F8C8D5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C63B30F3061842400F8C8D5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		5C63B3113061842400F8C8D5 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5C63B30A3061842400F8C8D5 /* UsageWidget */;
+			targetProxy = 5C63B3103061842400F8C8D5 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		5C63B2FA3061842300F8C8D5 /* Debug configuration for PBXProject "StatusHub" */ = {
@@ -255,6 +416,7 @@
 				DEVELOPMENT_TEAM = 6AA3WFTR94;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/StatusHub-Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = StatusHub;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
@@ -266,7 +428,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.68.0;
+				MARKETING_VERSION = 0.69.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.statushub;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -290,6 +452,7 @@
 				DEVELOPMENT_TEAM = 6AA3WFTR94;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/StatusHub-Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = StatusHub;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
@@ -301,13 +464,97 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.68.0;
+				MARKETING_VERSION = 0.69.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.statushub;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		5C63B3133061842400F8C8D5 /* Debug configuration for PBXNativeTarget "UsageWidget" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/UsageWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 6AA3WFTR94;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/UsageWidget-Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = StatusHub;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.69.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.statushub.UsageWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		5C63B3143061842400F8C8D5 /* Release configuration for PBXNativeTarget "UsageWidget" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/UsageWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 6AA3WFTR94;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/UsageWidget-Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = StatusHub;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.69.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.statushub.UsageWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		5C63B3163061842400F8C8D5 /* Debug configuration for PBXNativeTarget "StatusHubSnapshotTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 6AA3WFTR94;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.statushub.SnapshotTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		5C63B3173061842400F8C8D5 /* Release configuration for PBXNativeTarget "StatusHubSnapshotTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 6AA3WFTR94;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.statushub.SnapshotTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -330,6 +577,22 @@
 			buildConfigurations = (
 				5C63B2FD3061842300F8C8D5 /* Debug configuration for PBXNativeTarget "StatusHub" */,
 				5C63B2FE3061842300F8C8D5 /* Release configuration for PBXNativeTarget "StatusHub" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		5C63B3123061842400F8C8D5 /* Build configuration list for PBXNativeTarget "UsageWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5C63B3133061842400F8C8D5 /* Debug configuration for PBXNativeTarget "UsageWidget" */,
+				5C63B3143061842400F8C8D5 /* Release configuration for PBXNativeTarget "UsageWidget" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		5C63B3153061842400F8C8D5 /* Build configuration list for PBXNativeTarget "StatusHubSnapshotTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5C63B3163061842400F8C8D5 /* Debug configuration for PBXNativeTarget "StatusHubSnapshotTests" */,
+				5C63B3173061842400F8C8D5 /* Release configuration for PBXNativeTarget "StatusHubSnapshotTests" */,
 			);
 			defaultConfigurationName = Release;
 		};

@@ -12,7 +12,8 @@
 | Xcode scheme | `StatusHub`（共有スキーム。`xcshareddata/xcschemes`） |
 | 認証シートの戻り先 | `statushub://auth-callback` |
 | Push Notifications | 使う（APNs。#763。`ios/Config/StatusHub.entitlements` の `aps-environment`） |
-| Associated Domains / App Group / Widget | 使わない |
+| ウィジェット | 使う（`UsageWidget`。#778。下の「ウィジェット」） |
+| Associated Domains / App Group | 使わない（ウィジェットとのトークン共有はKeychain共有グループ） |
 
 ## 更新が要る場所
 
@@ -38,6 +39,23 @@ StatusHubの通知（AI利用枠・ホスト停止/復旧/再起動・ログイ�
 - App IDのPush Notifications capabilityは自動署名で付きます。Archive時にプロファイルの不一致で失敗したら、Developerサイトの Identifiers で
   `com.gucchii.statushub` の Push Notifications を有効にしてから再実行してください
 
+## ウィジェット（AI利用枠。#778）
+
+ロック画面（丸型・横長）とホーム画面（小・中）に、Claude・ChatGPTの5時間枠と週間枠の4つをゲージで出す。読み方: 下に隙間のある弧（左下が0%・右下が100%）の
+明るい部分が使用量、弧を横切る短い目盛りが枠の経過（時間の進捗）、中央が枠名（5h／週）。弧の先端が目盛りを越えていれば、時間より速く使っている。
+
+- **ウィジェットはWebViewのログインCookieを読めない**ため、専用トークンで `GET /api/widget/usage` を呼ぶ。トークンはログイン済みの画面が
+  `POST /api/widget/token` で発行し、`statusHubWidget` メッセージハンドラ（`StatusHub/WidgetBridge.swift`）経由で共有Keychainへ保存される
+  （`src/components/widget-token-sync.tsx`。アプリを開くたびに、Keychainに無ければ発行する）。**このトークンで読めるのは使用状況だけ**
+- ウィジェットが401を受けたらトークンを捨て、「StatusHubを開くと表示されます」と出す。アプリを開けば発行し直される
+- 取り消しは `.data/widget-tokens.json`（SHA-256のハッシュだけを持つ）から該当行を消す。持ち主が共通アクセス設定で許可を外されたときも読めなくなる
+- タップで `statushub://usage`（`Config/StatusHub-Info.plist` のURLスキーム）→ `/?tab=usage` を開く
+- 表示のビュー（`UsageWidget/UsageWidgetViews.swift`）は `@main` のある `UsageWidget.swift` と別ファイル。issue-deckの「iOS拡張」画面が実描画を取り込むため、
+  `SnapshotTests`（`StatusHubSnapshotTests`・共有スキーム `StatusHubSnapshots`）と `scripts/render-widget-snapshots.sh` がある（取り決めは issue-deck の `docs/ios-app.md`）。
+  **表示のファイルはウィジェットと同じディレクトリに置く**
+- 拡張の署名: 拡張のApp ID（`com.gucchii.statushub.UsageWidget`）をDeveloperサイトで登録し、**アプリ本体と拡張の両方にKeychain共有を有効にする**
+  （クラウド署名ではApp IDを作れない。登録前にmainへ入るとTestFlight配布が署名で失敗する）
+
 ## ビルド方法（Mac + Xcode）
 
 **subpc には Xcode が無い**ため、ビルド・実機確認はMacで行います。
@@ -61,6 +79,12 @@ subpcからSwiftのコンパイルだけを確かめるときは、issue-deckの
 - **ビルド番号**は `run_number*100+run_attempt`（再実行でも重複しない）。版番号は `package.json` の `version`（`project.pbxproj` の `MARKETING_VERSION` とずれていれば止まる）
 - **二重アップロードしない**: アップロード前に App Store Connect で同じビルドの有無を確かめ、あれば飛ばす。失敗した run は「Re-run failed jobs」か、同じ `sha` で手動実行し直す
 - アーカイブは署名せず、書き出しでクラウド署名する（使い捨てランナーが開発用証明書を作り続けないため）。署名済みIPAはartifactへ載せない
+- **署名なしのアーカイブには entitlements が入らず、書き出しのクラウド署名でも付かない**（書き出しはアーカイブ内の署名のentitlementsを元にする。#789）。
+  そのまま配ると書き出しは成功するのに `aps-environment`・`keychain-access-groups` が落ち、通知の「端末の登録に失敗しました」・ウィジェットのトークン共有の失敗になる（TestFlight 201・301）。
+  そのため、アーカイブ後に `ios/scripts/embed-entitlements.sh` が証明書を使わない仮署名（`codesign --sign -`）で `Config/*.entitlements` を埋め込み、
+  書き出したIPAを `ios/scripts/verify-entitlements.sh` で検査する（本体の `aps-environment=production`・本体と拡張の `keychain-access-groups`。足りなければアップロードせずに止まる）。
+  Xcodeに仮署名させる指定（`CODE_SIGN_IDENTITY=-`）はiOSでは「provisioning profileが要る」で止まるため使えない。**拡張を足したら `embed-entitlements.sh` の表にも足す**（無いと止まる）。
+  手元で確かめるときは `codesign -d --entitlements - <.app>` か、`verify-entitlements.sh <.ipa> production`
 - **手動実行**（Actions の「iOS TestFlight」）: `sha`（main上のコミット。空なら先端）・`dry_run`（判定だけ）・`force`（変更が無くても配る）。初回は `dry_run` → 通常実行の順に確かめる
 - **判定は版番号の更新だけの差分を除く**（リリースのたびに `sync-version.mjs` が `MARKETING_VERSION` を書き換えるため）。
 - **develop→main のPR**に配布物の変更があると、`ios-rebuild-notice.yml` が「iOSアプリの更新が必要です」とコメントする。これは「そのPRで入る変更」の通知で、前回の未配布分（失敗した配布の残り）は拾わない
