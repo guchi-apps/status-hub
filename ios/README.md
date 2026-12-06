@@ -62,6 +62,8 @@ subpcからSwiftのコンパイルだけを確かめるときは、issue-deckの
 - **二重アップロードしない**: アップロード前に App Store Connect で同じビルドの有無を確かめ、あれば飛ばす。失敗した run は「Re-run failed jobs」か、同じ `sha` で手動実行し直す
 - アーカイブは署名せず、書き出しでクラウド署名する（使い捨てランナーが開発用証明書を作り続けないため）。署名済みIPAはartifactへ載せない
 - **手動実行**（Actions の「iOS TestFlight」）: `sha`（main上のコミット。空なら先端）・`dry_run`（判定だけ）・`force`（変更が無くても配る）。初回は `dry_run` → 通常実行の順に確かめる
+- **判定は版番号の更新だけの差分を除く**（リリースのたびに `sync-version.mjs` が `MARKETING_VERSION` を書き換えるため）。
+- **develop→main のPR**に配布物の変更があると、`ios-rebuild-notice.yml` が「iOSアプリの更新が必要です」とコメントする。これは「そのPRで入る変更」の通知で、前回の未配布分（失敗した配布の残り）は拾わない
 - TestFlightのビルドは90日で切れる。Webだけの更新が続いたら `force` で配り直す
 - 実行環境は `xcode-27`（Xcode 27のイメージ。`project.pbxproj` が `objectVersion = 110` のため。GA後に移るときはワークフローの `runs-on` を直す）
 
