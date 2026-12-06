@@ -3,6 +3,7 @@
 import { LogOut, Menu, ShieldCheck } from "lucide-react"
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { hasWidgetBridge, widgetBridge } from "@/lib/widget-bridge"
 
 /** メニューの中身から、メニューを閉じる・メニューボタンへフォーカスを戻すための操作（#503） */
 const HeaderMenuContext = createContext<{ closeMenu: () => void; focusMenuButton: () => void } | null>(null)
@@ -106,7 +107,17 @@ export function HeaderMenu({
                 )}
 
                 <div className="mt-1 border-t border-border pt-1">
-                    <form action="/auth/signout" method="POST">
+                    <form
+                        action="/auth/signout"
+                        method="POST"
+                        onSubmit={(event) => {
+                            // iOSアプリでは、ウィジェット用トークン（共有Keychain）を消してからログアウトする（#778）
+                            if (!hasWidgetBridge()) return
+                            event.preventDefault()
+                            const form = event.currentTarget
+                            void widgetBridge.clear().catch(() => undefined).finally(() => form.submit())
+                        }}
+                    >
                         <button type="submit" className={MENU_ITEM_CLASS}>
                             <LogOut className="size-3.5 text-muted-foreground" aria-hidden />
                             ログアウト

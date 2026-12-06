@@ -358,6 +358,8 @@ extension WebViewModel: WKScriptMessageHandlerWithReply {
             switch action {
             case "status":
                 reply.send(WidgetBridge.status())
+            case "clear":
+                reply.send(WidgetBridge.clear())
             case "save":
                 if let token = body["token"] as? String, !token.isEmpty {
                     reply.send(WidgetBridge.save(token: token))

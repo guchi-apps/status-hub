@@ -2,9 +2,18 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { describe, it } from "node:test"
 import { redirectStateFile } from "@/lib/ai-usage/test-support"
-import { issueWidgetToken, MAX_TOKENS_PER_USER, verifyWidgetToken } from "@/lib/widget-token"
+import { issueWidgetToken, MAX_TOKENS_PER_USER, revokeWidgetTokens, verifyWidgetToken } from "@/lib/widget-token"
 
 describe("ウィジェット用トークン", () => {
+    it("ログアウト時の失効は持ち主のぶんだけを消す", async (t) => {
+        redirectStateFile(t, "WIDGET_TOKENS_PATH")
+        const mine = await issueWidgetToken("a@example.com")
+        const other = await issueWidgetToken("b@example.com")
+        assert.equal(await revokeWidgetTokens("a@example.com"), 1)
+        assert.equal(await verifyWidgetToken(mine), null)
+        assert.equal(await verifyWidgetToken(other), "b@example.com")
+    })
+
     it("発行したトークンから持ち主を引け、ファイルには平文を残さない", async (t) => {
         const file = redirectStateFile(t, "WIDGET_TOKENS_PATH")
         const token = await issueWidgetToken("a@example.com")

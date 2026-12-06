@@ -93,6 +93,17 @@ export function issueWidgetToken(email: string, now: Date = new Date()): Promise
     })
 }
 
+/** 持ち主のトークンをすべて失効させる（ログアウト時。#778）。消した件数を返す */
+export function revokeWidgetTokens(email: string): Promise<number> {
+    return serialize(async () => {
+        const state = await readState()
+        const kept = state.tokens.filter((record) => record.email !== email)
+        const removed = state.tokens.length - kept.length
+        if (removed > 0) await writeState({ tokens: kept })
+        return removed
+    })
+}
+
 /** Bearerのトークンから持ち主のメールを引く。未知のトークンはnull */
 export async function verifyWidgetToken(token: string, now: Date = new Date()): Promise<string | null> {
     if (!token) return null

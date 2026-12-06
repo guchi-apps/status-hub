@@ -29,7 +29,7 @@ export function hasWidgetBridge(): boolean {
     return handler() !== null
 }
 
-async function call<T>(message: { action: "status" } | { action: "save"; token: string }): Promise<T> {
+async function call<T>(message: { action: "status" } | { action: "clear" } | { action: "save"; token: string }): Promise<T> {
     const target = handler()
     if (!target) throw new Error("アプリ本体と通信できませんでした")
     return (await target.postMessage(message)) as T
@@ -37,5 +37,7 @@ async function call<T>(message: { action: "status" } | { action: "save"; token: 
 
 export const widgetBridge = {
     status: () => call<WidgetBridgeStatus>({ action: "status" }),
+    /** ログアウト時に共有Keychainのトークンを消す */
+    clear: () => call<WidgetBridgeStatus>({ action: "clear" }),
     save: (token: string) => call<WidgetBridgeStatus>({ action: "save", token }),
 }

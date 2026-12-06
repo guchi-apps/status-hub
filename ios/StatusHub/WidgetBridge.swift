@@ -13,6 +13,13 @@ enum WidgetBridge {
         ["hasToken": WidgetSessionStore.load() != nil]
     }
 
+    /// ログアウト時に共有Keychainのトークンを消し、ウィジェットを取り直させる
+    static func clear() -> [String: Any] {
+        WidgetSessionStore.clear()
+        WidgetKit.WidgetCenter.shared.reloadAllTimelines()
+        return status()
+    }
+
     /// トークンを保存し、ウィジェットに取り直させる
     static func save(token: String) -> [String: Any] {
         WidgetSessionStore.save(token)
