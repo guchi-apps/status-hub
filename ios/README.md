@@ -20,7 +20,7 @@
 | 画面・機能・サーバー（`src/`） | mainへマージ → 自動デプロイ | 何もしなくてよい（次に開いたとき新しい画面が出る） |
 | アプリの殻（`ios/StatusHub/`・`ios/StatusHub.xcodeproj/`） | 影響なし | Xcodeで入れ直す／TestFlightへ新しいビルドを上げる |
 
-TestFlightへの自動配布（Actions）はまだ無く、下の「TestFlight で配布する」の手動経路で上げます。
+TestFlightへは、本番デプロイの成功後に Actions（`ios-testflight.yml`）が自動配布します（下の「TestFlight で配布する」）。
 
 ## 通知について
 
@@ -39,9 +39,21 @@ StatusHubの通知（AI利用枠・ホスト停止・ログイン）は Web Push
 
 subpcからSwiftのコンパイルだけを確かめるときは、issue-deckの `scripts/ios-precheck.sh`（Mac miniへSSHでビルドを依頼する）を使います。
 
-## TestFlight で配布する（手動）
+## TestFlight で配布する
 
-**この経路のビルドとアップロードは Mac でしかできません。**
+本番デプロイ（`Deploy to Production`）が成功すると `.github/workflows/ios-testflight-trigger.yml` が `ios-testflight.yml` を起動し、
+**iOSの配布物（`ios/StatusHub/`・`ios/StatusHub.xcodeproj/`）に変更があるときだけ**配る（#771）。Web側だけの変更ではスキップされ、理由が実行結果のサマリーに出る。
+段階ごとに別ジョブ・別ステップで、成否が分かれて見える。
+
+`判定（detect）→ 署名・ビルド・アップロード（build）→ 処理待ち・内部グループ配布（testflight）`
+
+- **判定**は「最後に配布し終えたコミット」との差分（タグ `ios-testflight/<ビルド番号>`）。印は内部グループへの割当てが済んだあとにだけ付けるので、失敗した配布の変更は次の判定にも残る。印が無い（初回）ときは必ず配る
+- **ビルド番号**は `run_number*100+run_attempt`（再実行でも重複しない）。版番号は `package.json` の `version`（`project.pbxproj` の `MARKETING_VERSION` とずれていれば止まる）
+- **二重アップロードしない**: アップロード前に App Store Connect で同じビルドの有無を確かめ、あれば飛ばす。失敗した run は「Re-run failed jobs」か、同じ `sha` で手動実行し直す
+- アーカイブは署名せず、書き出しでクラウド署名する（使い捨てランナーが開発用証明書を作り続けないため）。署名済みIPAはartifactへ載せない
+- **手動実行**（Actions の「iOS TestFlight」）: `sha`（main上のコミット。空なら先端）・`dry_run`（判定だけ）・`force`（変更が無くても配る）。初回は `dry_run` → 通常実行の順に確かめる
+- TestFlightのビルドは90日で切れる。Webだけの更新が続いたら `force` で配り直す
+- 実行環境は `xcode-27`（Xcode 27のイメージ。`project.pbxproj` が `objectVersion = 110` のため。GA後に移るときはワークフローの `runs-on` を直す）
 
 | 項目 | 値・運用 |
 |---|---|
@@ -49,27 +61,21 @@ subpcからSwiftのコンパイルだけを確かめるときは、issue-deckの
 | 輸出コンプライアンス | `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`（標準のHTTPS通信のみ） |
 | アイコン | `AppIcon.appiconset` の1024px（アルファ無し）。`public/icons/icon-maskable.svg` から `scripts/generate-icons.sh` で書き出す |
 | 版番号（`MARKETING_VERSION`） | `package.json` の `version` と揃える。リリースの版上げ（`npm version`）が `package.json` の `scripts.version` から `sync-version.mjs` を実行して同じコミットへ含める。手動でも `node ios/scripts/sync-version.mjs`（冪等） |
-| ビルド番号（`CURRENT_PROJECT_VERSION`） | アップロードのたびに増える必要がある。手動スクリプトが Archive 時に日時（`YYYYMMDDHHMM`）で上書きする（`IOS_BUILD_NUMBER` で固定も可） |
+| 判定・処理待ちのスクリプト | `ios/scripts/ios-changes.mjs`・`ios/scripts/asc-api.mjs`（Node標準のみ）。書き出し設定は `ios/scripts/ExportOptions.plist`（Actions用。`destination: export`） |
 
-### 初回だけ（手作業・本人の操作）
+### 初期設定（一度だけ・本人操作）
 
 1. [App Store Connect](https://appstoreconnect.apple.com/) → マイApp → 「+」→ 新規App。プラットフォーム iOS・名前 StatusHub・プライマリ言語 日本語・Bundle ID `com.gucchii.statushub`・SKU は任意（例 `statushub`）。Bundle ID が候補に出ない場合は Developer サイトの Identifiers で `com.gucchii.statushub` を先に登録する
-2. App Store Connect API キーは**新しく作らず共用**する（APIキーはチーム単位）。1Password の `apps/AppStoreConnect` の `key-id`・`issuer-id`・`key-p8` を `ios/asc.env.tpl` が参照している
-3. TestFlight →「内部テスト」にグループを作り、自分を追加
+2. TestFlight →「内部テスト」にグループを作り、自分を追加（内部グループが複数ある場合は repository variable `TESTFLIGHT_GROUP` に名前を指定）
+3. APIキーは**新しく作らず共用**する（チーム単位）。1Password の `apps/AppStoreConnect`（`key-id`・`issuer-id`・`key-p8`）を `.github/secrets-manifest.tsv` が参照し、`ASC_KEY_ID`・`ASC_ISSUER_ID`・`ASC_KEY_P8` としてGitHubのsecretへ同期する（`scripts/sync-github-secrets.sh`。VPSへは配らない）。**クラウド署名にはAdmin権限のキーが要る**（「App管理」では署名できない）。認証エラーが続くときは、キーの失効・権限を確かめる
 4. サーバー側の確認（下記「Supabase側の設定」）
 
-### ビルドを上げるたび（subpc から1コマンド）
+### 手元（Mac）からの配布（予備）
 
-**Web側が main へデプロイされた後に**、`main` から上げます。
-
-```bash
-cd ~/apps/status-hub && ios/scripts/remote-upload-testflight.sh    # Mac で main を取り込み、TestFlight へ上げる
-```
-
-- Mac 側の前提: チェックアウトが `$HOME/apps/status-hub` にある（別の場所なら `MAC_REPO_DIR='$HOME/x'`）・Xcode・1Password CLI（`op`）にサインイン済み・ログインキーチェーンが開いている
-- `MAC_HOST`（既定 `guchimac-mini`）・`MAC_REPO_DIR`・`IOS_BRANCH`・`IOS_SKIP_PULL=1`・`IOS_BUILD_NUMBER` を環境変数で上書きできる。作業ツリーに未コミットの変更があると中止する
-- Mac の前にいるなら `op run --env-file=ios/asc.env.tpl -- ios/scripts/upload-testflight.sh`
-- スクリプトは `check-consistency.mjs` → `xcodebuild archive` → `xcodebuild -exportArchive`（App Store Connect へ直接アップロード）を順に実行し、**どれかが失敗したらそこで止まる**。終了コードをパイプで隠さないこと（`| tee` 等を付けない）
+Actionsが使えないときのための予備として、`ios/scripts/upload-testflight.sh`（と subpc から呼ぶ `remote-upload-testflight.sh`）を残している。
+**通常は使わない**（Mac miniの `op` が応答しないなど、手元の環境に依存するため。#771）。使うなら Mac の前で
+`op run --env-file=ios/asc.env.tpl -- ios/scripts/upload-testflight.sh`。ビルド番号が日時（`YYYYMMDDHHMM`）でActionsの採番（`run_number*100+run_attempt`）より桁違いに大きいため、**同じ版で手元から先に上げると、その後のActionsのビルドは番号が小さいとして拒否される**。手元で上げたら、`IOS_BUILD_NUMBER` でActionsの値より小さい番号を指定するか、版（`package.json`）を上げてから配る。
+Actionsの配布と混ぜると番号の大小が逆転しうる（Actionsの値のほうが大きいので、手元で上げたビルドは古い扱いになる）。
 
 ## 開発環境と本番の切り替え
 
