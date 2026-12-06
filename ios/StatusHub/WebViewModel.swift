@@ -57,7 +57,8 @@ final class WebViewModel: NSObject, ObservableObject {
             DispatchQueue.main.async { self?.networkChanged(available: available) }
         }
         pathMonitor.start(queue: .main)
-        load(AppConfig.baseURL)
+        // 通知のタップで起動した場合は、すでに通知先を読み込み始めているので上書きしない
+        if lastRequestedURL == nil { load(AppConfig.baseURL) }
     }
 
     func retry() {

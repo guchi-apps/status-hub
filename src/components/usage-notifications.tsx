@@ -364,11 +364,16 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
         try {
             const target = await currentTarget(native)
             if (target) {
-                await fetch("/api/push-subscriptions", {
+                const removed = await fetch("/api/push-subscriptions", {
                     method: "DELETE",
                     headers: { "Content-Type": "application/json", ...CSRF_HEADERS },
                     body: JSON.stringify({ endpoint: endpointOf(target) }),
                 })
+                // サーバーに宛先が残ると通知が届き続けるため、失敗したら端末側をオフにしない
+                if (!removed.ok) {
+                    setError("通知をオフにできませんでした。時間をおいてもう一度押してください。")
+                    return
+                }
             }
             // アプリは「受け取らない設定」を端末に残す（OSの許可はそのままなので、起動時に登録し直さないように）
             if (native) await nativePushBridge.disable()
