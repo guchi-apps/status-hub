@@ -1,0 +1,12 @@
+# ダッシュボードから届いた再起動の依頼を見張り、再起動ユニットを起こす（#746）。
+# 依頼ファイルは送信側（ops-dashboard-host-stats.service）が、再起動してよいと判定したときだけ書く。
+[Unit]
+Description=ops-dashboard からの再起動の依頼を見張る
+Documentation=https://github.com/guchi-apps/status-hub
+
+[Path]
+PathModified=/var/lib/ops-dashboard-host-stats/reboot-request
+Unit=ops-dashboard-host-stats-reboot.service
+
+[Install]
+WantedBy=paths.target

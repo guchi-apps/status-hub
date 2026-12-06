@@ -3,6 +3,8 @@ import type {
     HostStatsApps,
     HostStatsAptRun,
     HostStatsAptUpgrade,
+    HostStatsReboot,
+    HostStatsRebootRun,
     HostStatsCleanup,
     HostStatsCleanupRun,
     HostStatsCleanupTarget,
@@ -420,6 +422,53 @@ function parseAptUpgrade(value: unknown): HostStatsAptUpgrade | undefined {
     }
 }
 
+/** エージェントの MAX_REBOOT_PACKAGES と合わせる */
+const MAX_REBOOT_PACKAGES = 10
+const REBOOT_RUN_STATUSES = new Set(["rebooting", "ok", "failed"])
+const REBOOT_MODES = new Set(["auto", "now"])
+
+function parseRebootRun(value: unknown): HostStatsRebootRun | undefined {
+    if (value === undefined || value === null) return undefined
+    const field = "reboot.lastRun"
+    const record = asRecord(value, field)
+    const { status, mode } = record
+    if (typeof status !== "string" || !REBOOT_RUN_STATUSES.has(status)) return undefined
+    if (typeof mode !== "string" || !REBOOT_MODES.has(mode)) return undefined
+
+    return {
+        requestedAt: Math.round(nonNegative(asNumber(record.requestedAt, `${field}.requestedAt`))),
+        mode: mode as HostStatsRebootRun["mode"],
+        status: status as HostStatsRebootRun["status"],
+        startedAt: asOptionalTimestamp(record.startedAt, `${field}.startedAt`),
+        finishedAt: asOptionalTimestamp(record.finishedAt, `${field}.finishedAt`),
+        message: asOptionalText(record.message, `${field}.message`),
+    }
+}
+
+/** 再起動（#746）。有効にしていないホストは送ってこないため undefined を通す */
+function parseReboot(value: unknown): HostStatsReboot | undefined {
+    if (value === undefined || value === null) return undefined
+    const record = asRecord(value, "reboot")
+    const packages = Array.isArray(record.packages) ? record.packages : []
+    const conditions = asRecord(record.conditions, "reboot.conditions")
+
+    return {
+        requiredSince: asOptionalTimestamp(record.requiredSince, "reboot.requiredSince"),
+        packages: packages
+            .filter((name): name is string => typeof name === "string" && name.length > 0)
+            .slice(0, MAX_REBOOT_PACKAGES)
+            .map((name) => name.slice(0, 80)),
+        conditions: {
+            window: asText(conditions.window, "reboot.conditions.window"),
+            inWindow: conditions.inWindow === true,
+            logins: Math.round(nonNegative(asNumber(conditions.logins, "reboot.conditions.logins"))),
+            // 表示用の写し（判定はホスト側で行う）。値が欠けたら条件を満たしていない側に倒す
+            aptBusy: conditions.aptBusy !== false,
+        },
+        lastRun: parseRebootRun(record.lastRun),
+    }
+}
+
 /**
  * センサーの取得状況（#581）。
  * `HOST_STATS_SENSOR_STATUS_FILE` を設定していないホストは項目ごと送ってこないため、undefined を通す。
@@ -511,6 +560,7 @@ export function parseHostStatsReport(input: unknown): HostStatsReport & { id: st
         diskWatch: parseDiskWatch(record.diskWatch),
         cleanup: parseCleanup(record.cleanup),
         aptUpgrade: parseAptUpgrade(record.aptUpgrade),
+        reboot: parseReboot(record.reboot),
         services: parseServices(record.services),
         timers: parseTimers(record.timers),
         sensors: parseSensors(record.sensors),

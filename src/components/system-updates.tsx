@@ -69,7 +69,8 @@ export function SystemUpdates({ host, isAdmin }: { host: HostStatsHostView; isAd
     const notes = [
         held ? `保留 ${held}件（通常の更新では適用されません）` : null,
         ageText(apt.listedAt, now) ? `一覧は${ageText(apt.listedAt, now)}に取得` : null,
-        host.latest.maintenance?.rebootRequired ? "再起動待ちです" : null,
+        // 再起動欄（#746）を出すホストでは、そちらに状態と操作があるので重ねない
+        host.latest.maintenance?.rebootRequired && !host.latest.reboot ? "再起動待ちです" : null,
     ].filter(Boolean)
 
     async function request() {
