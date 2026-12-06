@@ -6,6 +6,13 @@ import { useCallback, useEffect, useId, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { MENU_ITEM_CLASS, useHeaderMenu } from "@/components/header-menu"
 import { Button } from "@/components/ui/button"
+import {
+    hasNativePushBridge,
+    NATIVE_PUSH_REFRESH_EVENT,
+    nativePushBridge,
+    nativePushEndpoint,
+    type NativePushStatus,
+} from "@/lib/push/native-push-client"
 import type { LoginAlertsMode } from "@/lib/push/web-push"
 import { cn } from "@/lib/utils"
 
@@ -15,6 +22,10 @@ import { cn } from "@/lib/utils"
  * 行を押すとメニューを閉じて、設定を全画面のモーダルで開く（#503。メニューの幅では見切れるため）。判定と送信はサーバー側（`src/lib/ai-usage/alerts.ts`）で、ここがするのは端末の登録だけ。
  * 通知の許可はボタン操作の中でしか求められない（特にiOS）ため、「通知をオンにする」を押したときに許可を求める。
  * サーバーに鍵が無ければ行ごと出さない。
+ *
+ * iOSアプリ（WKWebView。#760）の中ではWeb Pushが動かないため、通知の許可と端末トークンの取得を
+ * Swift側（`nativePushBridge`）に頼み、APNsの宛先としてサーバーへ登録する（#763）。登録・設定・
+ * テスト通知・停止のAPIはWeb Pushと同じ `/api/push-subscriptions` を使う。
  *
  * メニューを閉じている間もマウントされたままなので、下の初期化はメニューを開かなくても走る。
  */
@@ -53,7 +64,8 @@ function isIosBrowserTab(): boolean {
 
 /**
  * StatusHubのiOSアプリ（WKWebView。#760）の中か。アプリはUser-Agentの末尾に `StatusHubIOS/<版>` を足す
- * （`ios/StatusHub/AppConfig.swift`）。WKWebViewではWeb Pushを使えないため、PWAへ案内する
+ * （`ios/StatusHub/AppConfig.swift`）。WKWebViewではWeb Pushを使えないため、APNs（#763）で受け取る。
+ * ネイティブ通知に対応する前のビルド（`hasNativePushBridge()` が false）は、PWAへ案内する
  */
 function isNativeIosApp(): boolean {
     return /\bStatusHubIOS\//.test(navigator.userAgent)
@@ -68,34 +80,54 @@ function toApplicationServerKey(base64Url: string): Uint8Array<ArrayBuffer> {
     return bytes
 }
 
-async function postSubscription(
-    subscription: PushSubscription,
+/** 通知の宛先。ブラウザの購読（Web Push）か、iOSアプリの端末トークン（APNs。#763） */
+type DeviceTarget =
+    | { kind: "web"; subscription: PushSubscription }
+    | { kind: "apns"; token: string; environment: NativePushStatus["environment"] }
+
+function endpointOf(target: DeviceTarget): string {
+    return target.kind === "web" ? target.subscription.endpoint : nativePushEndpoint(target.token)
+}
+
+async function postDevice(
+    target: DeviceTarget,
     confirm: boolean,
     extra: { hostAlerts?: boolean; loginAlerts?: LoginAlertsMode; test?: boolean } = {}
 ): Promise<{ ok: boolean; delivered?: boolean }> {
+    const device =
+        target.kind === "web"
+            ? { subscription: target.subscription.toJSON() }
+            : { apns: { deviceToken: target.token, environment: target.environment } }
     const res = await fetch("/api/push-subscriptions", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...CSRF_HEADERS },
-        body: JSON.stringify({ subscription: subscription.toJSON(), confirm, ...extra }),
+        body: JSON.stringify({ ...device, confirm, ...extra }),
     })
     const body = res.ok ? ((await res.json().catch(() => ({}))) as { delivered?: boolean }) : {}
     return { ok: res.ok, delivered: body.delivered }
 }
 
-/** この端末の、ホスト・監視の通知がオンか。サーバーに記録が無い・取れないときは null */
-async function fetchHostAlerts(subscription: PushSubscription): Promise<boolean | null> {
-    const url = `/api/push-subscriptions?endpoint=${encodeURIComponent(subscription.endpoint)}`
+/** この端末のホスト・監視の通知とログイン通知の設定。サーバーに記録が無い・取れないときは null */
+async function fetchDeviceSettings(
+    target: DeviceTarget
+): Promise<{ hostAlerts: boolean | null; loginAlerts: LoginAlertsMode | null }> {
+    const url = `/api/push-subscriptions?endpoint=${encodeURIComponent(endpointOf(target))}`
     const res = await fetch(url, { cache: "no-store" }).catch(() => null)
-    if (!res?.ok) return null
-    return ((await res.json()) as { hostAlerts?: boolean | null }).hostAlerts ?? null
+    if (!res?.ok) return { hostAlerts: null, loginAlerts: null }
+    const body = (await res.json()) as { hostAlerts?: boolean | null; loginAlerts?: LoginAlertsMode | null }
+    return { hostAlerts: body.hostAlerts ?? null, loginAlerts: body.loginAlerts ?? null }
 }
 
-/** この端末のログイン通知の設定。サーバーに記録が無い・取れないときは null */
-async function fetchLoginAlerts(subscription: PushSubscription): Promise<LoginAlertsMode | null> {
-    const url = `/api/push-subscriptions?endpoint=${encodeURIComponent(subscription.endpoint)}`
-    const res = await fetch(url, { cache: "no-store" }).catch(() => null)
-    if (!res?.ok) return null
-    return ((await res.json()) as { loginAlerts?: LoginAlertsMode | null }).loginAlerts ?? null
+function nativeTarget(status: NativePushStatus): DeviceTarget | null {
+    return status.token ? { kind: "apns", token: status.token, environment: status.environment } : null
+}
+
+/** この端末の宛先。Web Pushは購読、アプリはSwift側が持つ端末トークンから作る */
+async function currentTarget(native: boolean): Promise<DeviceTarget | null> {
+    if (native) return nativeTarget(await nativePushBridge.status())
+    const registration = await navigator.serviceWorker.ready
+    const subscription = await registration.pushManager.getSubscription()
+    return subscription ? { kind: "web", subscription } : null
 }
 
 const LOGIN_ALERTS_OPTIONS: { value: LoginAlertsMode; label: string }[] = [
@@ -117,9 +149,14 @@ async function subscribe(publicKey: string): Promise<PushSubscription> {
 
 export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
     const [publicKey, setPublicKey] = useState<string | null>(null)
+    /** 行を出すか（Web Pushの鍵か、アプリならAPNsの認証情報がサーバーにある） */
+    const [ready, setReady] = useState(false)
     const [state, setState] = useState<NotifyState>("default")
     const [iosTab, setIosTab] = useState(false)
+    /** アプリ内だが、ネイティブ通知を使えない（古いビルド・サーバー未設定） */
     const [nativeApp, setNativeApp] = useState(false)
+    /** アプリ内で、APNsで受け取る（#763） */
+    const [native, setNative] = useState(false)
     const [open, setOpen] = useState(false)
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -128,6 +165,32 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
     const [testResult, setTestResult] = useState<string | null>(null)
     const menu = useHeaderMenu()
 
+    const applySettings = useCallback(async (target: DeviceTarget) => {
+        const settings = await fetchDeviceSettings(target)
+        setHostAlerts(settings.hostAlerts)
+        setLoginAlerts(settings.loginAlerts)
+    }, [])
+
+    /**
+     * アプリ内の状態をSwift側から読み直す。受け取る設定で許可もあれば、サーバー側の記録が消えていても
+     * 届くよう登録し直す（確認の通知は送らない）。設定アプリから戻ったときにも呼ばれる
+     */
+    const syncNative = useCallback(async () => {
+        const status = await nativePushBridge.status()
+        if (status.permission === "denied") {
+            setState("denied")
+            return
+        }
+        const target = nativeTarget(status)
+        if (!status.enabled || status.permission !== "authorized" || !target) {
+            setState("default")
+            return
+        }
+        await postDevice(target, false)
+        await applySettings(target)
+        setState("granted")
+    }, [applySettings])
+
     // 鍵の有無を確かめ、Service Workerを登録する。すでに許可済みの端末は、サーバー側の記録が
     // 消えていても届くよう、起動のたびに購読を登録し直す（確認の通知は送らない）
     useEffect(() => {
@@ -135,14 +198,26 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
 
         const init = async () => {
             const res = await fetch("/api/push-subscriptions", { cache: "no-store" }).catch(() => null)
-            const key = res?.ok ? ((await res.json()) as { publicKey: string | null }).publicKey : null
-            if (cancelled || !key) return
+            const config = res?.ok
+                ? ((await res.json()) as { publicKey: string | null; apns?: boolean })
+                : { publicKey: null, apns: false }
+            const key = config.publicKey
+            if (cancelled) return
+
+            if (isNativeIosApp() && config.apns && hasNativePushBridge()) {
+                setNative(true)
+                await syncNative()
+                if (!cancelled) setReady(true)
+                return
+            }
+            if (!key) return
 
             if (isNativeIosApp() || !isPushSupported()) {
                 setNativeApp(isNativeIosApp())
                 setIosTab(isIosBrowserTab())
                 setState("unsupported")
                 setPublicKey(key)
+                setReady(true)
                 return
             }
 
@@ -150,55 +225,79 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
             const permission = Notification.permission
             if (permission === "granted") {
                 const subscription = await subscribe(key)
-                await postSubscription(subscription, false)
-                setHostAlerts(await fetchHostAlerts(subscription))
-                setLoginAlerts(await fetchLoginAlerts(subscription))
+                const target: DeviceTarget = { kind: "web", subscription }
+                await postDevice(target, false)
+                await applySettings(target)
             }
             if (cancelled) return
 
             setState(permission)
             setPublicKey(key)
+            setReady(true)
         }
 
         init().catch((reason) => console.error("通知の準備に失敗しました:", reason))
         return () => {
             cancelled = true
         }
-    }, [])
+    }, [applySettings, syncNative])
+
+    // アプリが前面へ戻ったとき（設定アプリで通知を許可し直した後など）に、状態を読み直す
+    useEffect(() => {
+        if (!native) return
+        const run = () => void syncNative().catch(() => undefined)
+        window.addEventListener(NATIVE_PUSH_REFRESH_EVENT, run)
+        return () => window.removeEventListener(NATIVE_PUSH_REFRESH_EVENT, run)
+    }, [native, syncNative])
 
     const enable = useCallback(async () => {
-        if (!publicKey) return
+        if (!native && !publicKey) return
         setBusy(true)
         setError(null)
         try {
-            const permission = await Notification.requestPermission()
-            setState(permission)
-            if (permission !== "granted") return
+            let target: DeviceTarget | null
+            if (native) {
+                const status = await nativePushBridge.enable()
+                if (status.permission === "denied") {
+                    setState("denied")
+                    return
+                }
+                if (status.permission !== "authorized") return
+                target = nativeTarget(status)
+                if (!target) {
+                    setError("端末の登録に失敗しました。通信状況を確かめて、もう一度押してください。")
+                    return
+                }
+            } else {
+                const permission = await Notification.requestPermission()
+                setState(permission)
+                if (permission !== "granted" || !publicKey) return
+                target = { kind: "web", subscription: await subscribe(publicKey) }
+            }
 
-            const subscription = await subscribe(publicKey)
-            if (!(await postSubscription(subscription, true)).ok) {
+            if (!(await postDevice(target, true)).ok) {
                 setError("サーバーへの登録に失敗しました。時間をおいてもう一度押してください。")
                 return
             }
             setHostAlerts(true)
+            setState("granted")
         } catch (reason) {
             console.error("通知をオンにできませんでした:", reason)
             setError("通知をオンにできませんでした。時間をおいてもう一度押してください。")
         } finally {
             setBusy(false)
         }
-    }, [publicKey])
+    }, [native, publicKey])
 
     const toggleHostAlerts = useCallback(async () => {
         setBusy(true)
         setError(null)
         setTestResult(null)
         try {
-            const registration = await navigator.serviceWorker.ready
-            const subscription = await registration.pushManager.getSubscription()
-            if (!subscription) return
+            const target = await currentTarget(native)
+            if (!target) return
             const next = hostAlerts === false
-            if (!(await postSubscription(subscription, false, { hostAlerts: next })).ok) {
+            if (!(await postDevice(target, false, { hostAlerts: next })).ok) {
                 setError("設定を保存できませんでした。時間をおいてもう一度押してください。")
                 return
             }
@@ -209,16 +308,15 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
         } finally {
             setBusy(false)
         }
-    }, [hostAlerts])
+    }, [hostAlerts, native])
 
     const changeLoginAlerts = useCallback(async (next: LoginAlertsMode) => {
         setBusy(true)
         setError(null)
         try {
-            const registration = await navigator.serviceWorker.ready
-            const subscription = await registration.pushManager.getSubscription()
-            if (!subscription) return
-            if (!(await postSubscription(subscription, false, { loginAlerts: next })).ok) {
+            const target = await currentTarget(native)
+            if (!target) return
+            if (!(await postDevice(target, false, { loginAlerts: next })).ok) {
                 setError("設定を保存できませんでした。時間をおいてもう一度押してください。")
                 return
             }
@@ -229,17 +327,16 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
         } finally {
             setBusy(false)
         }
-    }, [])
+    }, [native])
 
     const sendTest = useCallback(async () => {
         setBusy(true)
         setError(null)
         setTestResult(null)
         try {
-            const registration = await navigator.serviceWorker.ready
-            const subscription = await registration.pushManager.getSubscription()
-            if (!subscription) return
-            const result = await postSubscription(subscription, false, { test: true })
+            const target = await currentTarget(native)
+            if (!target) return
+            const result = await postDevice(target, false, { test: true })
             setTestResult(
                 !result.ok
                     ? "テスト通知を送れませんでした。"
@@ -253,7 +350,7 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
         } finally {
             setBusy(false)
         }
-    }, [])
+    }, [native])
 
     const focusMenuButton = menu?.focusMenuButton
     const closeModal = useCallback(() => {
@@ -265,16 +362,17 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
         setBusy(true)
         setError(null)
         try {
-            const registration = await navigator.serviceWorker.ready
-            const subscription = await registration.pushManager.getSubscription()
-            if (subscription) {
+            const target = await currentTarget(native)
+            if (target) {
                 await fetch("/api/push-subscriptions", {
                     method: "DELETE",
                     headers: { "Content-Type": "application/json", ...CSRF_HEADERS },
-                    body: JSON.stringify({ endpoint: subscription.endpoint }),
+                    body: JSON.stringify({ endpoint: endpointOf(target) }),
                 })
-                await subscription.unsubscribe()
             }
+            // アプリは「受け取らない設定」を端末に残す（OSの許可はそのままなので、起動時に登録し直さないように）
+            if (native) await nativePushBridge.disable()
+            else if (target?.kind === "web") await target.subscription.unsubscribe()
             // 許可そのものはページから取り消せないため、次に押したときは確認なしで登録し直す
             setState("default")
         } catch (reason) {
@@ -283,9 +381,13 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
         } finally {
             setBusy(false)
         }
+    }, [native])
+
+    const openSettings = useCallback(() => {
+        void nativePushBridge.openSettings().catch(() => undefined)
     }, [])
 
-    if (!publicKey) return null
+    if (!ready) return null
 
     const enabled = state === "granted"
     const Icon = enabled ? Bell : BellOff
@@ -391,9 +493,22 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
             {state === "denied" && (
                 <>
                     <p className="font-bold">通知がブロックされています</p>
-                    <p className="text-muted-foreground">
-                        以前「許可しない」を選んだため、ここからは許可を求められません。端末（またはブラウザ）の設定で、このサイトの通知を許可してから開き直してください。
-                    </p>
+                    {native ? (
+                        <>
+                            <p className="text-muted-foreground">
+                                以前「許可しない」を選んだため、ここからは許可を求められません。iPhoneの設定でStatusHubの通知を許可してから戻ってください。
+                            </p>
+                            <div className="flex flex-col sm:flex-row sm:justify-end">
+                                <Button size="sm" type="button" className="h-11 sm:h-8" onClick={openSettings}>
+                                    設定を開く
+                                </Button>
+                            </div>
+                        </>
+                    ) : (
+                        <p className="text-muted-foreground">
+                            以前「許可しない」を選んだため、ここからは許可を求められません。端末（またはブラウザ）の設定で、このサイトの通知を許可してから開き直してください。
+                        </p>
+                    )}
                 </>
             )}
             {state === "unsupported" && (
@@ -401,7 +516,7 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
                     <p className="font-bold">この開き方では通知を受け取れません</p>
                     <p className="text-muted-foreground">
                         {nativeApp
-                            ? "StatusHubのiOSアプリでは通知を受け取れません。Safariで開き、共有メニューの「ホーム画面に追加」から追加したアプリで通知をオンにしてください。"
+                            ? "このバージョンのStatusHubアプリでは通知を受け取れません。アプリを最新版に更新するか、Safariで開き、共有メニューの「ホーム画面に追加」から追加したアプリで通知をオンにしてください。"
                             : iosTab
                             ? "iPhone・iPadでは、共有メニューの「ホーム画面に追加」から追加したアプリで開くと使えます。"
                             : "このブラウザはプッシュ通知に対応していません。"}
@@ -409,7 +524,7 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
                 </>
             )}
             {testResult && <p className="text-muted-foreground">{testResult}</p>}
-            {state !== "unsupported" && state !== "denied" && <BadgeNotes />}
+            {state !== "unsupported" && state !== "denied" && <BadgeNotes native={native} />}
             {error && <p className="text-destructive">{error}</p>}
                 </NotificationSettingsModal>
             )}
@@ -491,10 +606,12 @@ function NotificationSettingsModal({
     )
 }
 
-function BadgeNotes() {
+function BadgeNotes({ native }: { native: boolean }) {
     return (
         <p className="text-muted-foreground">
-            ホーム画面のアイコンには、未解消エラーの件数を表示します（iOS 16.4以降のホーム画面に追加したアプリ）。
+            {native
+                ? "アプリのアイコンには、ホストの通知が届いた時点の未解消エラーの件数を表示します。"
+                : "ホーム画面のアイコンには、未解消エラーの件数を表示します（iOS 16.4以降のホーム画面に追加したアプリ）。"}
             通知やバッジは端末の設定でオフにされていると出ません。その場合も、画面右上のボタンから件数と一覧を確認できます。
         </p>
     )

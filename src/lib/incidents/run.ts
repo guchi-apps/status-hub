@@ -15,7 +15,7 @@ import {
 import type { MonitorInputs } from "@/lib/incidents/evaluate"
 import { isHostAlertRecipient } from "@/lib/incidents/recipients"
 import type { IncidentSnapshot } from "@/lib/incidents/types"
-import { isWebPushConfigured, sendPushWhere } from "@/lib/push/web-push"
+import { isPushConfigured, sendPushWhere } from "@/lib/push/web-push"
 
 /**
  * ホスト停止・再起動の検知と未解消エラー件数の更新（#495）の入出力部分。
@@ -90,7 +90,7 @@ export function runIncidentCheck(): Promise<IncidentSnapshot> {
         let state = advanceIncidentState(previous, { hosts, monitors, now })
         await writeIncidentState(state)
 
-        if (state.pending.length > 0 && isWebPushConfigured()) {
+        if (state.pending.length > 0 && isPushConfigured()) {
             state = await deliverPending(
                 state,
                 (message) =>

@@ -35,6 +35,12 @@ final class WebViewModel: NSObject, ObservableObject {
         webView.isOpaque = false
         webView.backgroundColor = UIColor(named: "HeaderBand")
         webView.scrollView.backgroundColor = UIColor(named: "HeaderBand")
+
+        // ネイティブ通知（APNs。#763）。Webの「通知」行が許可・端末トークンをここへ頼み、
+        // 通知のタップはそのパスを開く
+        webView.configuration.userContentController.addScriptMessageHandler(
+            self, contentWorld: .page, name: PushCenter.messageHandlerName)
+        PushCenter.shared.onOpenPath = { [weak self] in self?.loadAppPath($0) }
     }
 
     deinit {
@@ -70,6 +76,11 @@ final class WebViewModel: NSObject, ObservableObject {
             return
         }
         load(url)
+    }
+
+    /// Webの「通知」行へ「状態を取り直して」と伝える（前面への復帰・設定アプリから戻ったとき）
+    func notifyPushStateChanged() {
+        webView.evaluateJavaScript("window.dispatchEvent(new Event('\(PushCenter.refreshEventName)'))")
     }
 
     private func networkChanged(available: Bool) {
@@ -309,6 +320,54 @@ extension WebViewModel: WKUIDelegate {
         top.present(controller, animated: true)
         return true
     }
+}
+
+// MARK: - ネイティブ通知（APNs。#763）
+
+extension WebViewModel: WKScriptMessageHandlerWithReply {
+    /// Webの `nativePushBridge`（`src/lib/push/native-push-client.ts`）からの依頼。
+    /// StatusHubのメインフレームからのものだけを受け付ける（埋め込みや他サイトからは呼ばせない）
+    func userContentController(
+        _ userContentController: WKUserContentController,
+        didReceive message: WKScriptMessage,
+        replyHandler: @escaping (Any?, String?) -> Void
+    ) {
+        guard
+            message.frameInfo.isMainFrame,
+            let url = message.frameInfo.request.url, AppConfig.isAppURL(url),
+            let body = message.body as? [String: Any],
+            let action = body["action"] as? String
+        else {
+            replyHandler(nil, "unsupported")
+            return
+        }
+        let reply = ReplyBox(replyHandler)
+        Task { @MainActor in
+            switch action {
+            case "status":
+                reply.send(await PushCenter.shared.status())
+            case "enable":
+                await PushCenter.shared.enable()
+                reply.send(await PushCenter.shared.status())
+            case "disable":
+                PushCenter.shared.disable()
+                reply.send(await PushCenter.shared.status())
+            case "openSettings":
+                if let url = URL(string: UIApplication.openSettingsURLString) { _ = await UIApplication.shared.open(url) }
+                reply.send(nil)
+            default:
+                reply.fail("unsupported")
+            }
+        }
+    }
+}
+
+/// WebKitの返信クロージャを `Task` へ渡すための入れ物。返信は1回だけ・メインアクターから呼ぶ
+private final class ReplyBox: @unchecked Sendable {
+    private let handler: (Any?, String?) -> Void
+    init(_ handler: @escaping (Any?, String?) -> Void) { self.handler = handler }
+    func send(_ value: Any?) { handler(value, nil) }
+    func fail(_ reason: String) { handler(nil, reason) }
 }
 
 /// SwiftUI に WKWebView を置くための入れ物。WebView 本体は WebViewModel が持ち続ける

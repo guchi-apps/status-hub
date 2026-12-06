@@ -1,13 +1,22 @@
 import fs from "fs/promises"
 import path from "path"
 import webpush, { type PushSubscription } from "web-push"
+import {
+    apnsEndpoint,
+    deviceTokenOf,
+    isApnsConfigured,
+    isApnsEndpoint,
+    sendApns,
+    type ApnsEnvironment,
+} from "@/lib/push/apns"
 
 /**
  * AI利用枠の通知（#263）を端末へ届けるWeb Push。
  *
  * 画面を閉じていても届けるため、判定はサーバー側（使用状況を取得するたび）で行い、
  * ブラウザが発行した購読（エンドポイントと暗号鍵）へ送る。購読は `.data/` にファイルで持つ。
- * 鍵が未設定なら機能ごと無効で、画面にも通知ボタンを出さない。
+ * 鍵が未設定なら機能ごと無効で、画面にも通知ボタンを出さない。iOSアプリの宛先（APNs。#763）も同じファイルに持ち、
+ * 送信口（`sendTo`）で振り分ける。
  */
 
 /**
@@ -71,6 +80,11 @@ export interface StoredSubscription extends PushSubscription {
     createdAt: string
     /** 最後に端末から登録し直された日時。アプリを開くたびに更新される */
     lastSeenAt?: string
+    /**
+     * iOSアプリ（APNs。#763）の宛先のときだけ持つ。`endpoint` は `apns:<端末トークン>`、`keys` は空文字。
+     * 開発ビルドとTestFlightで送り先が違うため、端末ごとに持つ（送信で反対側に通ったら書き換える）
+     */
+    apnsEnvironment?: ApnsEnvironment
 }
 
 interface SubscriptionState {
@@ -91,6 +105,11 @@ function getVapidDetails() {
 
 export function isWebPushConfigured(): boolean {
     return getVapidDetails() !== null
+}
+
+/** Web Push・APNsのどちらかで送れるか。判定（利用枠・ホスト通知など）を走らせるかはこれで決める */
+export function isPushConfigured(): boolean {
+    return isWebPushConfigured() || isApnsConfigured()
 }
 
 function getStatePath(): string {
@@ -141,15 +160,18 @@ export function isPushSubscription(value: unknown): value is PushSubscription {
     return typeof p256dh === "string" && typeof auth === "string"
 }
 
+type SubscriptionOwner = { email: string; hostAlerts?: boolean; loginAlerts?: LoginAlertsMode }
+
 /**
- * 購読を登録する。同じ端末（エンドポイント）はすでにあれば鍵だけ置き換える。
+ * 宛先を登録する。同じ端末（エンドポイント）はすでにあれば鍵だけ置き換える。
  *
  * 起動のたびに登録し直されるため、端末ごとの設定（`hostAlerts`）は既存の記録から引き継ぐ。
  * 利用者はログインセッションのメールで毎回付け直す。`hostAlerts` は渡されたときだけ変える
  */
-export function saveSubscription(
+function upsertSubscription(
     subscription: PushSubscription,
-    owner?: { email: string; hostAlerts?: boolean; loginAlerts?: LoginAlertsMode }
+    owner: SubscriptionOwner | undefined,
+    apnsEnvironment?: ApnsEnvironment
 ): Promise<void> {
     return serialize(async () => {
         const state = await readState()
@@ -168,8 +190,43 @@ export function saveSubscription(
             ...((owner?.loginAlerts ?? existing?.loginAlerts) !== undefined && {
                 loginAlerts: owner?.loginAlerts ?? existing?.loginAlerts,
             }),
+            ...(apnsEnvironment && { apnsEnvironment }),
         })
         await writeState({ subscriptions: others })
+    })
+}
+
+/** ブラウザの購読（Web Push）を登録する */
+export function saveSubscription(subscription: PushSubscription, owner?: SubscriptionOwner): Promise<void> {
+    return upsertSubscription(subscription, owner)
+}
+
+/** iOSアプリの端末トークン（APNs。#763）を登録し、保存した宛先を返す */
+export async function saveApnsDevice(
+    deviceToken: string,
+    environment: ApnsEnvironment,
+    owner: SubscriptionOwner
+): Promise<StoredSubscription> {
+    const endpoint = apnsEndpoint(deviceToken)
+    await upsertSubscription({ endpoint, keys: { p256dh: "", auth: "" } }, owner, environment)
+    const saved = (await readState()).subscriptions.find((item) => item.endpoint === endpoint)
+    if (!saved) throw new Error("APNsの宛先を保存できませんでした")
+    return saved
+}
+
+/** 送信で反対側の環境に通った端末の記録を直す（次回から最初の1回で届くように） */
+function updateApnsEnvironments(changes: Map<string, ApnsEnvironment>): Promise<void> {
+    if (changes.size === 0) return Promise.resolve()
+    return serialize(async () => {
+        const state = await readState()
+        let changed = false
+        const subscriptions = state.subscriptions.map((item) => {
+            const next = changes.get(item.endpoint)
+            if (!next || item.apnsEnvironment === next) return item
+            changed = true
+            return { ...item, apnsEnvironment: next }
+        })
+        if (changed) await writeState({ subscriptions })
     })
 }
 
@@ -212,12 +269,24 @@ export async function hasSubscriptions(): Promise<boolean> {
 }
 
 /**
- * 購読へ送る。届いた件数と、届かなかった理由を返す。
+ * 宛先へ送る。届いた件数と、届かなかった理由を返す。Web Push（ブラウザ）とAPNs（iOSアプリ。#763）は
+ * `endpoint` の接頭辞で振り分け、結果は合算する（呼び出し側は宛先の種類を意識しない）。
  *
- * 404・410はプッシュサービスが「この購読はもう無い」と返したもの（アプリの削除・通知の取り消し）なので、
+ * 404・410（APNsは410・`Unregistered`）は「この宛先はもう無い」（アプリの削除・通知の取り消し）なので、
  * 記録から消す。それ以外の失敗は一時的なものとして残す。
  */
-async function sendTo(subscriptions: PushSubscription[], message: PushMessage): Promise<PushSendResult> {
+async function sendTo(subscriptions: StoredSubscription[], message: PushMessage): Promise<PushSendResult> {
+    const apnsTargets = subscriptions.filter((item) => isApnsEndpoint(item.endpoint))
+    const webTargets = subscriptions.filter((item) => !isApnsEndpoint(item.endpoint))
+    const [web, apns] = await Promise.all([sendWebPush(webTargets, message), sendApnsTo(apnsTargets, message)])
+    return {
+        delivered: web.delivered + apns.delivered,
+        removed: web.removed + apns.removed,
+        failures: [...web.failures, ...apns.failures],
+    }
+}
+
+async function sendWebPush(subscriptions: PushSubscription[], message: PushMessage): Promise<PushSendResult> {
     const vapidDetails = getVapidDetails()
     if (!vapidDetails || subscriptions.length === 0) return { delivered: 0, removed: 0, failures: [] }
 
@@ -258,6 +327,44 @@ async function sendTo(subscriptions: PushSubscription[], message: PushMessage): 
     return { delivered: results.filter(Boolean).length, removed: gone.length, failures }
 }
 
+async function sendApnsTo(subscriptions: StoredSubscription[], message: PushMessage): Promise<PushSendResult> {
+    if (subscriptions.length === 0 || !isApnsConfigured()) return { delivered: 0, removed: 0, failures: [] }
+
+    const outcomes = await sendApns(
+        subscriptions.map((item) => ({
+            deviceToken: deviceTokenOf(item.endpoint),
+            environment: item.apnsEnvironment ?? "production",
+        })),
+        message
+    )
+
+    let delivered = 0
+    const gone: string[] = []
+    const failures: PushSendResult["failures"] = []
+    const switched = new Map<string, ApnsEnvironment>()
+    for (const item of subscriptions) {
+        const outcome = outcomes.get(deviceTokenOf(item.endpoint))
+        if (!outcome) continue
+        if (outcome.kind === "sent") {
+            delivered += 1
+            if (outcome.environment !== (item.apnsEnvironment ?? "production")) {
+                switched.set(item.endpoint, outcome.environment)
+            }
+        } else if (outcome.kind === "gone") {
+            gone.push(item.endpoint)
+        } else {
+            failures.push(outcome.status ?? "error")
+            // 端末トークンはログに出さない（理由だけ）
+            console.error("[apns] 通知の送信に失敗しました:", outcome.status ?? "-", outcome.reason ?? "")
+        }
+    }
+
+    if (gone.length > 0) console.warn(`[apns] 無効になった端末を${gone.length}件削除しました`)
+    await removeSubscriptions(gone)
+    await updateApnsEnvironments(switched)
+    return { delivered, removed: gone.length, failures }
+}
+
 /** 登録済みの全端末へ送る */
 export async function sendPushToAll(message: PushMessage): Promise<PushSendResult> {
     return sendTo((await readState()).subscriptions, message)
@@ -271,7 +378,7 @@ export async function sendPushWhere(
     return sendTo((await readState()).subscriptions.filter(predicate), message)
 }
 
-/** 1台だけへ送る（通知をオンにした直後の確認用） */
-export async function sendPushTo(subscription: PushSubscription, message: PushMessage): Promise<boolean> {
-    return (await sendTo([subscription], message)).delivered > 0
+/** 1台だけへ送る（通知をオンにした直後の確認用）。APNsの宛先は `saveApnsDevice` が返した記録を渡す */
+export async function sendPushTo(subscription: StoredSubscription | PushSubscription, message: PushMessage): Promise<boolean> {
+    return (await sendTo([subscription as StoredSubscription], message)).delivered > 0
 }

@@ -15,8 +15,8 @@ enum AppConfig {
     static let csrfHeaderName = "x-requested-with"
     static let csrfHeaderValue = "ops-dashboard"
 
-    /// User-Agentの末尾に足す識別子（`StatusHubIOS/1.0` の形）。Web側は通知の行の文言だけを
-    /// これで変える（WKWebViewではWeb Pushを使えないため）。既定の `Mobile/…` は残したまま足す
+    /// User-Agentの末尾に足す識別子（`StatusHubIOS/1.0` の形）。Web側は通知の行をこれで見分け、
+    /// Web Pushの代わりにAPNs（`PushCenter`）で受け取る（#763）。既定の `Mobile/…` は残したまま足す
     static var userAgentApplicationName: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
         return "Mobile/15E148 StatusHubIOS/\(version)"
