@@ -16,7 +16,7 @@
 #   HOST_STATS_TOKEN        必須。ダッシュボード側の HOST_STATS_TOKEN と同じ値
 #   HOST_STATS_ID           任意。保存先を分ける識別子。英小文字・数字・-・_（既定: ホスト名から生成）
 #   HOST_STATS_LABEL        任意。画面の見出しに使う表示名（既定: ホスト名）
-#   HOST_STATS_DISK_PATHS   任意。監視するマウントポイントをカンマ区切りで（既定: /）
+#   HOST_STATS_DISK_PATHS   任意。監視するマウントポイントをカンマ区切りで（既定: /System/Volumes/Data）
 #   HOST_STATS_SERVICES     任意。稼働を見るサービスをカンマ区切りで。書式は agent.sh（systemdユニット名）と
 #                           別物で、「表示名:プロセス名の正規表現」（コロン以降を省くと表示名と同じ）。
 #                           例: tailscale:tailscaled|IPNExtension|Tailscale,cron
@@ -44,7 +44,8 @@ case "${1:-}" in
         : "${HOST_STATS_TOKEN:?HOST_STATS_TOKEN が未設定です}"
         ;;
 esac
-DISK_PATHS="${HOST_STATS_DISK_PATHS:-/}"
+# macOSの / は読み取り専用のシステムボリュームで、使用量はデータボリュームにある（#756）
+DISK_PATHS="${HOST_STATS_DISK_PATHS:-/System/Volumes/Data}"
 SERVICES="${HOST_STATS_SERVICES:-}"
 TIMEOUT="${HOST_STATS_TIMEOUT:-15}"
 
