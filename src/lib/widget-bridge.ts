@@ -2,13 +2,13 @@
  * iOSアプリのウィジェット（#778）へ、ウィジェット用トークンを渡す橋渡し。
  *
  * ウィジェットはWebViewのログインCookieを読めないため、ログイン済みの画面が `POST /api/widget/token` で
- * トークンを発行し、Swift側（`ios/StatusHub/WidgetCenter.swift` の `statusHubWidget` メッセージハンドラ）が
+ * トークンを発行し、Swift側（`ios/StatusHub/WidgetBridge.swift` の `statusHubWidget` メッセージハンドラ）が
  * 共有Keychainへ置く。Swiftは保存するだけで、発行・認可はサーバーが正（通知の橋渡しと同じ分担）。
  *
  * クライアントから読むので `node:` のモジュールを含めない。
  */
 
-/** Swift側のメッセージハンドラ名。`ios/scripts/check-consistency.mjs` が `WidgetCenter.swift` と照合する */
+/** Swift側のメッセージハンドラ名。`ios/scripts/check-consistency.mjs` が `WidgetBridge.swift` と照合する */
 export const WIDGET_HANDLER = "statusHubWidget"
 
 export interface WidgetBridgeCleared extends WidgetBridgeStatus {
