@@ -12,13 +12,14 @@ import {
 import {
     MetricCard,
     NEUTRAL_METRIC_COLORS,
+    getSwapColor,
     getTemperatureColor,
     getUsageColor,
 } from "@/components/metric-card"
 import { SkeletonBar, SkeletonGroup } from "@/components/skeleton"
 import { SectionHeading } from "@/components/section-heading"
 import { Sparkline } from "@/components/sparkline"
-import { describeCpu, formatAge, formatBytes, formatUptime } from "@/lib/host-stats/format"
+import { describeCpu, formatAge, formatBytes, formatUptime, swapDetail } from "@/lib/host-stats/format"
 import { pickSeries as pick, sumSeries } from "@/lib/host-stats/history"
 import { hostAnchorId } from "@/lib/section-anchors"
 import { cn } from "@/lib/utils"
@@ -189,15 +190,15 @@ function HostSection({
                     <MetricCard
                         label="Swap"
                         value={`${latest.swap.usedPercent}%`}
-                        detail={`${formatBytes(latest.swap.usedBytes)} / ${formatBytes(latest.swap.totalBytes)}`}
-                        valueClassName={getUsageColor(latest.swap.usedPercent)}
+                        detail={swapDetail(latest.swap, latest.memoryPressure)}
+                        valueClassName={getSwapColor(latest.swap.usedPercent, latest.memoryPressure)}
                         dimmed={dimmed}
                         onOpen={openCard("swap")}
                         openLabel={labelFor("swap")}
                         chart={
                             <Sparkline
                                 values={pick(history, "swap")}
-                                className={cn(chartClass, getUsageColor(latest.swap.usedPercent))}
+                                className={cn(chartClass, getSwapColor(latest.swap.usedPercent, latest.memoryPressure))}
                                 label={`Swap使用率の${historyLabelSuffix}`}
                             />
                         }

@@ -1,3 +1,20 @@
+import type { HostMemoryPressure, HostStatsUsage } from "@/types/host-stats"
+
+/** メモリ圧迫レベルの表示名。Activity Monitorのメモリプレッシャーの緑・黄・赤に当たる（#755） */
+export const MEMORY_PRESSURE_LABELS: Record<HostMemoryPressure, string> = {
+    normal: "正常",
+    warning: "注意",
+    critical: "逼迫",
+}
+
+/**
+ * Swapカードの補足。圧迫レベルが届いたホスト（macOS）では、分母が上限ではないことと圧迫レベルを添える（#755）
+ */
+export function swapDetail(swap: HostStatsUsage, pressure: HostMemoryPressure | undefined): string {
+    const usage = `${formatBytes(swap.usedBytes)} / ${formatBytes(swap.totalBytes)}`
+    return pressure ? `${usage}（自動拡張・圧迫 ${MEMORY_PRESSURE_LABELS[pressure]}）` : usage
+}
+
 export function formatBytes(bytes: number): string {
     if (bytes <= 0) return "0 B"
 
