@@ -14,10 +14,14 @@ enum WidgetBridge {
     }
 
     /// ログアウト時に共有Keychainのトークンを消し、ウィジェットを取り直させる
+    /// 消す前のトークンは `previousToken` で返す（Web側がサーバーで、この端末のぶんだけ失効させるため）
     static func clear() -> [String: Any] {
+        let previous = WidgetSessionStore.load()
         WidgetSessionStore.clear()
         WidgetKit.WidgetCenter.shared.reloadAllTimelines()
-        return status()
+        var result = status()
+        if let previous { result["previousToken"] = previous }
+        return result
     }
 
     /// トークンを保存し、ウィジェットに取り直させる

@@ -3,7 +3,23 @@
 import { LogOut, Menu, ShieldCheck } from "lucide-react"
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { CSRF_HEADERS } from "@/lib/csrf-headers"
 import { hasWidgetBridge, widgetBridge } from "@/lib/widget-bridge"
+
+/** Keychainのトークンを消し、その端末のぶんだけサーバーでも失効させる。失敗してもログアウトは止めない */
+async function revokeAndClearWidgetToken(): Promise<void> {
+    try {
+        const { previousToken } = await widgetBridge.clear()
+        if (!previousToken) return
+        await fetch("/api/widget/token", {
+            method: "DELETE",
+            headers: { ...CSRF_HEADERS, "Content-Type": "application/json" },
+            body: JSON.stringify({ token: previousToken }),
+        })
+    } catch {
+        // 失効できなくても、Keychainは消してある
+    }
+}
 
 /** メニューの中身から、メニューを閉じる・メニューボタンへフォーカスを戻すための操作（#503） */
 const HeaderMenuContext = createContext<{ closeMenu: () => void; focusMenuButton: () => void } | null>(null)
@@ -111,11 +127,11 @@ export function HeaderMenu({
                         action="/auth/signout"
                         method="POST"
                         onSubmit={(event) => {
-                            // iOSアプリでは、ウィジェット用トークン（共有Keychain）を消してからログアウトする（#778）
+                            // iOSアプリでは、この端末のウィジェット用トークンをサーバーで失効し、共有Keychainからも消してからログアウトする（#778）
                             if (!hasWidgetBridge()) return
                             event.preventDefault()
                             const form = event.currentTarget
-                            void widgetBridge.clear().catch(() => undefined).finally(() => form.submit())
+                            void revokeAndClearWidgetToken().finally(() => form.submit())
                         }}
                     >
                         <button type="submit" className={MENU_ITEM_CLASS}>

@@ -11,6 +11,11 @@
 /** Swift側のメッセージハンドラ名。`ios/scripts/check-consistency.mjs` が `WidgetCenter.swift` と照合する */
 export const WIDGET_HANDLER = "statusHubWidget"
 
+export interface WidgetBridgeCleared extends WidgetBridgeStatus {
+    /** 消す前に持っていたトークン（サーバーで失効させるため。無ければ省略） */
+    previousToken?: string
+}
+
 export interface WidgetBridgeStatus {
     /** 共有Keychainにウィジェット用トークンがあるか */
     hasToken: boolean
@@ -37,7 +42,7 @@ async function call<T>(message: { action: "status" } | { action: "clear" } | { a
 
 export const widgetBridge = {
     status: () => call<WidgetBridgeStatus>({ action: "status" }),
-    /** ログアウト時に共有Keychainのトークンを消す */
-    clear: () => call<WidgetBridgeStatus>({ action: "clear" }),
+    /** ログアウト時に共有Keychainのトークンを消す。消したトークンは `previousToken` で返る */
+    clear: () => call<WidgetBridgeCleared>({ action: "clear" }),
     save: (token: string) => call<WidgetBridgeStatus>({ action: "save", token }),
 }
