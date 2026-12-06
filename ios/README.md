@@ -79,6 +79,12 @@ subpcからSwiftのコンパイルだけを確かめるときは、issue-deckの
 - **ビルド番号**は `run_number*100+run_attempt`（再実行でも重複しない）。版番号は `package.json` の `version`（`project.pbxproj` の `MARKETING_VERSION` とずれていれば止まる）
 - **二重アップロードしない**: アップロード前に App Store Connect で同じビルドの有無を確かめ、あれば飛ばす。失敗した run は「Re-run failed jobs」か、同じ `sha` で手動実行し直す
 - アーカイブは署名せず、書き出しでクラウド署名する（使い捨てランナーが開発用証明書を作り続けないため）。署名済みIPAはartifactへ載せない
+- **署名なしのアーカイブには entitlements が入らず、書き出しのクラウド署名でも付かない**（書き出しはアーカイブ内の署名のentitlementsを元にする。#789）。
+  そのまま配ると書き出しは成功するのに `aps-environment`・`keychain-access-groups` が落ち、通知の「端末の登録に失敗しました」・ウィジェットのトークン共有の失敗になる（TestFlight 201・301）。
+  そのため、アーカイブ後に `ios/scripts/embed-entitlements.sh` が証明書を使わない仮署名（`codesign --sign -`）で `Config/*.entitlements` を埋め込み、
+  書き出したIPAを `ios/scripts/verify-entitlements.sh` で検査する（本体の `aps-environment=production`・本体と拡張の `keychain-access-groups`。足りなければアップロードせずに止まる）。
+  Xcodeに仮署名させる指定（`CODE_SIGN_IDENTITY=-`）はiOSでは「provisioning profileが要る」で止まるため使えない。**拡張を足したら `embed-entitlements.sh` の表にも足す**（無いと止まる）。
+  手元で確かめるときは `codesign -d --entitlements - <.app>` か、`verify-entitlements.sh <.ipa> production`
 - **手動実行**（Actions の「iOS TestFlight」）: `sha`（main上のコミット。空なら先端）・`dry_run`（判定だけ）・`force`（変更が無くても配る）。初回は `dry_run` → 通常実行の順に確かめる
 - **判定は版番号の更新だけの差分を除く**（リリースのたびに `sync-version.mjs` が `MARKETING_VERSION` を書き換えるため）。
 - **develop→main のPR**に配布物の変更があると、`ios-rebuild-notice.yml` が「iOSアプリの更新が必要です」とコメントする。これは「そのPRで入る変更」の通知で、前回の未配布分（失敗した配布の残り）は拾わない
