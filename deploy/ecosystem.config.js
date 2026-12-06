@@ -7,6 +7,9 @@ module.exports = {
       script: "node_modules/next/dist/bin/next",
       args: "start",
       cwd: path.resolve(__dirname, ".."),
+      // 複数プロセスにしない。プロセス内の状態に依存する処理が複数ある:
+      // iOSログインの引き継ぎコード（src/lib/native-auth/handoff.ts）、Uptime Kumaの登録の直列化、
+      // 30秒タイマー（src/instrumentation.ts）、各種キャッシュ。増やすなら先にこれらの保管先を見直す（#767）。
       instances: 1,
       exec_mode: "fork",
       autorestart: true,
