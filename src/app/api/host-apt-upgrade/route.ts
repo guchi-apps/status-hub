@@ -9,10 +9,10 @@ import { requireAdminForApi } from "@/lib/session"
 export const dynamic = "force-dynamic"
 
 /**
- * ホストのシステム更新（apt の通常更新）を依頼する（#722）。`{ hostId }`
+ * ホストのシステム更新（apt の通常更新、macOSは Homebrew）を依頼する（#722・#747）。`{ hostId }`
  *
- * 実行するのはホストのエージェント（更新ユニット・root）で、依頼は次の受信の応答で渡る。
- * **ホストで root の操作が走るため、管理者のセッションでだけ受け付ける**（`OPS_API_TOKEN` では通さない）。
+ * 実行するのはホストのエージェント（Linuxは更新ユニット・root、macOSはユーザー権限のジョブ）で、依頼は次の受信の応答で渡る。
+ * 方式はホストが決め、画面からは渡さない。**ホストのソフトウェアが書き換わるため、管理者のセッションでだけ受け付ける**（`OPS_API_TOKEN` では通さない）。
  */
 export async function POST(request: NextRequest) {
     const { session, response } = await requireAdminForApi()

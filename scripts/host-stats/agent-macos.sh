@@ -22,8 +22,13 @@
 #                           例: tailscale:tailscaled|IPNExtension|Tailscale,cron
 #                           未設定なら services を送らない
 #   HOST_STATS_TIMEOUT      任意。送信のタイムアウト秒（既定: 15）
+#   HOST_STATS_BREW_UPGRADE 任意。1 にすると、更新できる Homebrew の formula と macOS の未適用の更新を送り、
+#                           ダッシュボードの「システム更新」欄からの依頼を受け付ける（#747）
 #
 # `--print` を付けて実行すると、送信せずに組み立てたJSONを表示する（設置時の確認用）。
+# `--brew-list` は更新の一覧を作り直す（com.gucchii.ops-dashboard-host-stats-brew-list.plist から1時間ごと）。
+# `--brew-upgrade` は届いた依頼を実行する（com.gucchii.ops-dashboard-host-stats-brew.plist の WatchPaths から）。
+# **この2つは root では動かさない**（brew は root を拒む）。plist の UserName のユーザーで呼び、トークンは読ませない
 
 set -euo pipefail
 
@@ -32,8 +37,13 @@ PAYLOAD_VERSION=1
 # top に2回サンプリングさせ、信頼できる2回目の値を使う（1回目は起動直後の平均で不正確なため）
 SAMPLE_SECONDS=1
 
-: "${OPS_DASHBOARD_URL:?OPS_DASHBOARD_URL が未設定です}"
-: "${HOST_STATS_TOKEN:?HOST_STATS_TOKEN が未設定です}"
+case "${1:-}" in
+    --brew-list | --brew-upgrade) ;;
+    *)
+        : "${OPS_DASHBOARD_URL:?OPS_DASHBOARD_URL が未設定です}"
+        : "${HOST_STATS_TOKEN:?HOST_STATS_TOKEN が未設定です}"
+        ;;
+esac
 DISK_PATHS="${HOST_STATS_DISK_PATHS:-/}"
 SERVICES="${HOST_STATS_SERVICES:-}"
 TIMEOUT="${HOST_STATS_TIMEOUT:-15}"
@@ -46,6 +56,21 @@ MAX_TOP_PROCESSES=5
 # macOSのcronは、crontab（ユーザーごとのファイル）があるときだけ launchd が起こす。
 # crontabが1つも無い間は動いていないのが正常なため、停止とは扱わない
 CRON_TABS_DIR="${HOST_STATS_CRON_TABS_DIR:-/usr/lib/cron/tabs}"
+
+# システム更新（#747）。依頼ファイルは送信側（root）の置き場、一覧と結果は更新ジョブ（ユーザー）の置き場
+BREW_ENABLED="${HOST_STATS_BREW_UPGRADE:-}"
+BREW_REQUEST_FILE="${HOST_STATS_BREW_REQUEST_FILE:-/var/db/ops-dashboard-host-stats/brew-request}"
+BREW_STATE_DIR="${HOST_STATS_BREW_STATE_DIR:-/var/db/ops-dashboard-host-stats-brew}"
+BREW_LIST_FILE="$BREW_STATE_DIR/brew-list.tsv"
+OS_LIST_FILE="$BREW_STATE_DIR/os-list.tsv"
+BREW_RESULT_FILE="$BREW_STATE_DIR/result.tsv"
+# 送る件数の上限。ダッシュボード側の上限と合わせる
+MAX_BREW_PACKAGES=50
+MAX_OS_UPDATES=10
+# 一覧がこれより古ければ送らない（一覧のジョブが止まったまま「最新」と出し続けないため）
+BREW_LIST_MAX_AGE_SECONDS=10800
+# これより古い依頼は実行しない
+BREW_REQUEST_MAX_AGE_SECONDS=3600
 
 HOSTNAME_VALUE="$(hostname)"
 HOST_ID="${HOST_STATS_ID:-$(printf '%s' "$HOSTNAME_VALUE" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9_-' '-' | sed 's/-*$//')}"
@@ -270,12 +295,279 @@ os_name() {
     if [ -n "$version" ]; then printf '%s %s' "$name" "$version"; else printf '%s' "$name"; fi
 }
 
+# ---------------------------------------------------------------------------
+# システム更新（Homebrew。#747）
+#
+#   1. 一覧（`--brew-list`・ユーザー権限・1時間ごと）: `brew update` のあと更新できる formula と、
+#      `softwareupdate -l` の macOS の更新を BREW_STATE_DIR へ書く
+#   2. 送信（root・毎分）: 一覧と結果を "aptUpgrade"（manager: brew）として送り、
+#      応答の "aptUpgradeRequest":<依頼時刻> を依頼ファイルへ書く
+#   3. 更新（`--brew-upgrade`・ユーザー権限）: `brew upgrade --formula` を実行して結果を書く
+#
+# **画面から渡るのは依頼時刻だけで、実行するコマンドはここに固定してある。** パッケージ名や
+# オプションを応答から受け取る形にしないこと。cask と macOS 本体は更新しない
+# （cask は sudo のパスワードを求めうる。macOS 本体は所有者の認証が要る）。
+# BREW_STATE_DIR はユーザーが書ける場所なので、root の送信側は中身を信用せず、形に合う値だけを読む
+# ---------------------------------------------------------------------------
+
+find_brew() {
+    local candidate
+    for candidate in "${HOST_STATS_BREW_BIN:-}" /opt/homebrew/bin/brew /usr/local/bin/brew; do
+        if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+            printf '%s' "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# `brew outdated --formula --verbose` の出力を「固定<TAB>名前<TAB>現在の版<TAB>次の版」にする。
+# 例: `node (26.13.1_2) < 26.14.0_2`・`mysql@8.0 (8.0.1, 8.0.2) < 8.0.3 [pinned at 8.0.2]`
+parse_brew_outdated() {
+    awk '
+        match($0, /^[^ ]+ \([^)]*\) (<|!=) [^ ]+/) {
+            name = $1
+            from = $0
+            sub(/^[^(]*\(/, "", from); sub(/\).*$/, "", from)
+            sub(/^.*, /, "", from)
+            rest = $0
+            sub(/^[^)]*\) (<|!=) /, "", rest)
+            split(rest, part, " ")
+            printf "%d\t%s\t%s\t%s\n", (index($0, "[pinned") ? 1 : 0), name, from, part[1]
+        }
+    '
+}
+
+# `softwareupdate -l` の出力を「再起動の要否<TAB>名前」にする
+parse_softwareupdate() {
+    awk '
+        /^[[:space:]]*Title: / {
+            line = $0
+            sub(/^[[:space:]]*Title: /, "", line)
+            title = line
+            sub(/, Version: .*/, "", title)
+            version = ""
+            if (match(line, /Version: [^,]+/)) version = substr(line, RSTART + 9, RLENGTH - 9)
+            if (version != "" && index(title, version) == 0) title = title " " version
+            printf "%d\t%s\n", (line ~ /Action: restart/ ? 1 : 0), title
+        }
+    '
+}
+
+# 一覧を作り直す。失敗した分は古い一覧を残さない（適用済みを「更新できる」と出し続けないため）
+refresh_brew_lists() {
+    local brew output
+    mkdir -p "$BREW_STATE_DIR"
+
+    if brew="$(find_brew)" && "$brew" update --quiet </dev/null >&2 &&
+        output="$(HOMEBREW_NO_AUTO_UPDATE=1 "$brew" outdated --formula --verbose </dev/null)"; then
+        printf '%s\n' "$output" | parse_brew_outdated >"$BREW_LIST_FILE.tmp"
+        chmod 644 "$BREW_LIST_FILE.tmp"
+        mv "$BREW_LIST_FILE.tmp" "$BREW_LIST_FILE"
+    else
+        echo "Homebrew の一覧を作れませんでした" >&2
+        rm -f "$BREW_LIST_FILE"
+    fi
+
+    if output="$(softwareupdate -l 2>&1)"; then
+        printf '%s\n' "$output" | parse_softwareupdate >"$OS_LIST_FILE.tmp"
+        chmod 644 "$OS_LIST_FILE.tmp"
+        mv "$OS_LIST_FILE.tmp" "$OS_LIST_FILE"
+    else
+        rm -f "$OS_LIST_FILE"
+    fi
+}
+
+# ユーザーが書ける置き場のファイルは、シンボリックリンクを辿らない
+readable_state_file() {
+    [ -f "$1" ] && [ ! -L "$1" ] && [ -r "$1" ]
+}
+
+file_mtime() {
+    # GNUの stat -f はファイルシステムの情報を標準出力に出してしまうため、-c を先に試す
+    stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0
+}
+
+epoch_to_iso8601() {
+    date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ
+}
+
+# 結果ファイル（依頼時刻<TAB>状態<TAB>開始<TAB>終了<TAB>更新数<TAB>固定数<TAB>理由コード<TAB>PID）の1行
+read_brew_result() {
+    readable_state_file "$BREW_RESULT_FILE" || return 0
+    head -n 1 "$BREW_RESULT_FILE" 2>/dev/null || true
+}
+
+brew_upgrade_running() {
+    local status pid
+    IFS=$'\t' read -r _ status _ _ _ _ _ pid < <(read_brew_result) || true
+    [ "${status:-}" = "running" ] && [[ "${pid:-}" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null
+}
+
+brew_last_run_json() {
+    local requested status started finished upgraded held code pid message=""
+    IFS=$'\t' read -r requested status started finished upgraded held code pid < <(read_brew_result) || true
+    [[ "${requested:-}" =~ ^[0-9]{10,16}$ ]] && [[ "${status:-}" =~ ^(running|ok|failed)$ ]] || return 0
+
+    # 「実行中」なのにプロセスが無ければ、途中で止まっている（再起動・強制終了）
+    if [ "$status" = "running" ] && ! { [[ "${pid:-}" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; }; then
+        # 読んだ直後に終わった場合を取り違えないよう、読み直してから判断する
+        IFS=$'\t' read -r requested status started finished upgraded held code pid < <(read_brew_result) || true
+        if [ "$status" = "running" ]; then
+            status="failed"
+            code="interrupted"
+        fi
+    fi
+
+    case "${code:-}" in
+        interrupted) message="更新が途中で止まりました" ;;
+        no-brew) message="Homebrew が見つかりません" ;;
+        update) message="brew update が失敗しました" ;;
+        upgrade) message="brew upgrade が失敗しました（ログは Mac の last-run.log）" ;;
+    esac
+
+    printf '{"requestedAt":%s,"status":"%s"' "$requested" "$status"
+    [[ "${started:-}" =~ ^[0-9]+$ ]] && printf ',"startedAt":"%s"' "$(epoch_to_iso8601 "$started")"
+    [[ "${finished:-}" =~ ^[0-9]+$ ]] && printf ',"finishedAt":"%s"' "$(epoch_to_iso8601 "$finished")"
+    [[ "${upgraded:-}" =~ ^[0-9]+$ ]] && printf ',"upgraded":%s' "$upgraded"
+    [[ "${held:-}" =~ ^[0-9]+$ ]] && printf ',"held":%s' "$held"
+    [ -z "$message" ] || printf ',"message":"%s"' "$message"
+    printf '}'
+}
+
+# 送るペイロードの "aptUpgrade"。有効にしていないホストでは何も返さず、項目ごと送らない
+collect_brew_upgrade() {
+    local pinned name from to restart total=0 held=0 count=0 listed=0 mtime run os=""
+    local name_re='^[A-Za-z0-9][A-Za-z0-9@+._/-]{0,79}$' version_re='^[A-Za-z0-9][A-Za-z0-9+._,-]{0,63}$'
+    local title_re='^[A-Za-z0-9][A-Za-z0-9 ()+._-]{0,119}$'
+    [ "$BREW_ENABLED" = "1" ] || return 0
+
+    if readable_state_file "$BREW_LIST_FILE"; then
+        mtime="$(file_mtime "$BREW_LIST_FILE")"
+        [ $(($(date +%s) - mtime)) -ge "$BREW_LIST_MAX_AGE_SECONDS" ] || listed="$mtime"
+    fi
+
+    printf '{"manager":"brew","packages":['
+    if [ "$listed" != "0" ]; then
+        while IFS=$'\t' read -r pinned name from to; do
+            [[ "$name" =~ $name_re ]] && [[ "$from" =~ $version_re ]] && [[ "$to" =~ $version_re ]] || continue
+            if [ "$pinned" = "1" ]; then
+                held=$((held + 1))
+                continue
+            fi
+            total=$((total + 1))
+            [ "$count" -lt "$MAX_BREW_PACKAGES" ] || continue
+            [ "$count" -eq 0 ] || printf ','
+            count=$((count + 1))
+            printf '{"name":"%s","from":"%s","to":"%s"}' "$name" "$from" "$to"
+        done <"$BREW_LIST_FILE"
+    fi
+    printf ']'
+    # 一覧を作れなかったときは total を送らない（0件＝最新と取り違えさせない）
+    [ "$listed" = "0" ] ||
+        printf ',"total":%d,"held":%d,"listedAt":"%s"' "$total" "$held" "$(epoch_to_iso8601 "$listed")"
+
+    if readable_state_file "$OS_LIST_FILE" &&
+        [ $(($(date +%s) - $(file_mtime "$OS_LIST_FILE"))) -lt "$BREW_LIST_MAX_AGE_SECONDS" ]; then
+        count=0
+        while IFS=$'\t' read -r restart name; do
+            [[ "$name" =~ $title_re ]] && [ "$count" -lt "$MAX_OS_UPDATES" ] || continue
+            count=$((count + 1))
+            os="${os:+$os,}{\"name\":\"$name\",\"restart\":$([ "$restart" = "1" ] && echo true || echo false)}"
+        done <"$OS_LIST_FILE"
+        [ -z "$os" ] || printf ',"osUpdates":[%s]' "$os"
+    fi
+
+    run="$(brew_last_run_json)"
+    [ -z "$run" ] || printf ',"lastRun":%s' "$run"
+    printf '}'
+}
+
+# 応答の "aptUpgradeRequest" を依頼ファイルへ書く（送信側）。受け取るのは数字だけ
+queue_brew_upgrade() {
+    local body="$1" requested
+    [ "$BREW_ENABLED" = "1" ] || return 0
+
+    requested="$(printf '%s' "$body" | grep -oE '"aptUpgradeRequest":[0-9]{10,16}' | head -n 1 | cut -d: -f2 || true)"
+    [ -n "$requested" ] || return 0
+
+    mkdir -p "$(dirname "$BREW_REQUEST_FILE")"
+    # 実行が始まるまで毎分同じ依頼が届き、そのたびに書き直す（起こし損ねても次の送信で拾われる。
+    # 同じ依頼を二度実行しないことは実行側が結果ファイルで確かめる）
+    printf '%s\n' "$requested" >"$BREW_REQUEST_FILE"
+}
+
+write_brew_result() {
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$@" >"$BREW_RESULT_FILE.tmp"
+    chmod 644 "$BREW_RESULT_FILE.tmp"
+    mv "$BREW_RESULT_FILE.tmp" "$BREW_RESULT_FILE"
+}
+
+# 一覧のうち、固定していないもの（0）・固定したもの（1）の件数
+count_brew_list() {
+    awk -F '\t' -v pinned="$1" '$1 == pinned { n++ } END { print n + 0 }' "$BREW_LIST_FILE" 2>/dev/null || echo 0
+}
+
+# `--brew-upgrade` の本体
+run_brew_upgrade() {
+    local requested started brew log before="" after="" upgraded="-" held="-" code="-" result="ok"
+
+    if [ "$(id -u)" -eq 0 ]; then
+        echo "root では brew を実行しません（plist の UserName を確認してください）" >&2
+        return 1
+    fi
+
+    requested="$(head -n 1 "$BREW_REQUEST_FILE" 2>/dev/null || true)"
+    [[ "$requested" =~ ^[0-9]{10,16}$ ]] || return 0
+    # 同じ依頼をもう実行した（実行中を含む）なら何もしない
+    [ "$(read_brew_result | cut -f1)" != "$requested" ] || return 0
+    if [ $(($(date +%s) - requested / 1000)) -gt "$BREW_REQUEST_MAX_AGE_SECONDS" ]; then
+        echo "依頼が古いため実行しません（${requested}）" >&2
+        return 0
+    fi
+
+    mkdir -p "$BREW_STATE_DIR"
+    log="$BREW_STATE_DIR/last-run.log"
+    started="$(date +%s)"
+    write_brew_result "$requested" running "$started" - - - - "$$"
+    echo "システム更新を始めます（依頼 ${requested}）" >&2
+
+    if ! brew="$(find_brew)"; then
+        result="failed"
+        code="no-brew"
+    elif ! "$brew" update </dev/null >"$log" 2>&1; then
+        result="failed"
+        code="update"
+    else
+        HOMEBREW_NO_AUTO_UPDATE=1 "$brew" outdated --formula --verbose </dev/null 2>>"$log" |
+            parse_brew_outdated >"$BREW_LIST_FILE" || true
+        before="$(count_brew_list 0)"
+        if ! NONINTERACTIVE=1 HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ASK=1 \
+            "$brew" upgrade --formula </dev/null >>"$log" 2>&1; then
+            result="failed"
+            code="upgrade"
+        fi
+    fi
+
+    refresh_brew_lists
+    if [ "$result" = "ok" ] && [ -f "$BREW_LIST_FILE" ]; then
+        after="$(count_brew_list 0)"
+        upgraded=$((before > after ? before - after : 0))
+        held="$(count_brew_list 1)"
+    fi
+
+    write_brew_result "$requested" "$result" "$started" "$(date +%s)" "$upgraded" "$held" "$code" "$$"
+    echo "システム更新を終えました: ${result}" >&2
+}
+
 build_payload() {
-    local swap cpu_model cpu_threads services
+    local swap cpu_model cpu_threads services brew_upgrade
     swap="$(collect_swap)"
 
     # HOST_STATS_SERVICES 未設定のホストでは空になり、項目ごと送らない
     services="$(collect_services)"
+    # HOST_STATS_BREW_UPGRADE を有効にしていないホストでは空になり、項目ごと送らない（#747）
+    brew_upgrade="$(collect_brew_upgrade)"
 
     printf '{'
     printf '"version":%d,' "$PAYLOAD_VERSION"
@@ -300,11 +592,26 @@ build_payload() {
     printf '"topMemoryProcesses":%s,' "$(top_processes_json 3)"
     printf '"sessions":%s' "$(collect_sessions)"
     [ -z "$services" ] || printf ',"services":%s' "$services"
+    [ -z "$brew_upgrade" ] || printf ',"aptUpgrade":%s' "$brew_upgrade"
     printf '}'
 }
 
 main() {
     local payload response status body
+
+    case "${1:-}" in
+        --brew-list)
+            # 更新の実行中は触らない（brew update が衝突し、一覧を消してしまうため）。実行側が終わりに作り直す
+            if brew_upgrade_running; then return 0; fi
+            refresh_brew_lists
+            return 0
+            ;;
+        --brew-upgrade)
+            run_brew_upgrade
+            return $?
+            ;;
+    esac
+
     payload="$(build_payload)"
 
     # 設置時の確認用。送信はせずJSONだけ出す
@@ -331,6 +638,8 @@ main() {
         echo "host-stats の送信に失敗しました (HTTP ${status}): ${body}" >&2
         exit 1
     fi
+
+    queue_brew_upgrade "$body"
 }
 
 main "$@"

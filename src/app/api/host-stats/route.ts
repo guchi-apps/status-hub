@@ -8,6 +8,7 @@ import { resolveHostLabel } from "@/lib/host-stats/display-label"
 import { processTimerAlerts } from "@/lib/host-stats/timer-alerts"
 import { settleCloseRequests, settleCloseStaleRequest } from "@/lib/host-stats/close-requests"
 import { settleAptRequest } from "@/lib/host-stats/apt-requests"
+import { settleRebootRequest } from "@/lib/host-stats/reboot-requests"
 import { settleCleanupRequests } from "@/lib/host-stats/cleanup-requests"
 
 export const dynamic = "force-dynamic"
@@ -113,6 +114,18 @@ export async function POST(request: NextRequest) {
             console.error("Apt upgrade request error:", error)
         }
 
+        // 再起動の依頼（#746）。渡すのは依頼時刻と種類（auto / now）だけ
+        let rebootRequest: Awaited<ReturnType<typeof settleRebootRequest>> = null
+        try {
+            rebootRequest = await settleRebootRequest(
+                report.id,
+                report.reboot,
+                report.maintenance?.rebootRequired === true
+            )
+        } catch (error) {
+            console.error("Reboot request error:", error)
+        }
+
         return NextResponse.json({
             ok: true,
             receivedAt: snapshot.receivedAt,
@@ -120,6 +133,10 @@ export async function POST(request: NextRequest) {
             ...(closeStale !== null && { closeStale }),
             ...(cleanupRequests.length > 0 && { cleanupRequests }),
             ...(aptUpgradeRequest !== null && { aptUpgradeRequest }),
+            ...(rebootRequest !== null && {
+                rebootRequest: rebootRequest.requestedAt,
+                rebootMode: rebootRequest.mode,
+            }),
         })
     } catch (error) {
         if (error instanceof HostStatsReportError) {

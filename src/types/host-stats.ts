@@ -214,11 +214,25 @@ export interface HostStatsAptRun {
     message?: string
 }
 
+/** システム更新の方式。apt は Linux、brew は macOS（Homebrewのformula） */
+export type HostPackageManager = "apt" | "brew"
+
+/** 画面からは適用できないOS本体の更新（macOS。#747） */
+export interface HostStatsOsUpdate {
+    name: string
+    /** 適用に再起動が要る */
+    restart: boolean
+}
+
 /**
- * システム更新（#722）。`HOST_STATS_APT_UPGRADE=1` を設定したホストだけが送ってくる。
+ * システム更新（#722）。`HOST_STATS_APT_UPGRADE=1`（macOSは `HOST_STATS_BREW_UPGRADE=1`）を設定したホストだけが送ってくる。
  * 送ってこないホストでは undefined で、画面の「システム更新」欄も出さない。
  */
 export interface HostStatsAptUpgrade {
+    /** 省略は apt（稼働中のエージェントとの互換のため。#747） */
+    manager?: HostPackageManager
+    /** OS本体の未適用の更新（表示だけ。macOSだけが送る） */
+    osUpdates?: HostStatsOsUpdate[]
     /** 更新されるパッケージ（上限あり。全体の数は total） */
     packages: HostStatsAptPackage[]
     /** 更新される総数。一覧を作れなかったときは undefined（0件とは区別する） */
@@ -227,6 +241,58 @@ export interface HostStatsAptUpgrade {
     held?: number
     listedAt?: string
     lastRun?: HostStatsAptRun
+}
+
+/** 再起動の依頼の種類。auto は条件がそろうのを待つ予約、now は条件を待たない */
+export type HostRebootMode = "auto" | "now"
+
+/** 再起動の実行結果。直近の1回だけを持つ */
+export interface HostStatsRebootRun {
+    /** 依頼を受け付けた時刻（エポックミリ秒） */
+    requestedAt: number
+    mode: HostRebootMode
+    /** rebooting は再起動を始めた（まだ起動し直していない）状態 */
+    status: "rebooting" | "ok" | "failed"
+    startedAt?: string
+    /** 起動し直した時刻（ok のとき）か、失敗を記録した時刻 */
+    finishedAt?: string
+    message?: string
+}
+
+/** 「安全なときに再起動」の条件。ホストのエージェントが毎分判定する */
+export interface HostStatsRebootConditions {
+    /** 許可時間帯（例: "04:00-06:00"。ホストの HOST_STATS_REBOOT_TZ の時刻） */
+    window: string
+    inWindow: boolean
+    /** ログイン中のセッション数（`who`） */
+    logins: number
+    /** apt・dpkg・unattended-upgrades が動いている */
+    aptBusy: boolean
+    /** 作業中のtmuxセッションの数（#747）。tmuxが無いホスト・古いエージェントは送らない */
+    tmuxBusy?: number
+}
+
+/**
+ * 再起動（#746）。`HOST_STATS_REBOOT=1` を設定したホストだけが送ってくる。
+ * 再起動待ちかどうかは `maintenance.rebootRequired` を見る（ここには持たない）。
+ */
+export interface HostStatsReboot {
+    /** 再起動待ちになった時刻（/var/run/reboot-required の更新時刻） */
+    requiredSince?: string
+    /** 再起動を求めたパッケージ（/var/run/reboot-required.pkgs。上限あり） */
+    packages: string[]
+    conditions: HostStatsRebootConditions
+    lastRun?: HostStatsRebootRun
+}
+
+/** 画面に出す、まだ終わっていない再起動の依頼 */
+export interface HostRebootPending {
+    requestedAt: number
+    mode: HostRebootMode
+    /** この時刻を過ぎたら依頼は捨てられる（エポックミリ秒） */
+    expiresAt: number
+    /** ホストが再起動を始めた */
+    started: boolean
 }
 
 /** 秒あたりの転送量。ネットワークとディスクI/Oで使う */
@@ -353,6 +419,7 @@ export interface HostStatsReport {
     diskWatch?: HostStatsDiskWatch
     cleanup?: HostStatsCleanup
     aptUpgrade?: HostStatsAptUpgrade
+    reboot?: HostStatsReboot
     services: HostStatsService[]
     /**
      * 定期ジョブ（systemd timer）の状態。
@@ -431,6 +498,8 @@ export interface HostStatsHostView {
     cleanupPending?: HostCleanupPending[]
     /** まだ終わっていないシステム更新の依頼の時刻（#722）。依頼が無ければ undefined */
     aptPendingSince?: number
+    /** まだ終わっていない再起動の依頼（#746）。依頼が無ければ undefined */
+    rebootPending?: HostRebootPending
 }
 
 /** GET /api/host-stats のレスポンス */

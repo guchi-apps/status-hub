@@ -6,6 +6,7 @@ import { SENSOR_TONES } from "@/components/host-card"
 import { getTemperatureColor, getUsageColor, NEUTRAL_METRIC_COLORS } from "@/components/metric-card"
 import { Sparkline } from "@/components/sparkline"
 import { StatusBadge, StatusDot, type StatusTone } from "@/components/status-badge"
+import { HostReboot } from "@/components/host-reboot"
 import { SystemUpdates } from "@/components/system-updates"
 import { describeCpu, formatAge, formatBytes, formatUptime } from "@/lib/host-stats/format"
 import { pickSeries, sumSeries } from "@/lib/host-stats/history"
@@ -230,6 +231,12 @@ function SystemsPanel({ host, isAdmin }: { host: HostStatsHostView; isAdmin: boo
             {latest.aptUpgrade && (
                 <Section title="システム更新">
                     <SystemUpdates host={host} isAdmin={isAdmin} />
+                </Section>
+            )}
+
+            {latest.reboot && (
+                <Section title="再起動">
+                    <HostReboot host={host} isAdmin={isAdmin} />
                 </Section>
             )}
 

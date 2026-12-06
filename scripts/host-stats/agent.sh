@@ -49,6 +49,12 @@
 #                           削除そのものは掃除ユニット（ops-dashboard-host-stats-cleanup.service の User=）の権限で行う
 #   HOST_STATS_APT_UPGRADE  任意。1 にすると、更新できるパッケージの一覧を送り、ダッシュボードの
 #                           「システム更新」欄からの依頼を受け付ける（#722）。未設定なら項目ごと送らない
+#   HOST_STATS_REBOOT       任意。1 にすると、再起動の条件と前回の結果を送り、ダッシュボードの
+#                           「再起動」欄からの依頼を受け付ける（#746）。未設定なら項目ごと送らない
+#   HOST_STATS_REBOOT_WINDOW
+#                           任意。「安全なときに再起動」の許可時間帯（既定: 04:00-06:00）。日をまたいでよい（例: 23:00-02:00）。
+#                           形が正しくなければ時間帯の条件を満たさない扱いにし、予約では再起動しない
+#   HOST_STATS_REBOOT_TZ    任意。上の時間帯のタイムゾーン（既定: Asia/Tokyo）
 #
 # `--print` を付けて実行すると、送信せずに組み立てたJSONを表示する（設置時の確認用）。
 # `--measure-disk` を付けて実行すると、HOST_STATS_DISK_WATCH_PATHS の各場所を du してキャッシュへ
@@ -57,6 +63,8 @@
 # （ops-dashboard-host-stats-cleanup.path から、持ち主のユーザーで呼ぶ。#657）。
 # `--apt-upgrade` を付けて実行すると、ダッシュボードから届いたシステム更新の依頼を実行する
 # （ops-dashboard-host-stats-apt.path から root で呼ぶ。#722）。
+# `--reboot` を付けて実行すると、ダッシュボードから届いた再起動の依頼を実行する
+# （ops-dashboard-host-stats-reboot.path から root で呼ぶ。#746）。
 
 set -euo pipefail
 
@@ -95,7 +103,7 @@ MAX_DISK_WATCH=10
 # `--cleanup`（掃除ユニット）と `--apt-upgrade`（更新ユニット）は送信しないうえ、
 # トークンを読ませないよう EnvironmentFile を渡さずに動かす
 case "${1:-}" in
-    --cleanup | --apt-upgrade) ;;
+    --cleanup | --apt-upgrade | --reboot) ;;
     *)
         : "${OPS_DASHBOARD_URL:?OPS_DASHBOARD_URL が未設定です}"
         : "${HOST_STATS_TOKEN:?HOST_STATS_TOKEN が未設定です}"
@@ -125,6 +133,13 @@ APT_UPGRADE_ENABLED="${HOST_STATS_APT_UPGRADE:-}"
 APT_REQUEST_FILE="${HOST_STATS_APT_REQUEST_FILE:-/var/lib/ops-dashboard-host-stats/apt-request}"
 APT_RESULT_FILE="${HOST_STATS_APT_RESULT_FILE:-/var/lib/ops-dashboard-host-stats-apt/result.tsv}"
 APT_UNIT="ops-dashboard-host-stats-apt.service"
+# 再起動（#746）。依頼ファイルは送信側の置き場、結果ファイルは再起動ユニットの置き場に置く（再起動をまたいで残る）
+REBOOT_ENABLED="${HOST_STATS_REBOOT:-}"
+REBOOT_WINDOW="${HOST_STATS_REBOOT_WINDOW:-04:00-06:00}"
+REBOOT_TZ="${HOST_STATS_REBOOT_TZ:-Asia/Tokyo}"
+REBOOT_REQUEST_FILE="${HOST_STATS_REBOOT_REQUEST_FILE:-/var/lib/ops-dashboard-host-stats/reboot-request}"
+REBOOT_RESULT_FILE="${HOST_STATS_REBOOT_RESULT_FILE:-/var/lib/ops-dashboard-host-stats-reboot/result.tsv}"
+REBOOT_UNIT="ops-dashboard-host-stats-reboot.service"
 
 HOSTNAME_VALUE="$(hostname)"
 HOST_ID="${HOST_STATS_ID:-$(printf '%s' "$HOSTNAME_VALUE" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9_-' '-' | sed 's/-*$//')}"
@@ -1145,7 +1160,7 @@ os_name() {
 }
 
 build_payload() {
-    local swap temperature tmux_output tmux_sessions tmux_total timers apps disk_watch sensors cleanup apt_upgrade cpu_model cpu_threads
+    local swap temperature tmux_output tmux_sessions tmux_total timers apps disk_watch sensors cleanup apt_upgrade reboot cpu_model cpu_threads
     collect_samples
     swap="$(collect_swap)"
     temperature="$(collect_temperature)"
@@ -1172,6 +1187,9 @@ build_payload() {
 
     # HOST_STATS_APT_UPGRADE を有効にしていないホストでは空になり、項目ごと送らない（#722）
     apt_upgrade="$(collect_apt_upgrade)"
+
+    # HOST_STATS_REBOOT を有効にしていないホストでは空になり、項目ごと送らない（#746）
+    reboot="$(collect_reboot)"
 
     printf '{'
     printf '"version":%d,' "$PAYLOAD_VERSION"
@@ -1204,6 +1222,7 @@ build_payload() {
     [ -z "$disk_watch" ] || printf '"diskWatch":%s,' "$disk_watch"
     [ -z "$cleanup" ] || printf '"cleanup":%s,' "$cleanup"
     [ -z "$apt_upgrade" ] || printf '"aptUpgrade":%s,' "$apt_upgrade"
+    [ -z "$reboot" ] || printf '"reboot":%s,' "$reboot"
     printf '"services":%s' "$(collect_services)"
     [ -z "$timers" ] || printf ',"timers":%s' "$timers"
     [ -z "$sensors" ] || printf ',"sensors":%s' "$sensors"
@@ -1841,6 +1860,229 @@ run_apt_upgrade() {
     echo "システム更新を終えました: ${result}" >&2
 }
 
+# ---------------------------------------------------------------------------
+# 再起動（#746）
+#
+# ダッシュボードの「再起動」欄から、このホストを再起動する。流れはシステム更新（#722）と同じ。
+#
+#   1. 送信（root・毎分）: 条件の充足と前回の結果を送る。応答の "rebootRequest":<依頼時刻> と
+#      "rebootMode":"auto"|"now" を受け取り、now か、auto で条件がそろっていれば依頼ファイルへ書く
+#      （送信ユニットは ProtectSystem=strict・NoNewPrivileges のため、ここでは再起動しない）
+#   2. ops-dashboard-host-stats-reboot.path が依頼ファイルの変更で再起動ユニットを起こす
+#   3. 再起動（`--reboot`・root）: 依頼を確かめ直し、結果ファイルへ「再起動中」を書いてから
+#      1分後の再起動を予約する（`shutdown -r +1`。その間の送信で画面が「再起動しています」になる）
+#   4. 起動し直した後の送信が、起動時刻と結果ファイルから「再起動した」と送り、ダッシュボードが依頼を完了にする
+#
+# **画面から渡るのは依頼時刻と種類だけで、条件と実行するコマンドはここに固定してある。**
+# 同じ依頼時刻では二度と再起動しない（結果ファイルの依頼時刻で判定）。起動直後に古い依頼が
+# 残っていても再起動を繰り返さないための歯止めなので、外さないこと
+# ---------------------------------------------------------------------------
+
+# 送る要求元パッケージの上限。ダッシュボード側の上限と合わせる
+MAX_REBOOT_PACKAGES=10
+
+# 依頼ファイルを書いてから、再起動ユニットが受け取るまでに許す秒数。これより古い依頼では再起動しない
+# （ユニットを後から手で起こしても、昔の依頼で再起動しないように）
+REBOOT_REQUEST_MAX_AGE_SECONDS=300
+
+# 「再起動中」のまま起動し直さなかったときに、失敗とみなすまでの秒数（shutdown -r +1 の1分＋停止にかかる時間）
+REBOOT_STALL_SECONDS=900
+
+# "HH:MM" を0時からの分にする。形が違えば何も出さない
+clock_to_minutes() {
+    [[ "${1:-}" =~ ^([01][0-9]|2[0-3]):([0-5][0-9])$ ]] || return 0
+    printf '%d' $((10#${BASH_REMATCH[1]} * 60 + 10#${BASH_REMATCH[2]}))
+}
+
+# いまが許可時間帯の中か。日をまたぐ時間帯（23:00-02:00）も扱う。形が正しくなければ「外」
+in_reboot_window() {
+    local start end current
+    start="$(clock_to_minutes "${REBOOT_WINDOW%%-*}")"
+    end="$(clock_to_minutes "${REBOOT_WINDOW#*-}")"
+    current="$(clock_to_minutes "$(TZ="$REBOOT_TZ" date +%H:%M)")"
+    [ -n "$start" ] && [ -n "$end" ] && [ -n "$current" ] && [ "$start" -ne "$end" ] || return 1
+    if [ "$start" -lt "$end" ]; then
+        [ "$current" -ge "$start" ] && [ "$current" -lt "$end" ]
+    else
+        [ "$current" -ge "$start" ] || [ "$current" -lt "$end" ]
+    fi
+}
+
+reboot_login_count() {
+    who 2>/dev/null | wc -l | tr -d ' '
+}
+
+# apt・dpkg・unattended-upgrades が動いているか。確かめられないときも「動いている」に倒す
+reboot_apt_busy() {
+    case "$(systemctl is-active "$APT_UNIT" 2>/dev/null || true)" in
+        active | activating) return 0 ;;
+    esac
+    command -v pgrep >/dev/null 2>&1 || return 0
+    pgrep -x 'apt|apt-get|dpkg' >/dev/null 2>&1 && return 0
+    # unattended-upgrades は本体だけを見る。名前で拾うと、常駐している unattended-upgrade-shutdown
+    # （停止時に待つための補助）に当たり、いつまでも「実行中」になる
+    pgrep -f '/usr/bin/unattended-upgrade( |$)' >/dev/null 2>&1
+}
+
+# 作業中（シェル以外が動いている）のtmuxセッションの数（#747）。DeskMiniはデタッチしたまま claude が
+# 動くのが常態で、`who` には現れないため、ログインとは別に数える。tmuxが無いホストでは何も出さない
+reboot_busy_tmux_count() {
+    local dir socket busy count=0 name windows created attached activity commands directory
+    command -v tmux >/dev/null 2>&1 || return 0
+    for dir in "$TMUX_SOCKET_ROOT"/tmux-*; do
+        [ -d "$dir" ] || continue
+        for socket in "$dir"/*; do
+            [ -S "$socket" ] || continue
+            while IFS=$'\x1f' read -r name windows created attached activity busy commands directory; do
+                [ "${busy:-0}" != "1" ] || count=$((count + 1))
+            done < <(tmux_sessions_tsv "$socket" "")
+        done
+    done
+    printf '%d' "$count"
+}
+
+# tmuxで作業中のセッションが無いか（tmuxが無いホストは「無い」）
+reboot_tmux_idle() {
+    local count
+    count="$(reboot_busy_tmux_count)"
+    [ "${count:-0}" = "0" ]
+}
+
+# 「安全なときに再起動」の条件がすべてそろっているか
+reboot_conditions_ok() {
+    [ -f /var/run/reboot-required ] && in_reboot_window &&
+        [ "$(reboot_login_count)" = "0" ] && ! reboot_apt_busy && reboot_tmux_idle
+}
+
+# 結果ファイル（依頼時刻<TAB>種類<TAB>状態<TAB>開始<TAB>終了<TAB>理由）の1行を返す
+read_reboot_result() {
+    head -n 1 "$REBOOT_RESULT_FILE" 2>/dev/null || true
+}
+
+boot_epoch() {
+    awk '$1 == "btime" { print $2; exit }' /proc/stat 2>/dev/null || true
+}
+
+reboot_last_run_json() {
+    local line requested mode status started finished message boot state
+    line="$(read_reboot_result)"
+    [ -n "$line" ] || return 0
+    IFS=$'\t' read -r requested mode status started finished message < <(printf '%s\n' "$line")
+    [[ "$requested" =~ ^[0-9]{10,16}$ ]] && [[ "$mode" =~ ^(auto|now)$ ]] &&
+        [[ "$status" =~ ^(rebooting|failed)$ ]] && [[ "$started" =~ ^[0-9]+$ ]] || return 0
+
+    # 「再起動中」の結果は、起動時刻が開始より後なら「再起動した」。結果ファイルは送信側から書けない
+    # （ProtectSystem=strict）ので、毎回ここで読み替える
+    if [ "$status" = "rebooting" ]; then
+        boot="$(boot_epoch)"
+        if [[ "$boot" =~ ^[0-9]+$ ]] && [ "$boot" -gt "$started" ]; then
+            status="ok"
+            finished="$boot"
+        else
+            state="$(systemctl is-active "$REBOOT_UNIT" 2>/dev/null || true)"
+            if [ "$state" != "active" ] && [ "$state" != "activating" ] &&
+                [ $(($(date +%s) - started)) -gt "$REBOOT_STALL_SECONDS" ]; then
+                status="failed"
+                message="再起動が始まりませんでした（予約が取り消された可能性があります）"
+            fi
+        fi
+    fi
+
+    printf '{"requestedAt":%s,"mode":"%s","status":"%s"' "$requested" "$mode" "$status"
+    printf ',"startedAt":"%s"' "$(epoch_to_iso8601 "$started")"
+    [[ "$finished" =~ ^[0-9]+$ ]] && printf ',"finishedAt":"%s"' "$(epoch_to_iso8601 "$finished")"
+    [ -z "$message" ] || [ "$message" = "-" ] || printf ',"message":"%s"' "$(json_escape "$message")"
+    printf '}'
+}
+
+# 送るペイロードの "reboot"。有効にしていないホストでは何も返さず、項目ごと送らない
+collect_reboot() {
+    local name first=1 run in_window="false" apt_busy="false" zone tmux_busy
+    [ "$REBOOT_ENABLED" = "1" ] || return 0
+
+    in_reboot_window && in_window="true"
+    reboot_apt_busy && apt_busy="true"
+    zone="$(TZ="$REBOOT_TZ" date +%Z 2>/dev/null || true)"
+
+    printf '{'
+    [ -f /var/run/reboot-required ] &&
+        printf '"requiredSince":"%s",' "$(epoch_to_iso8601 "$(stat -c %Y /var/run/reboot-required 2>/dev/null || echo 0)")"
+    printf '"packages":['
+    if [ -r /var/run/reboot-required.pkgs ]; then
+        while IFS= read -r name; do
+            [ -n "$name" ] || continue
+            [ "$first" -eq 1 ] || printf ','
+            first=0
+            printf '"%s"' "$(json_escape "${name:0:80}")"
+        done < <(sort -u /var/run/reboot-required.pkgs 2>/dev/null | head -n "$MAX_REBOOT_PACKAGES")
+    fi
+    printf '],"conditions":{"window":"%s","inWindow":%s,"logins":%d,"aptBusy":%s' \
+        "$(json_escape "${REBOOT_WINDOW:0:20}${zone:+ $zone}")" "$in_window" "$(reboot_login_count)" "$apt_busy"
+    # tmuxが無いホストでは項目ごと送らず、画面にも条件の行を出さない
+    tmux_busy="$(reboot_busy_tmux_count)"
+    [ -z "$tmux_busy" ] || printf ',"tmuxBusy":%d' "$tmux_busy"
+    printf '}'
+    run="$(reboot_last_run_json)"
+    [ -z "$run" ] || printf ',"lastRun":%s' "$run"
+    printf '}'
+}
+
+# 応答の "rebootRequest"・"rebootMode" を受け、再起動してよければ依頼ファイルへ書く（送信側）。受け取るのは数字と2語だけ
+queue_reboot() {
+    local body="$1" requested mode
+    [ "$REBOOT_ENABLED" = "1" ] || return 0
+
+    requested="$(printf '%s' "$body" | grep -oE '"rebootRequest":[0-9]{10,16}' | head -n 1 | cut -d: -f2 || true)"
+    mode="$(printf '%s' "$body" | grep -oE '"rebootMode":"(auto|now)"' | head -n 1 | cut -d'"' -f4 || true)"
+    [ -n "$requested" ] && [ -n "$mode" ] || return 0
+
+    # 同じ依頼ではもう再起動した（再起動中を含む）
+    [ "$(read_reboot_result | cut -f1)" != "$requested" ] || return 0
+    if [ "$mode" = "auto" ] && ! reboot_conditions_ok; then
+        return 0
+    fi
+
+    mkdir -p "$(dirname "$REBOOT_REQUEST_FILE")"
+    # mv で置き換えると .path（PathModified）が拾わないことがあるため、同じファイルへ書き込む
+    printf '%s\t%s\t%s\n' "$requested" "$mode" "$(date +%s)" >"$REBOOT_REQUEST_FILE"
+}
+
+write_reboot_result() {
+    mkdir -p "$(dirname "$REBOOT_RESULT_FILE")"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$@" >"$REBOOT_RESULT_FILE.tmp"
+    chmod 644 "$REBOOT_RESULT_FILE.tmp"
+    mv "$REBOOT_RESULT_FILE.tmp" "$REBOOT_RESULT_FILE"
+}
+
+# `--reboot` の本体。再起動ユニット（root）から .path 経由で呼ばれる
+run_reboot() {
+    local requested mode written started
+    IFS=$'\t' read -r requested mode written < <(head -n 1 "$REBOOT_REQUEST_FILE" 2>/dev/null || true)
+    [[ "${requested:-}" =~ ^[0-9]{10,16}$ ]] && [[ "${mode:-}" =~ ^(auto|now)$ ]] && [[ "${written:-}" =~ ^[0-9]+$ ]] || return 0
+
+    # 同じ依頼ではもう再起動した（起動直後に .path が古い依頼で起きても、繰り返さない）
+    [ "$(read_reboot_result | cut -f1)" != "$requested" ] || return 0
+    if [ $(($(date +%s) - written)) -gt "$REBOOT_REQUEST_MAX_AGE_SECONDS" ]; then
+        echo "依頼が古いため再起動しません（${requested}）" >&2
+        return 0
+    fi
+    # 送信側で判定してから1分足らずだが、その間にログインや apt が始まっていないかを確かめ直す。
+    # 許可時間帯は送信側の判定に任せる（このユニットには env を渡さず、時間帯の設定を知らないため）
+    if [ "$mode" = "auto" ] && ! { [ -f /var/run/reboot-required ] &&
+        [ "$(reboot_login_count)" = "0" ] && ! reboot_apt_busy && reboot_tmux_idle; }; then
+        echo "条件がそろわなくなったため再起動しません（${requested}）" >&2
+        return 0
+    fi
+
+    started="$(date +%s)"
+    write_reboot_result "$requested" "$mode" rebooting "$started" - -
+    echo "再起動を予約します（依頼 ${requested}・${mode}）" >&2
+    if ! shutdown -r +1 "ops-dashboard からの依頼で1分後に再起動します" >&2; then
+        write_reboot_result "$requested" "$mode" failed "$started" "$(date +%s)" "再起動を予約できませんでした"
+        return 1
+    fi
+}
+
 main() {
     local payload response status body
 
@@ -1857,6 +2099,11 @@ main() {
 
     if [ "${1:-}" = "--apt-upgrade" ]; then
         run_apt_upgrade
+        return $?
+    fi
+
+    if [ "${1:-}" = "--reboot" ]; then
+        run_reboot
         return $?
     fi
 
@@ -1891,6 +2138,7 @@ main() {
     close_stale_sessions "$body"
     queue_cleanup_requests "$body"
     queue_apt_upgrade "$body"
+    queue_reboot "$body"
 }
 
 main "$@"

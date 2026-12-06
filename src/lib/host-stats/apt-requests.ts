@@ -5,7 +5,7 @@ import { getHostDataDir, writeFileAtomic } from "@/lib/host-stats/store"
 import type { HostStatsAptUpgrade } from "@/types/host-stats"
 
 /**
- * システム更新（apt の通常更新）の依頼（#722）。掃除の依頼（`cleanup-requests.ts`）と同じく、
+ * システム更新（apt の通常更新、macOSは Homebrew。#747）の依頼（#722）。方式はホストが決め、ここでは区別しない。掃除の依頼（`cleanup-requests.ts`）と同じく、
  * ここへ積んでエージェントの毎分の POST の応答（`aptUpgradeRequest`）で渡す。
  * 渡すのは依頼時刻だけで、パッケージ名やオプションは渡さない（実行内容はエージェント側に固定）。
  * 依頼はホストごとに1件だけ持つ。

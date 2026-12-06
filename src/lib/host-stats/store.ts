@@ -10,6 +10,7 @@ import type {
 import { evaluateSensors, getSensorStaleAfterSeconds } from "@/lib/host-stats/sensors"
 import { resolveHostLabel } from "@/lib/host-stats/display-label"
 import { readPendingApt } from "@/lib/host-stats/apt-requests"
+import { readPendingReboot } from "@/lib/host-stats/reboot-requests"
 import { readPendingCleanup } from "@/lib/host-stats/cleanup-requests"
 
 /**
@@ -284,6 +285,11 @@ async function readHostView(
     if (latest.aptUpgrade) {
         const since = await readPendingApt(id, now).catch(() => null)
         if (since !== null) view.aptPendingSince = since
+    }
+    // 再起動の依頼（#746）
+    if (latest.reboot) {
+        const pending = await readPendingReboot(id, now).catch(() => null)
+        if (pending !== null) view.rebootPending = pending
     }
     return view
 }

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+    Homebrew と macOS の未適用の更新の一覧を1時間ごとに作る（#747）。
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.gucchii.ops-dashboard-host-stats-brew-list</string>
+
+    <!-- brew は root を拒むためユーザーで動かす。Homebrew の持ち主に合わせる -->
+    <key>UserName</key>
+    <string>guchi</string>
+
+    <!-- トークンを含む /etc/ops-dashboard-host-stats.env は読ませない -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>/opt/ops-dashboard-host-stats/agent-macos.sh</string>
+        <string>--brew-list</string>
+    </array>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>HOME</key>
+        <string>/Users/guchi</string>
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/opt/homebrew/sbin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    </dict>
+
+    <key>RunAtLoad</key>
+    <true/>
+    <key>StartInterval</key>
+    <integer>3600</integer>
+
+    <key>StandardOutPath</key>
+    <string>/var/db/ops-dashboard-host-stats-brew/list.log</string>
+    <key>StandardErrorPath</key>
+    <string>/var/db/ops-dashboard-host-stats-brew/list.log</string>
+</dict>
+</plist>
