@@ -98,6 +98,13 @@ final class PushCenter {
         Task { try? await UNUserNotificationCenter.current().setBadgeCount(0) }
     }
 
+    /// アイコンのバッジを件数に合わせる（#798。件数は画面が端末の基準で数えたもの）。
+    /// 受け取りをオフにした端末では、古い件数を残さないよう常に消す
+    func setBadge(_ count: Int) async {
+        let value = isReceivingEnabled ? count : 0
+        try? await UNUserNotificationCenter.current().setBadgeCount(value)
+    }
+
     /// Webへ返す状態（`NativePushStatus`）
     func status() async -> [String: Any] {
         [

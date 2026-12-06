@@ -8,6 +8,7 @@ import {
     type MonitorInputs,
 } from "@/lib/incidents/evaluate"
 import { buildHostMessage } from "@/lib/incidents/messages"
+import { countForBadge, type BadgeMode } from "@/lib/incidents/badge-mode"
 import type { PushMessage } from "@/lib/push/web-push"
 import type { HostEvent, Incident, IncidentSnapshot } from "@/lib/incidents/types"
 
@@ -105,10 +106,12 @@ export function advanceIncidentState(
 /**
  * 再送待ちの通知を送る。届いた（1台以上に受け付けられた）ものだけを待ちから外す。
  * 届かなかったものは間隔を空けて再送し、期限を過ぎたものは捨てる。送信が例外で落ちても次へ進む。
+ *
+ * バッジの件数は宛先の端末が選んだ基準（#798）で数えるため、`send` には基準から内容を作る関数を渡す。
  */
 export async function deliverPending(
     state: IncidentState,
-    send: (message: PushMessage) => Promise<PushSendResult>,
+    send: (messageFor: (mode: BadgeMode | undefined) => PushMessage) => Promise<PushSendResult>,
     now: number
 ): Promise<IncidentState> {
     const remaining: PendingPush[] = []
@@ -122,8 +125,9 @@ export async function deliverPending(
 
         let delivered = false
         try {
-            const message = buildHostMessage(item.event, { count: state.incidents.length, seq: state.seq })
-            delivered = (await send(message)).delivered > 0
+            const messageFor = (mode: BadgeMode | undefined) =>
+                buildHostMessage(item.event, { count: countForBadge(state.incidents, mode), seq: state.seq })
+            delivered = (await send(messageFor)).delivered > 0
         } catch (error) {
             console.error("[incidents] 通知の送信に失敗しました:", error)
         }

@@ -593,6 +593,8 @@ ChatGPTの5時間枠は対象外（Issueの指定）。
 - 登録・設定・テスト通知・停止のAPIはWeb Pushと同じ `/api/push-subscriptions`（`subscription` の代わりに `apns: { deviceToken, environment }`）。
   Swift（`PushCenter.swift`）は許可と端末トークンの取得だけを持ち、サーバーへはWeb側がCookie・CSRFヘッダ付きで送る
 - バッジはAPNsの `aps.badge` に件数を載せるだけで、Web Pushの `seq`（巻き戻り防止）は効かない
+- **バッジの件数は端末ごとの基準（`badgeMode`。#798）で数える。** 判定は `countForBadge`（`src/lib/incidents/badge-mode.ts`）の1関数で、Pushの件数・画面からの同期で別々に数えない。
+  アプリを開いたときは Web が数えた件数を `statusHubPush` の `setBadge` でSwiftへ渡す（詳細は docs/host-incident-alerts.md）
 - メッセージハンドラ名（`statusHubPush`）・前面復帰の合図・`apns:` の接頭辞・トピック（Bundle ID）・entitlementsは `ios/scripts/check-consistency.mjs` が照合する
 
 ### iOSウィジェット（AI利用枠。#778）
