@@ -165,6 +165,17 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
     const [testResult, setTestResult] = useState<string | null>(null)
     const menu = useHeaderMenu()
 
+    /**
+     * アプリ内の登録（前面復帰・起動時の `syncNative`）と停止（`disable`）を1つずつ通す。
+     * 並ぶとサーバーで停止の DELETE より後に登録の POST が処理され、止めた宛先が復活しうる
+     */
+    const nativeQueue = useRef<Promise<unknown>>(Promise.resolve())
+    const runNativeExclusive = useCallback(<T,>(task: () => Promise<T>): Promise<T> => {
+        const run = nativeQueue.current.then(task, task)
+        nativeQueue.current = run.catch(() => undefined)
+        return run
+    }, [])
+
     const applySettings = useCallback(async (target: DeviceTarget) => {
         const settings = await fetchDeviceSettings(target)
         setHostAlerts(settings.hostAlerts)
@@ -175,21 +186,30 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
      * アプリ内の状態をSwift側から読み直す。受け取る設定で許可もあれば、サーバー側の記録が消えていても
      * 届くよう登録し直す（確認の通知は送らない）。設定アプリから戻ったときにも呼ばれる
      */
-    const syncNative = useCallback(async () => {
-        const status = await nativePushBridge.status()
-        if (status.permission === "denied") {
-            setState("denied")
-            return
-        }
-        const target = nativeTarget(status)
-        if (!status.enabled || status.permission !== "authorized" || !target) {
-            setState("default")
-            return
-        }
-        await postDevice(target, false)
-        await applySettings(target)
-        setState("granted")
-    }, [applySettings])
+    const syncNative = useCallback(
+        () =>
+            runNativeExclusive(async () => {
+                const status = await nativePushBridge.status()
+                if (status.permission === "denied") {
+                    setState("denied")
+                    return
+                }
+                const target = nativeTarget(status)
+                if (!status.enabled || status.permission !== "authorized" || !target) {
+                    setState("default")
+                    return
+                }
+                // 登録に失敗した端末を「オン」と出さない（サーバーに宛先が無く、通知が届かないため）
+                if (!(await postDevice(target, false)).ok) {
+                    setState("default")
+                    setError("サーバーへの登録に失敗しました。通知をオンにし直してください。")
+                    return
+                }
+                await applySettings(target)
+                setState("granted")
+            }),
+        [applySettings, runNativeExclusive]
+    )
 
     // 鍵の有無を確かめ、Service Workerを登録する。すでに許可済みの端末は、サーバー側の記録が
     // 消えていても届くよう、起動のたびに購読を登録し直す（確認の通知は送らない）
@@ -362,31 +382,33 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
         setBusy(true)
         setError(null)
         try {
-            const target = await currentTarget(native)
-            if (target) {
-                const removed = await fetch("/api/push-subscriptions", {
-                    method: "DELETE",
-                    headers: { "Content-Type": "application/json", ...CSRF_HEADERS },
-                    body: JSON.stringify({ endpoint: endpointOf(target) }),
-                })
-                // サーバーに宛先が残ると通知が届き続けるため、失敗したら端末側をオフにしない
-                if (!removed.ok) {
-                    setError("通知をオフにできませんでした。時間をおいてもう一度押してください。")
-                    return
+            await runNativeExclusive(async () => {
+                const target = await currentTarget(native)
+                if (target) {
+                    const removed = await fetch("/api/push-subscriptions", {
+                        method: "DELETE",
+                        headers: { "Content-Type": "application/json", ...CSRF_HEADERS },
+                        body: JSON.stringify({ endpoint: endpointOf(target) }),
+                    })
+                    // サーバーに宛先が残ると通知が届き続けるため、失敗したら端末側をオフにしない
+                    if (!removed.ok) {
+                        setError("通知をオフにできませんでした。時間をおいてもう一度押してください。")
+                        return
+                    }
                 }
-            }
-            // アプリは「受け取らない設定」を端末に残す（OSの許可はそのままなので、起動時に登録し直さないように）
-            if (native) await nativePushBridge.disable()
-            else if (target?.kind === "web") await target.subscription.unsubscribe()
-            // 許可そのものはページから取り消せないため、次に押したときは確認なしで登録し直す
-            setState("default")
+                // アプリは「受け取らない設定」を端末に残す（OSの許可はそのままなので、起動時に登録し直さないように）
+                if (native) await nativePushBridge.disable()
+                else if (target?.kind === "web") await target.subscription.unsubscribe()
+                // 許可そのものはページから取り消せないため、次に押したときは確認なしで登録し直す
+                setState("default")
+            })
         } catch (reason) {
             console.error("通知をオフにできませんでした:", reason)
             setError("通知をオフにできませんでした。")
         } finally {
             setBusy(false)
         }
-    }, [native])
+    }, [native, runNativeExclusive])
 
     const openSettings = useCallback(() => {
         void nativePushBridge.openSettings().catch(() => undefined)

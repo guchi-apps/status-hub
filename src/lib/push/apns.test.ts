@@ -10,6 +10,7 @@ import {
     apnsCredentials,
     buildApnsBody,
     classifyApnsResponse,
+    sendApns,
     collapseId,
     createProviderToken,
     normalizeP8,
@@ -192,4 +193,17 @@ describe("APNsの宛先への送信（Web Pushと同じ送信口）", () => {
                 assert.deepEqual(requests, [TOKEN_A])
             }
         ))
+})
+
+describe("鍵が壊れているとき", () => {
+    it("署名で例外にならず、失敗として返す（Web Pushの結果を巻き込まない）", async () => {
+        // JWTはkeyId・teamIdごとに使い回すため、他のテストと別のkeyIdにする（実際のAPNsへは接続しない）
+        const broken = apnsCredentials({
+            ...env,
+            APNS_KEY_ID: "BROKEN1234",
+            APNS_KEY_P8: "-----BEGIN PRIVATE KEY-----\nbm90IGEga2V5\n-----END PRIVATE KEY-----",
+        })!
+        const outcomes = await sendApns([{ deviceToken: TOKEN_A, environment: "production" }], message, broken)
+        assert.deepEqual(outcomes.get(TOKEN_A), { kind: "failed", status: null, reason: "jwt" })
+    })
 })

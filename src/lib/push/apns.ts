@@ -190,7 +190,15 @@ async function sendToEnvironment(
     if (deviceTokens.length === 0) return outcomes
 
     const nowSeconds = Math.floor(Date.now() / 1000)
-    const jwt = providerToken(credentials, nowSeconds)
+    // 鍵の本文が壊れていると署名で例外になる。Web Pushの送信結果まで巻き込まないよう、ここで失敗として返す
+    let jwt: string
+    try {
+        jwt = providerToken(credentials, nowSeconds)
+    } catch (error) {
+        console.error("[apns] 認証トークンを作れませんでした:", error instanceof Error ? error.message : error)
+        for (const token of deviceTokens) outcomes.set(token, { kind: "failed", status: null, reason: "jwt" })
+        return outcomes
+    }
     const collapse = collapseId(message.tag)
 
     let client: http2.ClientHttp2Session
