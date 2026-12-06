@@ -7,6 +7,7 @@ import WidgetKit
 struct UsageWidgetBundle: WidgetBundle {
     var body: some Widget {
         AIUsageWidget()
+        HostStatusWidget()
     }
 }
 

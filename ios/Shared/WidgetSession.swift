@@ -9,6 +9,8 @@ enum WidgetConfig {
     static let serverBaseURL = URL(string: "https://admin.gucchii.com/")!
     /// ウィジェットをタップしたとき、アプリで開くパス（`statushub://usage` → `/?tab=usage`。`StatusHubApp` の `onOpenURL` が受ける）
     static let openURL = URL(string: "statushub://usage")!
+    /// ホスト状況ウィジェット（#784）をタップしたとき、アプリで開くパス（`statushub://hosts` → `/?tab=hosts`）
+    static let hostsURL = URL(string: "statushub://hosts")!
 }
 
 /// ウィジェット用トークンのKeychain置き場。ログイン済みのアプリ本体が `POST /api/widget/token` で発行したものを

@@ -26,6 +26,11 @@ final class UsageWidgetSnapshotTests: XCTestCase {
                 UsageWidgetView(entry: entry, family: family)
             }
         }
+        // ホスト状況（#784）。大サイズだけ
+        let hostEntry = HostWidgetEntry(date: Date(), state: .loaded(.sample()))
+        try writer.write(path: "ios/UsageWidget/HostWidget.swift", widget: "HostStatusWidget", surface: .systemLarge) {
+            HostWidgetView(entry: hostEntry)
+        }
         try writer.finish()
     }
 }
