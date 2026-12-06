@@ -3,12 +3,12 @@
 import { AppDiskBreakdown, AppMemoryBreakdown, DiskWatchBreakdown } from "@/components/app-resources"
 import { DiskCleanup } from "@/components/disk-cleanup"
 import { SENSOR_TONES } from "@/components/host-card"
-import { getTemperatureColor, getUsageColor, NEUTRAL_METRIC_COLORS } from "@/components/metric-card"
+import { getSwapColor, getTemperatureColor, getUsageColor, NEUTRAL_METRIC_COLORS } from "@/components/metric-card"
 import { Sparkline } from "@/components/sparkline"
 import { StatusBadge, StatusDot, type StatusTone } from "@/components/status-badge"
 import { HostReboot } from "@/components/host-reboot"
 import { SystemUpdates } from "@/components/system-updates"
-import { describeCpu, formatAge, formatBytes, formatUptime } from "@/lib/host-stats/format"
+import { describeCpu, formatAge, formatBytes, formatUptime, swapDetail } from "@/lib/host-stats/format"
 import { pickSeries, sumSeries } from "@/lib/host-stats/history"
 import { describeTimer, evaluateTimers, type TimerState } from "@/lib/host-stats/timers"
 import { cn } from "@/lib/utils"
@@ -419,12 +419,18 @@ export function HostDetailBody({
             <>
                 <BigValue
                     value={`${latest.swap.usedPercent}%`}
-                    className={getUsageColor(latest.swap.usedPercent)}
-                    caption={`${formatBytes(latest.swap.usedBytes)} / ${formatBytes(latest.swap.totalBytes)}`}
+                    className={getSwapColor(latest.swap.usedPercent, latest.memoryPressure)}
+                    caption={swapDetail(latest.swap, latest.memoryPressure)}
                 />
+                {latest.memoryPressure && (
+                    <p className="text-xs text-muted-foreground">
+                        macOSのSwapは必要に応じて自動で増えるため、使用率が高くても上限ではありません。
+                        色はメモリ圧迫レベルで決めています。
+                    </p>
+                )}
                 <History
                     values={pickSeries(history, "swap")}
-                    className={getUsageColor(latest.swap.usedPercent)}
+                    className={getSwapColor(latest.swap.usedPercent, latest.memoryPressure)}
                     label={`Swap使用率の${suffix}`}
                     hours={hours}
                 />

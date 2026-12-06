@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { diskMeasurementAgeSeconds, isDiskMeasurementStale } from "@/lib/host-stats/format"
+import { diskMeasurementAgeSeconds, isDiskMeasurementStale, swapDetail } from "@/lib/host-stats/format"
 
 const NOW = Date.UTC(2026, 10, 18, 12, 0, 0)
 const ago = (seconds: number) => new Date(NOW - seconds * 1000).toISOString()
@@ -25,5 +25,18 @@ describe("ディスク計測の鮮度（#663）", () => {
 
     it("経過が分からないときは止まっているとは言わない", () => {
         assert.equal(isDiskMeasurementStale(undefined), false)
+    })
+})
+
+describe("Swapカードの補足（#755）", () => {
+    const swap = { usedBytes: 1744.81 * 1024 ** 2, totalBytes: 2048 * 1024 ** 2, usedPercent: 85.2 }
+
+    it("圧迫レベルが無いホスト（Linux）は使用量と総量だけ", () => {
+        assert.equal(swapDetail(swap, undefined), "1.7 GB / 2.0 GB")
+    })
+
+    it("圧迫レベルが届いたホスト（macOS）は自動拡張と圧迫レベルを添える", () => {
+        assert.equal(swapDetail(swap, "normal"), "1.7 GB / 2.0 GB（自動拡張・圧迫 正常）")
+        assert.equal(swapDetail(swap, "critical"), "1.7 GB / 2.0 GB（自動拡張・圧迫 逼迫）")
     })
 })

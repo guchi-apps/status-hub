@@ -16,7 +16,7 @@
 #   HOST_STATS_TOKEN        必須。ダッシュボード側の HOST_STATS_TOKEN と同じ値
 #   HOST_STATS_ID           任意。保存先を分ける識別子。英小文字・数字・-・_（既定: ホスト名から生成）
 #   HOST_STATS_LABEL        任意。画面の見出しに使う表示名（既定: ホスト名）
-#   HOST_STATS_DISK_PATHS   任意。監視するマウントポイントをカンマ区切りで（既定: /）
+#   HOST_STATS_DISK_PATHS   任意。監視するマウントポイントをカンマ区切りで（既定: /System/Volumes/Data）
 #   HOST_STATS_SERVICES     任意。稼働を見るサービスをカンマ区切りで。書式は agent.sh（systemdユニット名）と
 #                           別物で、「表示名:プロセス名の正規表現」（コロン以降を省くと表示名と同じ）。
 #                           例: tailscale:tailscaled|IPNExtension|Tailscale,cron
@@ -44,7 +44,8 @@ case "${1:-}" in
         : "${HOST_STATS_TOKEN:?HOST_STATS_TOKEN が未設定です}"
         ;;
 esac
-DISK_PATHS="${HOST_STATS_DISK_PATHS:-/}"
+# macOSの / は読み取り専用のシステムボリュームで、使用量はデータボリュームにある（#756）
+DISK_PATHS="${HOST_STATS_DISK_PATHS:-/System/Volumes/Data}"
 SERVICES="${HOST_STATS_SERVICES:-}"
 TIMEOUT="${HOST_STATS_TIMEOUT:-15}"
 
@@ -162,6 +163,18 @@ collect_swap() {
     usage_json \
         "$(awk -v u="$used" 'BEGIN { printf "%.0f", u * 1024 * 1024 }')" \
         "$(awk -v t="$total" 'BEGIN { printf "%.0f", t * 1024 * 1024 }')"
+}
+
+# メモリ圧迫レベル（#755）。macOSのSwapは dynamic_pager が必要に応じて1GBずつ増やすため、
+# vm.swapusage の total は上限ではなく「いま作ってある分」で、使用率は常に高く出る。
+# 逼迫しているかはカーネルの圧迫レベル（1=normal・2=warning・4=critical。Activity Monitorの
+# メモリプレッシャーの緑・黄・赤）で見る。読めない・知らない値なら何も出さない
+collect_memory_pressure() {
+    case "$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || true)" in
+        1) printf 'normal' ;;
+        2) printf 'warning' ;;
+        4) printf 'critical' ;;
+    esac
 }
 
 collect_disks() {
@@ -561,8 +574,9 @@ run_brew_upgrade() {
 }
 
 build_payload() {
-    local swap cpu_model cpu_threads services brew_upgrade
+    local swap memory_pressure cpu_model cpu_threads services brew_upgrade
     swap="$(collect_swap)"
+    memory_pressure="$(collect_memory_pressure)"
 
     # HOST_STATS_SERVICES 未設定のホストでは空になり、項目ごと送らない
     services="$(collect_services)"
@@ -584,6 +598,7 @@ build_payload() {
     case "$cpu_threads" in "" | *[!0-9]*) ;; *) printf '"cpuThreads":%d,' "$cpu_threads" ;; esac
     printf '"memory":%s,' "$(collect_memory)"
     [ -z "$swap" ] || printf '"swap":%s,' "$swap"
+    [ -z "$memory_pressure" ] || printf '"memoryPressure":"%s",' "$memory_pressure"
     printf '"disks":%s,' "$(collect_disks)"
     printf '"network":%s,' "$(collect_network)"
     printf '"loadAverage":[%s],' "$(collect_load_average)"

@@ -440,6 +440,7 @@ macOSには `/proc`・`systemctl`・`/sys/class/*` が無く、`agent.sh` はそ
 | CPU機種名・スレッド数 | `/proc/cpuinfo` の `model name` と `nproc` | `sysctl machdep.cpu.brand_string` と `hw.ncpu`。ホストタブのCPUカードの補足行に出る（#419）。送らない世代のエージェントでは何も出ない |
 | メモリ使用率 | `/proc/meminfo` | `vm_stat` + `sysctl hw.memsize`（Activity Monitorの「使用中のメモリ」に合わせ、アクティブ+Wired+圧縮の合計） |
 | Swap使用率 | `/proc/meminfo` | `sysctl vm.swapusage`。使っていなければ送らない |
+| メモリ圧迫レベル | （送らない） | `sysctl kern.memorystatus_vm_pressure_level`（1=正常・2=注意・4=逼迫）。macOSのSwapは `dynamic_pager` が必要に応じて1GBずつ増やすため、`vm.swapusage` の total は上限ではなく使用率は常に高く出る。これが届いたホストではSwapの色を圧迫レベルで決め、「自動拡張」と注記する（#755）。macOSにはSwapの量を増やす設定は無い |
 | ディスク使用率 | `df -B1 -P` | `df -k` |
 | ネットワーク（受信・送信の速度） | `/proc/net/dev` | `netstat -ib`（物理NIC `en*` のリンク層の行を合算し、1秒あけた2回の差分。#680） |
 | Load Average | `/proc/loadavg` | `sysctl vm.loadavg` |
@@ -1046,6 +1047,7 @@ op --version
 | `icon-192.png` / `icon-512.png` | PWAの`purpose: "any"`。`icon.svg`から書き出す |
 | `icon-maskable-192.png` / `icon-maskable-512.png` | Androidのアダプティブアイコン（`purpose: "maskable"`）。`icon-maskable.svg`から書き出す |
 | `apple-touch-icon.png` | iOSのホーム画面。`icon-maskable.svg`から180pxで書き出す |
+| `ios/StatusHub/Assets.xcassets/AppIcon.appiconset/statushub-app-icon-1024.png` | iOSアプリ（[#760](https://github.com/guchi-apps/status-hub/issues/760)）。`icon-maskable.svg`から1024pxで書き出し、透過を地色で埋める（App Storeは透過を受け付けない） |
 
 デザインを変えるときは**SVGを2つとも直してから**書き出し、PNGもあわせてコミットする。
 
@@ -1061,6 +1063,15 @@ op --version
 `public/`配下の静的ファイルも`src/proxy.ts`を通り、matcherが除外しているのは`_next/static`・
 `_next/image`・`favicon.ico`だけのため。ログイン画面でタブアイコンが出ないのはこれが理由で、
 `curl`でアイコンを取得する検証もそのままでは通らない（[#165](https://github.com/guchi-apps/status-hub/issues/165)）。
+
+## iOSアプリ
+
+本番をiPhoneの独立したアプリとして開く、SwiftUI + WKWebView の薄い殻を `ios/` に置いている
+（[#760](https://github.com/guchi-apps/status-hub/issues/760)）。画面・機能はWeb版が正本で、`src/` の変更はmainへの
+デプロイだけでアプリにも出る。ビルド・配布の手順、Googleログインの引き継ぎの仕組みは [ios/README.md](./ios/README.md)。
+
+- アプリの中ではWeb Pushを使えないため、通知（AI利用枠・ホスト停止）は従来どおりホーム画面に追加したPWAで受け取る。
+  メニューの「通知」行は、アプリの中では「非対応」になる
 
 ## テスト
 

@@ -1,11 +1,23 @@
 import { DashboardCard } from "@/components/dashboard-card"
 import { cn } from "@/lib/utils"
+import type { HostMemoryPressure } from "@/types/host-stats"
 
 /** 使用率の色分け。概要タブとホストタブで同じ基準を使う */
 export function getUsageColor(percent: number): string {
     if (percent >= 90) return "text-red-400"
     if (percent >= 75) return "text-amber-400"
     return "text-status-ok"
+}
+
+/**
+ * Swapの色分け（#755）。macOSのSwapは必要に応じて自動で増えるため、使用率は逼迫の目安にならない。
+ * メモリ圧迫レベルが届いたホストではそちらで色を決め、届かなければ（Linux・古いエージェント）使用率で決める
+ */
+export function getSwapColor(usedPercent: number, pressure: HostMemoryPressure | undefined): string {
+    if (pressure === "critical") return "text-red-400"
+    if (pressure === "warning") return "text-amber-400"
+    if (pressure === "normal") return "text-status-ok"
+    return getUsageColor(usedPercent)
 }
 
 /** CPU温度の色分け。使用率（%）とは基準が違うため別に持つ */

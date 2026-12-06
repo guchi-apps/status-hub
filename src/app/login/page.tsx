@@ -1,8 +1,4 @@
-import { redirect } from "next/navigation";
-
-import { createClient } from "@/lib/supabase/server";
-import { getRequestOrigin } from "@/lib/request-origin";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 
 const ERROR_MESSAGES: Record<string, string> = {
   forbidden: "このGoogleアカウントには利用が許可されていません。",
@@ -32,25 +28,10 @@ export default async function LoginPage({
           {errorMessage}
         </p>
       )}
-      <form
-        action={async () => {
-          "use server";
-          const origin = await getRequestOrigin();
-          const supabase = await createClient();
-          const { data, error } = await supabase.auth.signInWithOAuth({
-            provider: "google",
-            options: { redirectTo: `${origin}/auth/callback` },
-          });
-          if (error || !data.url) {
-            redirect("/login?error=signin_failed");
-          }
-          redirect(data.url);
-        }}
-      >
-        <Button type="submit" size="lg" className="min-h-11 px-6">
-          Googleでログイン
-        </Button>
-      </form>
+      {/* 素のリンクにしている（#760）。iOSアプリはこの遷移を横取りして認証シートでログインする */}
+      <a href="/auth/signin" className={buttonVariants({ size: "lg", className: "min-h-11 px-6" })}>
+        Googleでログイン
+      </a>
     </div>
   );
 }

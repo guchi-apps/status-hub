@@ -1,5 +1,6 @@
 import { isCleanupTargetId } from "@/lib/host-stats/cleanup-targets"
 import type {
+    HostMemoryPressure,
     HostStatsApps,
     HostStatsAptRun,
     HostStatsAptUpgrade,
@@ -515,6 +516,11 @@ function asOptionalTimestamp(value: unknown, field: string): string | undefined 
     return Number.isFinite(new Date(text).getTime()) ? text : undefined
 }
 
+/** 知らない値は捨てる（画面は従来の使用率の色へ戻るだけで、送信全体は拒否しない。#755） */
+function parseMemoryPressure(value: unknown): HostMemoryPressure | undefined {
+    return value === "normal" || value === "warning" || value === "critical" ? value : undefined
+}
+
 /** ホスト名から保存先に使える識別子を作る（エージェントが id を送ってこない場合の保険） */
 function slugFromHostname(hostname: string): string {
     const slug = hostname
@@ -559,6 +565,7 @@ export function parseHostStatsReport(input: unknown): HostStatsReport & { id: st
         cpuThreads: asOptionalCount(record.cpuThreads, "cpuThreads"),
         memory: parseUsage(record.memory, "memory"),
         swap,
+        memoryPressure: parseMemoryPressure(record.memoryPressure),
         disks: parseDisks(record.disks),
         loadAverage: parseLoadAverage(record.loadAverage),
         uptimeSeconds: Math.round(nonNegative(asNumber(record.uptimeSeconds, "uptimeSeconds"))),
