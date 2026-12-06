@@ -231,6 +231,34 @@ sudo systemctl enable --now ops-dashboard-host-stats-apt.path
 sudo systemctl start ops-dashboard-host-stats.service
 ```
 
+### 再起動
+
+ホストの「稼働システム」詳細の「再起動」欄から、再起動待ち（`/var/run/reboot-required`）のホストを再起動できる（[issue #746](https://github.com/guchi-apps/status-hub/issues/746)）。
+エージェントの env に `HOST_STATS_REBOOT=1` を設定したホスト（VPS）だけが欄を出す。ボタンは管理者だけで、`POST/DELETE /api/host-reboot` も管理者のセッションしか受け付けない。
+
+- **安全なときに再起動**（予約）: 次の条件がすべてそろった回に、ホストのエージェントが自分で再起動する。期限は7日で、取り消せる
+  - 許可時間帯の中（`HOST_STATS_REBOOT_WINDOW`。既定 `04:00-06:00`、タイムゾーンは `HOST_STATS_REBOOT_TZ`（既定 `Asia/Tokyo`））
+  - ログイン中のユーザーがいない（`who` が0件）
+  - apt・dpkg・unattended-upgrades の本体が動いていない
+  - まだ再起動待ち（手で再起動して解消したら予約は消える）
+- **今すぐ…**: 確認のあと、条件を待たずに再起動する
+- 依頼は毎分のPOSTの応答（`rebootRequest`・`rebootMode`。依頼時刻と種類だけ）で渡る。送信側が条件を判定し、そろったら依頼ファイルを書く
+- 実行は `ops-dashboard-host-stats-reboot.service`（root）。`.path` ユニットが依頼ファイルの変更で起こし、ログインと apt を確かめ直してから
+  `shutdown -r +1` で1分後に再起動する。結果は `/var/lib/ops-dashboard-host-stats-reboot/result.tsv`。**同じ依頼時刻では二度と再起動しない**
+- 再起動するとホストの「再起動」Push（#495）が届く
+
+有効にするには、VPSの管理者アカウントで次を実行する。
+
+```bash
+SRC=/home/github-user/apps/ops-dashboard/scripts/host-stats
+sudo cp "$SRC/agent.sh" /opt/ops-dashboard-host-stats/
+sudo cp "$SRC"/ops-dashboard-host-stats-reboot.{service,path} /etc/systemd/system/
+echo 'HOST_STATS_REBOOT=1' | sudo tee -a /etc/ops-dashboard-host-stats.env >/dev/null
+sudo systemctl daemon-reload
+sudo systemctl enable --now ops-dashboard-host-stats-reboot.path
+sudo systemctl start ops-dashboard-host-stats.service
+```
+
 ### tmuxセッション一覧
 
 DeskMiniはClaude Codeの作業セッションを常駐させるホストで、リポジトリをまたいだセッションが同じ `tmux ls` に並ぶ（セッション名は issue-deck 側で `<リポジトリ名>-issue-<番号>` に統一している）。

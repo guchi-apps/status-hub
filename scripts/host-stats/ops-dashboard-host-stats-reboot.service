@@ -1,0 +1,17 @@
+# ダッシュボードから届いた再起動の依頼を実行する（#746）。
+#
+# 再起動にはrootが要るため root で動かす。**EnvironmentFile は渡さない。** 依頼ファイルから読むのは
+# 依頼時刻（数字）と種類（auto / now）だけで、条件と実行するコマンドは agent.sh に固定してある。
+# 許可時間帯は送信側が判定済みで、ここではログインと apt だけを確かめ直す。
+#
+# 再起動そのものは `shutdown -r +1` で1分後に予約し、このユニットはすぐ終わる。
+[Unit]
+Description=ops-dashboard から依頼された再起動を実行する
+Documentation=https://github.com/guchi-apps/status-hub
+
+[Service]
+Type=oneshot
+ExecStart=/opt/ops-dashboard-host-stats/agent.sh --reboot
+# 結果ファイル（result.tsv）の置き場。再起動をまたいで残り、送信側が読む
+StateDirectory=ops-dashboard-host-stats-reboot
+StateDirectoryMode=0755
