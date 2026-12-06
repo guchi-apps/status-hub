@@ -11,7 +11,8 @@
 | 対応 | iPhone・縦向き・iOS 18以上 |
 | Xcode scheme | `StatusHub`（共有スキーム。`xcshareddata/xcschemes`） |
 | 認証シートの戻り先 | `statushub://auth-callback` |
-| Associated Domains / Push / App Group / Widget | 使わない（初版スコープ外） |
+| Push Notifications | 使う（APNs。#763。`ios/Config/StatusHub.entitlements` の `aps-environment`） |
+| Associated Domains / App Group / Widget | 使わない |
 
 ## 更新が要る場所
 
@@ -24,9 +25,18 @@ TestFlightへは、本番デプロイの成功後に Actions（`ios-testflight.y
 
 ## 通知について
 
-StatusHubの通知（AI利用枠・ホスト停止・ログイン）は Web Push です。**WKWebViewではWeb Push（Service Worker）を使えない**ため、
-アプリの中ではメニューの「通知」行が「非対応」になり、ホーム画面に追加したPWAで受け取るよう案内します
-（`src/components/usage-notifications.tsx` がUser-Agentの `StatusHubIOS/` で見分ける）。ネイティブの通知（APNs）は後続のIssueです。
+StatusHubの通知（AI利用枠・ホスト停止/復旧/再起動・ログイン）は、PWAではWeb Push、このアプリではAPNsで届きます（#763）。
+**WKWebViewではWeb Push（Service Worker）を使えない**ため、メニューの「通知」行はアプリの中では `statusHubPush` メッセージハンドラ
+（`StatusHub/PushCenter.swift`）に通知の許可と端末トークンを頼み、Web側がそれをサーバーへ登録します。届く条件・ホスト通知/ログイン通知の
+切り替え・テスト通知はPWAと同じです。ネイティブ通知に対応する前のビルドでは「非対応」と出て、PWAへ案内します。
+
+- 送り先の環境はアプリが申告します。Xcodeから入れた開発ビルド（Debug）は sandbox、TestFlight・App Store（Archive）は production。
+  サーバーは端末ごとに環境を持ち、外れたときだけ反対側で送り直します（AGENTS.md「iOSアプリの通知（APNs）」）
+- 通知を押すと、サーバーが本文の `url` に入れた画面（例: `/?tab=usage`）をアプリ内で開きます
+- サーバー側の認証情報（`APNS_KEY_ID`・`APNS_TEAM_ID`・`APNS_KEY_P8`）はチーム共通のAPNsキー（1Passwordの `apps/AppStoreConnect`）で、
+  未設定ならアプリの「通知」行は出ません（PWAの鍵だけがあるときは「非対応」）
+- App IDのPush Notifications capabilityは自動署名で付きます。Archive時にプロファイルの不一致で失敗したら、Developerサイトの Identifiers で
+  `com.gucchii.statushub` の Push Notifications を有効にしてから再実行してください
 
 ## ビルド方法（Mac + Xcode）
 

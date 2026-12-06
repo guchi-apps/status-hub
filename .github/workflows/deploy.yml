@@ -116,6 +116,9 @@ jobs:
       ISSUE_DECK_URL: ${{ vars.APP_BASE_URL }}
       WEB_PUSH_VAPID_PUBLIC_KEY: ${{ secrets.WEB_PUSH_VAPID_PUBLIC_KEY }}
       WEB_PUSH_VAPID_PRIVATE_KEY: ${{ secrets.WEB_PUSH_VAPID_PRIVATE_KEY }}
+      APNS_KEY_ID: ${{ secrets.APNS_KEY_ID }}
+      APNS_TEAM_ID: ${{ secrets.APNS_TEAM_ID }}
+      APNS_KEY_P8: ${{ secrets.APNS_KEY_P8 }}
       DISCORD_ALERT_WEBHOOK_URL: ${{ secrets.DISCORD_ALERT_WEBHOOK_URL }}
       GH_USAGE_ORG: ${{ vars.GH_USAGE_ORG }}
       UPTIMEKUMA_BASE_URL: ${{ vars.UPTIMEKUMA_BASE_URL }}
@@ -197,6 +200,9 @@ jobs:
       ISSUE_DECK_URL: ${{ vars.APP_BASE_URL }}
       WEB_PUSH_VAPID_PUBLIC_KEY: ${{ secrets.WEB_PUSH_VAPID_PUBLIC_KEY }}
       WEB_PUSH_VAPID_PRIVATE_KEY: ${{ secrets.WEB_PUSH_VAPID_PRIVATE_KEY }}
+      APNS_KEY_ID: ${{ secrets.APNS_KEY_ID }}
+      APNS_TEAM_ID: ${{ secrets.APNS_TEAM_ID }}
+      APNS_KEY_P8: ${{ secrets.APNS_KEY_P8 }}
       DISCORD_ALERT_WEBHOOK_URL: ${{ secrets.DISCORD_ALERT_WEBHOOK_URL }}
       GH_USAGE_ORG: ${{ vars.GH_USAGE_ORG }}
       UPTIMEKUMA_BASE_URL: ${{ vars.UPTIMEKUMA_BASE_URL }}
@@ -275,6 +281,9 @@ jobs:
           TYPESAFE_USAGE_URL: ${{ secrets.TYPESAFE_USAGE_URL }}
           WEB_PUSH_VAPID_PUBLIC_KEY: ${{ env.WEB_PUSH_VAPID_PUBLIC_KEY }}
           WEB_PUSH_VAPID_PRIVATE_KEY: ${{ env.WEB_PUSH_VAPID_PRIVATE_KEY }}
+          APNS_KEY_ID: ${{ env.APNS_KEY_ID }}
+          APNS_TEAM_ID: ${{ env.APNS_TEAM_ID }}
+          APNS_KEY_P8: ${{ env.APNS_KEY_P8 }}
         run: |
           set -euo pipefail
           # 従来 .env へ書いていた値を1つも落とさない（StatusHubは他アプリのログイン許可を判定する
@@ -289,6 +298,7 @@ jobs:
             SHARED_TOKEN_API_SECRET SHARED_TOKEN_WRITE_SECRET AIDE_WORKER_CONTROL_TOKEN ISSUE_DECK_URL
             TYPESAFE_USAGE_URL
             WEB_PUSH_VAPID_PUBLIC_KEY WEB_PUSH_VAPID_PRIVATE_KEY
+            APNS_KEY_ID APNS_TEAM_ID APNS_KEY_P8
           )
           # 空のまま書くと照合できないデプロイになるため、ここで止める
           if [ -z "${APP_COMMIT_SHA:-}" ]; then

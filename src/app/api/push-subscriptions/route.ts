@@ -10,8 +10,11 @@ import {
     listSubscriptions,
     removeSubscriptionOf,
     saveSubscription,
+    saveApnsDevice,
     sendPushTo,
+    type StoredSubscription,
 } from "@/lib/push/web-push"
+import { isApnsConfigured, isApnsEnvironment, parseDeviceToken } from "@/lib/push/apns"
 import { getIncidentSnapshot } from "@/lib/incidents/run"
 import { buildTestMessage } from "@/lib/incidents/messages"
 
@@ -24,6 +27,7 @@ import { buildTestMessage } from "@/lib/incidents/messages"
 
 /**
  * 通知ボタンを出すかと、購読に使う公開鍵。鍵が未設定なら publicKey は null。
+ * `apns` はiOSアプリ（#763）の通知を送れるか（APNsの認証情報が揃っているか）。
  * `?endpoint=` を付けると、その端末のホスト・監視の通知がオンかを `hostAlerts` で返す（#495。
  * 自分の購読か、持ち主が未記録の購読だけ。他の利用者の端末の設定は返さない）
  */
@@ -32,18 +36,21 @@ export async function GET(request: NextRequest) {
     if (response) return response
 
     const publicKey = isWebPushConfigured() ? getVapidPublicKey() : null
+    const apns = isApnsConfigured()
     const endpoint = request.nextUrl.searchParams.get("endpoint")
-    if (!endpoint) return NextResponse.json({ publicKey })
+    if (!endpoint) return NextResponse.json({ publicKey, apns })
 
     const target = (await listSubscriptions()).find((item) => item.endpoint === endpoint)
     const own = target && (!target.email || target.email === session.user.email)
-    return NextResponse.json({ publicKey, hostAlerts: own ? target.hostAlerts !== false && !!target.email : null,
+    return NextResponse.json({ publicKey, apns, hostAlerts: own ? target.hostAlerts !== false && !!target.email : null,
         loginAlerts: own ? (target.loginAlerts ?? "new") : null,
     })
 }
 
 /**
- * `{ subscription, confirm, hostAlerts, test }` — 端末を登録する。confirm が true なら確認の通知を1通送る
+ * `{ subscription, confirm, hostAlerts, test }` — 端末を登録する。
+ * iOSアプリ（#763）は `subscription` の代わりに `apns: { deviceToken, environment }` を送る
+ * （environment は開発ビルドなら sandbox、TestFlight・App Storeなら production）。confirm が true なら確認の通知を1通送る
  * （ボタンで通知をオンにしたときだけ。起動のたびの登録し直しでは送らない）。
  * `hostAlerts`（真偽値）を渡すと、この端末のホスト・監視の通知を切り替える（渡さなければ現状のまま）。
  * `loginAlerts`（always / new / off）は管理者の端末へのログイン通知（#516）。
@@ -57,10 +64,6 @@ export async function POST(request: NextRequest) {
     const rejected = rejectCrossSiteRequest(request)
     if (rejected) return rejected
 
-    if (!isWebPushConfigured()) {
-        return NextResponse.json({ error: "通知の鍵が設定されていません" }, { status: 503 })
-    }
-
     let payload: unknown
     try {
         payload = await request.json()
@@ -68,24 +71,43 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "JSONとして読めませんでした" }, { status: 400 })
     }
 
-    const { subscription, confirm, hostAlerts, loginAlerts, test } = (payload ?? {}) as Record<string, unknown>
-    if (!isPushSubscription(subscription)) {
-        return NextResponse.json({ error: "購読の形式が正しくありません" }, { status: 400 })
-    }
-
-    await saveSubscription(subscription, {
+    const { subscription, apns, confirm, hostAlerts, loginAlerts, test } = (payload ?? {}) as Record<string, unknown>
+    const owner = {
         email: session.user.email,
         hostAlerts: typeof hostAlerts === "boolean" ? hostAlerts : undefined,
         loginAlerts: isLoginAlertsMode(loginAlerts) ? loginAlerts : undefined,
-    })
+    }
+
+    let target: StoredSubscription
+    if (apns !== undefined) {
+        if (!isApnsConfigured()) {
+            return NextResponse.json({ error: "APNsの認証情報が設定されていません" }, { status: 503 })
+        }
+        const { deviceToken, environment, previousDeviceToken } = (apns ?? {}) as Record<string, unknown>
+        const token = parseDeviceToken(deviceToken)
+        const previous = previousDeviceToken === undefined ? undefined : parseDeviceToken(previousDeviceToken)
+        if (!token || !isApnsEnvironment(environment)) {
+            return NextResponse.json({ error: "端末トークンの形式が正しくありません" }, { status: 400 })
+        }
+        target = await saveApnsDevice(token, environment, owner, previous ?? undefined)
+    } else {
+        if (!isWebPushConfigured()) {
+            return NextResponse.json({ error: "通知の鍵が設定されていません" }, { status: 503 })
+        }
+        if (!isPushSubscription(subscription)) {
+            return NextResponse.json({ error: "購読の形式が正しくありません" }, { status: 400 })
+        }
+        await saveSubscription(subscription, owner)
+        target = { ...subscription, createdAt: "" }
+    }
 
     if (test === true) {
-        const delivered = await sendPushTo(subscription, buildTestMessage(await getIncidentSnapshot()))
+        const delivered = await sendPushTo(target, buildTestMessage(await getIncidentSnapshot()))
         return NextResponse.json({ ok: true, delivered }, { status: 201 })
     }
 
     if (confirm === true) {
-        const delivered = await sendPushTo(subscription, {
+        const delivered = await sendPushTo(target, {
             title: "通知をオンにしました",
             body: "AI利用枠が上限に近づいたときと、ホストの停止・再起動があったときに、アプリを閉じていてもこの端末へ通知します。",
             tag: "push-confirm",
