@@ -46,4 +46,10 @@ enum WidgetSessionStore {
     static func clear() {
         SecItemDelete(baseQuery as CFDictionary)
     }
+
+    /// 取得に使ったトークンがいまの保存値と同じときだけ消す。取得中にアプリが新しいトークンを保存していたら残す
+    static func clear(ifTokenIs token: String) {
+        guard load() == token else { return }
+        clear()
+    }
 }

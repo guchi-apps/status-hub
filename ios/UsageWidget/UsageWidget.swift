@@ -62,9 +62,14 @@ struct UsageProvider: TimelineProvider {
             return UsageEntry(date: now, state: .loaded(snapshot))
         } catch UsageAPIError.unauthorized {
             // 失効・取り消し。捨てておけば、アプリを開いたときに発行し直される
-            WidgetSessionStore.clear()
-            UsageSnapshotCache.clear()
-            return UsageEntry(date: now, state: .needsLogin)
+            // 取得中に新しいトークンが保存されていたら、それは消さない
+            WidgetSessionStore.clear(ifTokenIs: token)
+            if WidgetSessionStore.load() == nil {
+                UsageSnapshotCache.clear()
+                return UsageEntry(date: now, state: .needsLogin)
+            }
+            if let cached = UsageSnapshotCache.load() { return UsageEntry(date: now, state: .loaded(cached)) }
+            return UsageEntry(date: now, state: .unavailable)
         } catch {
             // 通信できないときは前回の値を出す（古ければ薄くなる）
             if let cached = UsageSnapshotCache.load() { return UsageEntry(date: now, state: .loaded(cached)) }

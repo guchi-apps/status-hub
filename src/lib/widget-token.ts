@@ -67,12 +67,18 @@ async function writeState(state: WidgetTokenState): Promise<void> {
     await fs.rename(tempFile, file)
 }
 
-/** ファイルへの read-modify-write を直列化する（PM2は1プロセスで動かしている） */
-let queue: Promise<unknown> = Promise.resolve()
+/**
+ * ファイルへの read-modify-write を直列化する（PM2は1プロセスで動かしている）。
+ * Next.js はルートごとにモジュールを別々に読み込むことがあるため、キューは `globalThis` に1つだけ持つ
+ */
+const QUEUE_KEY = Symbol.for("status-hub.widget-token.queue")
+type QueueHolder = { [QUEUE_KEY]?: Promise<unknown> }
 
 function serialize<T>(task: () => Promise<T>): Promise<T> {
+    const holder = globalThis as unknown as QueueHolder
+    const queue = holder[QUEUE_KEY] ?? Promise.resolve()
     const run = queue.then(task, task)
-    queue = run.catch(() => undefined)
+    holder[QUEUE_KEY] = run.catch(() => undefined)
     return run
 }
 
