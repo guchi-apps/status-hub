@@ -167,7 +167,8 @@ function isEnvironmentMismatch(outcome: ApnsOutcome): boolean {
 
 function apnsOrigin(environment: ApnsEnvironment): string {
     // 接続先の差し替えはテスト用（平文HTTP/2のスタブ）。本番の設定には出てこない
-    const override = process.env.APNS_ORIGIN_OVERRIDE
+    // 本番では無視する（誤って設定されても、プロバイダ認証トークンを別の宛先へ送らない）
+    const override = process.env.NODE_ENV === "production" ? undefined : process.env.APNS_ORIGIN_OVERRIDE
     if (override) return override
     return environment === "production" ? "https://api.push.apple.com" : "https://api.sandbox.push.apple.com"
 }
