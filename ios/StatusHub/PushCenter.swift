@@ -32,6 +32,9 @@ final class PushCenter {
         didSet { flushPendingPath() }
     }
 
+    /// 端末トークンを新しく受け取った（初回・変更）ときに呼ぶ。WebViewModelが状態の再同期をWebへ伝える
+    var onTokenChanged: (() -> Void)?
+
     private static let receivingEnabledKey = "pushReceivingEnabled"
 
     /// この端末で通知を受け取る設定か。OSの許可とは別の、利用者のオン・オフ。
@@ -107,8 +110,11 @@ final class PushCenter {
 
     fileprivate func didRegister(deviceToken data: Data) {
         let token = data.map { String(format: "%02x", $0) }.joined()
+        let changed = deviceToken != token
         deviceToken = token
         resumeWaiters(with: token)
+        // Webの初期化がトークンの到着より先に終わっていても、取り直して登録し直せるように知らせる
+        if changed { onTokenChanged?() }
     }
 
     fileprivate func didFailToRegister() {

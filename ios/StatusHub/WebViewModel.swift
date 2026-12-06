@@ -41,6 +41,7 @@ final class WebViewModel: NSObject, ObservableObject {
         webView.configuration.userContentController.addScriptMessageHandler(
             self, contentWorld: .page, name: PushCenter.messageHandlerName)
         PushCenter.shared.onOpenPath = { [weak self] in self?.loadAppPath($0) }
+        PushCenter.shared.onTokenChanged = { [weak self] in self?.notifyPushStateChanged() }
     }
 
     deinit {
