@@ -52,10 +52,14 @@ struct HostProvider: TimelineProvider {
             return HostWidgetEntry(date: now, state: .loaded(snapshot))
         } catch UsageAPIError.unauthorized {
             // 失効・取り消し。取得に使ったトークンがいまの保存値と同じときだけ捨てる
-            // （取得中にアプリが新しいトークンを保存していたら残す）
+            // （取得中にアプリが新しいトークンを保存していたら残し、「要ログイン」は出さない）
             WidgetSessionStore.clear(ifTokenIs: token)
-            HostSnapshotCache.clear()
-            return HostWidgetEntry(date: now, state: .needsLogin)
+            if WidgetSessionStore.load() == nil {
+                HostSnapshotCache.clear()
+                return HostWidgetEntry(date: now, state: .needsLogin)
+            }
+            if let cached = HostSnapshotCache.load() { return HostWidgetEntry(date: now, state: .loaded(cached)) }
+            return HostWidgetEntry(date: now, state: .unavailable)
         } catch {
             // 通信できないときは前回の値を出す（古ければ薄くなる）
             if let cached = HostSnapshotCache.load() { return HostWidgetEntry(date: now, state: .loaded(cached)) }

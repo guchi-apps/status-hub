@@ -46,7 +46,7 @@ StatusHubの通知（AI利用枠・ホスト停止/復旧/再起動・ログイ�
 
 - **ウィジェットはWebViewのログインCookieを読めない**ため、専用トークンで `GET /api/widget/usage` を呼ぶ。トークンはログイン済みの画面が
   `POST /api/widget/token` で発行し、`statusHubWidget` メッセージハンドラ（`StatusHub/WidgetBridge.swift`）経由で共有Keychainへ保存される
-  （`src/components/widget-token-sync.tsx`。アプリを開くたびに、Keychainに無ければ発行する）。**このトークンで読めるのは使用状況だけ**
+  （`src/components/widget-token-sync.tsx`。アプリを開くたびに、Keychainに無ければ発行する）。**このトークンで読めるのは使用状況（`/api/widget/usage`）とホスト名・使用率（`/api/widget/hosts`）だけ**
 - ウィジェットが401を受けたらトークンを捨て、「StatusHubを開くと表示されます」と出す。アプリを開けば発行し直される
 - 取り消しは `.data/widget-tokens.json`（SHA-256のハッシュだけを持つ）から該当行を消す。持ち主が共通アクセス設定で許可を外されたときも読めなくなる
 - タップで `statushub://usage`（`Config/StatusHub-Info.plist` のURLスキーム）→ `/?tab=usage` を開く

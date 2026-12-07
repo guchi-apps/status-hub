@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic"
 
 /**
  * iOSアプリのウィジェット用トークンを発行する（#778）。ログインしたアプリの画面（WKWebView）が呼び、
- * 応答のトークンをSwiftが共有Keychainへ置く。読める範囲は `GET /api/widget/usage` だけ。
+ * 応答のトークンをSwiftが共有Keychainへ置く。読める範囲は `GET /api/widget/usage` と `GET /api/widget/hosts` だけ。
  * セッションで受けるため、認証の直後にCSRF対策を通す。
  */
 export async function POST(request: NextRequest) {

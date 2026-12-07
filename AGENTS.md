@@ -438,6 +438,8 @@ ChatGPTの5時間枠は対象外（Issueの指定）。
   #297の調査では本番のpm2ログから何も取れなかったため、ログ（`[ai-usage-alerts] … N台へ送信`）には頼らず
   こちらと `.data/ai-usage-windows.json`（枠ごとの最大使用率）を突き合わせる。**送信は `urgency: high`** で、
   iPhoneで配信を後回しにされないようにしている
+- **ブラウザ・PWAで通知を止めたことは端末に残す**（#806。`src/lib/push/web-push-opt-out.ts` の localStorage）。許可はページから
+  取り消せないため、起動時の登録し直しはこの記録が無い端末だけに行う。解くのは「通知をオンにする」の登録が成功したときだけ
 - **`public/sw.js` は `src/proxy.ts` の matcher から外してある。** Service Workerのスクリプト取得が
   ログイン画面へリダイレクトされると、ブラウザは登録を失敗させる
 - iPhone・iPadはホーム画面に追加したアプリからしか受け取れない（iOS 16.4以上）。Safariのタブでは
@@ -601,9 +603,10 @@ ChatGPTの5時間枠は対象外（Issueの指定）。
 
 詳細は [ios/README.md](./ios/README.md) の「ウィジェット」。守ること:
 
-- **読み取りAPI `GET /api/widget/usage` の認証は、`POST /api/widget/token` で発行した専用トークンだけ。** `OPS_API_TOKEN`・`PI_PANEL_TOKEN` を通さない・流用しない。
-  `/api/widget/usage` だけを `PUBLIC_PATH_PREFIXES` に載せ、`/api/widget/token`（セッション＋`rejectCrossSiteRequest`）は載せない
-- トークンは**ハッシュだけを `.data/widget-tokens.json` に持つ**（平文は発行時の1回だけ返す）。応答は使用率・リセット時刻・枠の長さだけで、金額・クレジット・履歴を足さない。
+- **読み取りAPI `GET /api/widget/usage`・`GET /api/widget/hosts`（#784）の認証は、`POST /api/widget/token` で発行した専用トークンだけ。** `OPS_API_TOKEN`・`PI_PANEL_TOKEN` を通さない・流用しない。
+  この2つの読み取りAPIだけを `PUBLIC_PATH_PREFIXES` に載せ、`/api/widget/token`（セッション＋`rejectCrossSiteRequest`）は載せない
+- トークンは**ハッシュだけを `.data/widget-tokens.json` に持つ**（平文は発行時の1回だけ返す）。usage の応答は使用率・リセット時刻・枠の長さだけで、金額・クレジット・履歴を足さない。
+  hosts の応答はホストの名前・稼働状態・使用率だけで、パス・プロセス・サービスを足さない。
   トークンの持ち主が共通アクセス設定で許可を外されたら、残っていても読めなくする
 - **枠は4つ（Claude・ChatGPTの5時間・週間）。** 選び方は `pi-ai-quota.ts` の `findWindow`（`windowSeconds` と `note`）を共有し、`label` で拾わない。ChatGPTの5時間枠はPi向けでは対象外だが、ここでは出す
 - トークンの受け渡しは通知と同じ分担: Web（`widget-token-sync.tsx`）がCookie・CSRFヘッダ付きで発行し、Swift（`WidgetBridge.swift`）は共有Keychainへ保存するだけ。

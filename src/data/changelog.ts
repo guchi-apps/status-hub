@@ -14,6 +14,13 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.70.1",
+        date: "2026-12-07",
+        changes: [
+            "ブラウザやホーム画面アプリで通知を止めたのに、アプリを開き直すと通知が自動で登録し直されてしまう不具合を直しました。ウィジェットまわりの細かな不具合も修正しています。",
+        ],
+    },
+    {
         version: "0.70.0",
         date: "2026-12-07",
         changes: [

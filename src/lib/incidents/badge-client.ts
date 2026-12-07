@@ -60,14 +60,19 @@ type BadgeNavigator = Navigator & {
     clearAppBadge?: () => Promise<void>
 }
 
-/** この端末のバッジの基準。保存が無い・読めないときは既定（すべて） */
-export async function readBadgeMode(): Promise<BadgeMode> {
+/** この端末に残っているバッジの基準。保存が無い・読めないときは undefined */
+export async function readStoredBadgeMode(): Promise<BadgeMode | undefined> {
     try {
         const value = await readValue(MODE_KEY)
-        return isBadgeMode(value) ? value : DEFAULT_BADGE_MODE
+        return isBadgeMode(value) ? value : undefined
     } catch {
-        return DEFAULT_BADGE_MODE
+        return undefined
     }
+}
+
+/** この端末のバッジの基準。保存が無い・読めないときは既定（すべて） */
+export async function readBadgeMode(): Promise<BadgeMode> {
+    return (await readStoredBadgeMode()) ?? DEFAULT_BADGE_MODE
 }
 
 /** サーバーから読んだ・選び直した基準を端末に残し、変わっていればバッジを合わせ直させる */
