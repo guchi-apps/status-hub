@@ -83,11 +83,15 @@ final class WebViewModel: NSObject, ObservableObject {
         load(url)
     }
 
-    /// ウィジェットのタップ（`statushub://usage`。`WidgetConfig.openURL`）で、利用枠の画面を開く。
+    /// ウィジェットのタップ（`statushub://usage`・`statushub://hosts`。`WidgetConfig`）で、利用枠・ホストの画面を開く。
     /// 認証シートの戻り先（`statushub://auth-callback`）など、ほかのURLは無視する
     func openWidgetURL(_ url: URL) {
-        guard url.scheme == AppConfig.authCallbackScheme, url.host == "usage" else { return }
-        loadAppPath("/?tab=usage")
+        guard url.scheme == AppConfig.authCallbackScheme else { return }
+        switch url.host {
+        case "usage": loadAppPath("/?tab=usage")
+        case "hosts": loadAppPath("/?tab=hosts")
+        default: return
+        }
     }
 
     /// Webの「通知」行へ「状態を取り直して」と伝える（前面への復帰・設定アプリから戻ったとき）
@@ -384,6 +388,14 @@ extension WebViewModel: WKScriptMessageHandlerWithReply {
             case "openSettings":
                 if let url = URL(string: UIApplication.openSettingsURLString) { _ = await UIApplication.shared.open(url) }
                 reply.send(nil)
+            case "setBadge":
+                // 画面が数えた件数（端末が選んだ基準。#798）にアイコンのバッジを合わせる
+                if let count = body["count"] as? Int, count >= 0 {
+                    await PushCenter.shared.setBadge(count)
+                    reply.send(nil)
+                } else {
+                    reply.fail("invalid")
+                }
             default:
                 reply.fail("unsupported")
             }

@@ -1,12 +1,13 @@
 "use client"
 
 import { useCallback, useEffect, useRef } from "react"
-import { applyIncidentBadge } from "@/lib/incidents/badge-client"
+import { applyIncidentBadge, BADGE_MODE_CHANGED_EVENT } from "@/lib/incidents/badge-client"
 import type { IncidentSnapshot } from "@/lib/incidents/types"
 
 /**
  * PWAアイコンのバッジを、サーバーが定期処理で計算した未解消エラーの件数（`GET /api/incidents`）に
  * 合わせ続ける（#495）。画面には何も出さない（ヘッダーのボタンと一覧は#559で削除した）。
+ * 件数は端末が選んだ基準（#798）で数え、基準が変わったらすぐ合わせ直す。
  */
 
 const POLL_MS = 60_000
@@ -33,7 +34,10 @@ export function useIncidentBadgeSync(): void {
         }
         document.addEventListener("visibilitychange", onVisible)
         window.addEventListener("online", onVisible)
+        const onModeChanged = () => void sync()
+        window.addEventListener(BADGE_MODE_CHANGED_EVENT, onModeChanged)
         return () => {
+            window.removeEventListener(BADGE_MODE_CHANGED_EVENT, onModeChanged)
             window.clearInterval(timer)
             document.removeEventListener("visibilitychange", onVisible)
             window.removeEventListener("online", onVisible)

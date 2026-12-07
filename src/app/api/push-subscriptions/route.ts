@@ -17,6 +17,7 @@ import {
 import { isApnsConfigured, isApnsEnvironment, parseDeviceToken } from "@/lib/push/apns"
 import { getIncidentSnapshot } from "@/lib/incidents/run"
 import { buildTestMessage } from "@/lib/incidents/messages"
+import { countForBadge, DEFAULT_BADGE_MODE, isBadgeMode } from "@/lib/incidents/badge-mode"
 
 /**
  * AI利用枠のプッシュ通知（#263）を受け取る端末の登録。
@@ -29,7 +30,8 @@ import { buildTestMessage } from "@/lib/incidents/messages"
  * 通知ボタンを出すかと、購読に使う公開鍵。鍵が未設定なら publicKey は null。
  * `apns` はiOSアプリ（#763）の通知を送れるか（APNsの認証情報が揃っているか）。
  * `?endpoint=` を付けると、その端末のホスト・監視の通知がオンかを `hostAlerts` で返す（#495。
- * 自分の購読か、持ち主が未記録の購読だけ。他の利用者の端末の設定は返さない）
+ * 自分の購読か、持ち主が未記録の購読だけ。他の利用者の端末の設定は返さない）。
+ * `badgeMode` はホーム画面のバッジに出す件数の基準（#798。未設定は `all`）
  */
 export async function GET(request: NextRequest) {
     const { session, response } = await requireSessionForApi()
@@ -44,6 +46,7 @@ export async function GET(request: NextRequest) {
     const own = target && (!target.email || target.email === session.user.email)
     return NextResponse.json({ publicKey, apns, hostAlerts: own ? target.hostAlerts !== false && !!target.email : null,
         loginAlerts: own ? (target.loginAlerts ?? "new") : null,
+        badgeMode: own ? (target.badgeMode ?? DEFAULT_BADGE_MODE) : null,
     })
 }
 
@@ -54,6 +57,7 @@ export async function GET(request: NextRequest) {
  * （ボタンで通知をオンにしたときだけ。起動のたびの登録し直しでは送らない）。
  * `hostAlerts`（真偽値）を渡すと、この端末のホスト・監視の通知を切り替える（渡さなければ現状のまま）。
  * `loginAlerts`（always / new / off）は管理者の端末へのログイン通知（#516）。
+ * `badgeMode`（all / host-and-site / host / off）はホーム画面のバッジに出す件数の基準（#798）。
  * test が true なら、この端末だけへホスト通知のテストを送る。
  * 登録した端末は、ログインしている利用者のものとして記録する。
  */
@@ -71,11 +75,15 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "JSONとして読めませんでした" }, { status: 400 })
     }
 
-    const { subscription, apns, confirm, hostAlerts, loginAlerts, test } = (payload ?? {}) as Record<string, unknown>
+    const { subscription, apns, confirm, hostAlerts, loginAlerts, badgeMode, test } = (payload ?? {}) as Record<
+        string,
+        unknown
+    >
     const owner = {
         email: session.user.email,
         hostAlerts: typeof hostAlerts === "boolean" ? hostAlerts : undefined,
         loginAlerts: isLoginAlertsMode(loginAlerts) ? loginAlerts : undefined,
+        badgeMode: isBadgeMode(badgeMode) ? badgeMode : undefined,
     }
 
     let target: StoredSubscription
@@ -98,11 +106,15 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: "購読の形式が正しくありません" }, { status: 400 })
         }
         await saveSubscription(subscription, owner)
-        target = { ...subscription, createdAt: "" }
+        const saved = (await listSubscriptions()).find((item) => item.endpoint === subscription.endpoint)
+        target = saved ?? { ...subscription, createdAt: "" }
     }
 
     if (test === true) {
-        const delivered = await sendPushTo(target, buildTestMessage(await getIncidentSnapshot()))
+        // バッジの件数は、この端末が選んだ基準で数える（#798）
+        const snapshot = await getIncidentSnapshot()
+        const count = countForBadge(snapshot.incidents, target.badgeMode)
+        const delivered = await sendPushTo(target, buildTestMessage({ count, seq: snapshot.seq }))
         return NextResponse.json({ ok: true, delivered }, { status: 201 })
     }
 

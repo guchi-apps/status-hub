@@ -74,6 +74,16 @@ function getDisplayOrder(): string[] {
         .filter(Boolean)
 }
 
+/** 画面と同じ並び（`HOST_STATS_ORDER`）に並べ替えた新しい配列を返す。iOSウィジェット（#784）も共有する */
+export function sortHostsByDisplayOrder<T extends { id: string }>(hosts: T[]): T[] {
+    const order = getDisplayOrder()
+    const rank = (id: string) => {
+        const index = order.indexOf(id)
+        return index === -1 ? order.length : index
+    }
+    return [...hosts].sort((a, b) => rank(a.id) - rank(b.id) || a.id.localeCompare(b.id))
+}
+
 /**
  * ファイルへの読み書きを直列化する。
  * PM2 は fork モード1プロセスで動かしているため、プロセス内の直列化で足りる。
@@ -323,15 +333,7 @@ export async function getHostStatsView(): Promise<HostStatsView> {
         ids.map((id) => readHostView(id, cutoffSeconds, offlineAfterSeconds))
     )
 
-    const order = getDisplayOrder()
-    const rank = (id: string) => {
-        const index = order.indexOf(id)
-        return index === -1 ? order.length : index
-    }
-
-    const hosts = views
-        .filter((view): view is HostStatsHostView => view !== null)
-        .sort((a, b) => rank(a.id) - rank(b.id) || a.id.localeCompare(b.id))
+    const hosts = sortHostsByDisplayOrder(views.filter((view): view is HostStatsHostView => view !== null))
 
     return { hosts, offlineAfterSeconds, historyHours }
 }

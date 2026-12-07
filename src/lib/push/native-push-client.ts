@@ -31,7 +31,7 @@ export interface NativePushStatus {
     previousToken?: string | null
 }
 
-type Handler = { postMessage(message: { action: string }): Promise<unknown> }
+type Handler = { postMessage(message: { action: string; count?: number }): Promise<unknown> }
 
 function handler(): Handler | null {
     if (typeof window === "undefined") return null
@@ -44,10 +44,13 @@ export function hasNativePushBridge(): boolean {
     return handler() !== null
 }
 
-async function call<T>(action: "status" | "enable" | "disable" | "openSettings"): Promise<T> {
+async function call<T>(
+    action: "status" | "enable" | "disable" | "openSettings" | "setBadge",
+    extra: { count?: number } = {}
+): Promise<T> {
     const target = handler()
     if (!target) throw new Error("アプリ本体と通信できませんでした。アプリを更新してください")
-    return (await target.postMessage({ action })) as T
+    return (await target.postMessage({ action, ...extra })) as T
 }
 
 export const nativePushBridge = {
@@ -58,6 +61,11 @@ export const nativePushBridge = {
     disable: () => call<NativePushStatus>("disable"),
     /** 設定アプリのこのアプリの画面を開く（拒否した通知を許可し直すため） */
     openSettings: () => call<void>("openSettings"),
+    /**
+     * アイコンのバッジを件数に合わせる（#798。0なら消す）。受け取りがオフの端末では常に消す。
+     * 対応前のビルドは "unsupported" で失敗するので、呼び出し側で無視する
+     */
+    setBadge: (count: number) => call<void>("setBadge", { count: Math.max(0, Math.floor(count)) }),
 }
 
 export function nativePushEndpoint(token: string): string {

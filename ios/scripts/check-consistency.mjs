@@ -136,7 +136,13 @@ export function checkConsistency() {
   if (!read("ios/Config/StatusHub-Info.plist").includes("<string>statushub</string>")) {
     problems.push("StatusHub-Info.plist に URLスキーム statushub がありません（ウィジェットのタップでアプリが開けません）");
   }
-  if (!widgetSession.includes('"statushub://usage"') || !read("ios/StatusHub/WebViewModel.swift").includes('url.host == "usage"')) {
+  if (!read("ios/Shared/HostSnapshot.swift").includes('"api/widget/hosts"') || !publicPaths.includes('"/api/widget/hosts"')) {
+    problems.push("ホスト状況ウィジェットの読み取りAPI（api/widget/hosts）が Swift と public-paths.ts で揃っていません");
+  }
+  if (!widgetSession.includes('"statushub://hosts"') || !read("ios/StatusHub/WebViewModel.swift").includes('case "hosts"')) {
+    problems.push("ホスト状況ウィジェットのタップ先（statushub://hosts）をアプリが受けていません");
+  }
+  if (!widgetSession.includes('"statushub://usage"') || !read("ios/StatusHub/WebViewModel.swift").includes('case "usage"')) {
     problems.push("ウィジェットのタップ先（statushub://usage）をアプリが受けていません");
   }
 

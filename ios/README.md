@@ -53,6 +53,9 @@ StatusHubの通知（AI利用枠・ホスト停止/復旧/再起動・ログイ�
 - 表示のビュー（`UsageWidget/UsageWidgetViews.swift`）は `@main` のある `UsageWidget.swift` と別ファイル。issue-deckの「iOS拡張」画面が実描画を取り込むため、
   `SnapshotTests`（`StatusHubSnapshotTests`・共有スキーム `StatusHubSnapshots`）と `scripts/render-widget-snapshots.sh` がある（取り決めは issue-deck の `docs/ios-app.md`）。
   **表示のファイルはウィジェットと同じディレクトリに置く**
+- **ホスト状況ウィジェット（#784）** は同じ拡張の2つ目のウィジェットで、大サイズ（4×4）だけ。4ホスト×CPU・MEMORY・SWAP・DISKの16個を、
+  `GET /api/widget/hosts`（`src/lib/widget-hosts.ts`。同じウィジェット用トークンで読む）から出す。色の基準・Swapのメモリ圧迫の扱いはWeb版と同じ。
+  応答が途絶えたホストは行ごと薄くして「停止 N分前」を添え、タップで `statushub://hosts` → `/?tab=hosts` を開く。取得は15分間隔（目安）
 - 拡張の署名: 拡張のApp ID（`com.gucchii.statushub.UsageWidget`）をDeveloperサイトで登録し、**アプリ本体と拡張の両方にKeychain共有を有効にする**
   （クラウド署名ではApp IDを作れない。登録前にmainへ入るとTestFlight配布が署名で失敗する）
 
