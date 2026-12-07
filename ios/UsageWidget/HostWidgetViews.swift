@@ -33,7 +33,7 @@ extension HostSnapshot {
         }
         return HostSnapshot(
             hosts: [
-                host("vps", "VPS", "x162-43-74-7", [4, 75, 64, 55]),
+                host("vps", "VPS", "vps", [4, 75, 64, 55]),
                 host("subpc", "DeskMini", "subpc", [1, 33, 13, 73]),
                 host("macmini", "Mac mini", "guchinoMac-mini", [19, 61, 85, 6], pressure: .normal),
                 host("pi0w", "Pi Zero W", "pi0w", [23, 31, 12, 69]),

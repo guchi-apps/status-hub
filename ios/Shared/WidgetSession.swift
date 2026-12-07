@@ -15,7 +15,7 @@ enum WidgetConfig {
 
 /// ウィジェット用トークンのKeychain置き場。ログイン済みのアプリ本体が `POST /api/widget/token` で発行したものを
 /// Webの画面が受け取り、`statusHubWidget` メッセージハンドラ経由でここへ保存する。
-/// **このトークンで読めるのは `GET /api/widget/usage` だけ**で、アプリのログインCookieや他のAPIには届かない。
+/// **このトークンで読めるのは `GET /api/widget/usage` と `GET /api/widget/hosts` だけ**で、アプリのログインCookieや他のAPIには届かない。
 /// 共有はKeychainアクセスグループ（`Config/*.entitlements` の先頭の項目）で行い、App Groupは使わない
 enum WidgetSessionStore {
     private static let service = "com.gucchii.statushub.widget-token"

@@ -3,11 +3,11 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 /**
- * iOSアプリのウィジェット（`ios/UsageWidget/`。#778）が使用状況を読むための専用トークン。
+ * iOSアプリのウィジェット（`ios/UsageWidget/`。#778）が使用状況とホストの状況を読むための専用トークン。
  *
  * ウィジェットはWebViewのログインCookieを読めないため、ログイン済みのアプリが `POST /api/widget/token` で
- * 発行したトークンを共有Keychainへ置き、ウィジェットは `GET /api/widget/usage` をBearerで呼ぶ。
- * **読めるのは使用状況（`widget-usage.ts`）だけ**で、`OPS_API_TOKEN`・`PI_PANEL_TOKEN` とは別。
+ * 発行したトークンを共有Keychainへ置き、ウィジェットは `GET /api/widget/usage`・`GET /api/widget/hosts` をBearerで呼ぶ。
+ * **読めるのはこの2つ（使用状況＝`widget-usage.ts`、ホスト名と使用率＝`widget-hosts.ts`）だけ**で、`OPS_API_TOKEN`・`PI_PANEL_TOKEN` とは別。
  * 平文は発行時に1度だけ返し、ファイルにはSHA-256のハッシュだけを持つ（ファイルが漏れても使えない）。
  * 取り消しはファイルの該当行を消すか、持ち主が許可を外されたとき（`usage` 側で都度判定）に効く。
  */
