@@ -13,6 +13,7 @@ import {
     nativePushEndpoint,
     type NativePushStatus,
 } from "@/lib/push/native-push-client"
+import { isWebPushStopped, setWebPushStopped } from "@/lib/push/web-push-opt-out"
 import type { LoginAlertsMode } from "@/lib/push/web-push"
 import { BADGE_MODE_OPTIONS, countForBadge, DEFAULT_BADGE_MODE, type BadgeMode } from "@/lib/incidents/badge-mode"
 import { readStoredBadgeMode, saveBadgeMode } from "@/lib/incidents/badge-client"
@@ -235,7 +236,8 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
     )
 
     // 鍵の有無を確かめ、Service Workerを登録する。すでに許可済みの端末は、サーバー側の記録が
-    // 消えていても届くよう、起動のたびに購読を登録し直す（確認の通知は送らない）
+    // 消えていても届くよう、起動のたびに購読を登録し直す（確認の通知は送らない）。
+    // この端末で通知を止めていれば登録し直さない（#806）
     useEffect(() => {
         let cancelled = false
 
@@ -266,7 +268,13 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
 
             await navigator.serviceWorker.register(SERVICE_WORKER_PATH)
             const permission = Notification.permission
-            if (permission === "granted") {
+            const stopped = isWebPushStopped()
+            if (stopped) {
+                // 停止のときに解除しきれなかった購読が残っていれば、ここで解除する
+                const registration = await navigator.serviceWorker.ready
+                const leftover = await registration.pushManager.getSubscription()
+                await leftover?.unsubscribe().catch(() => false)
+            } else if (permission === "granted") {
                 const subscription = await subscribe(key)
                 const target: DeviceTarget = { kind: "web", subscription }
                 await postDevice(target, false)
@@ -274,7 +282,8 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
             }
             if (cancelled) return
 
-            setState(permission)
+            // 止めた端末は、許可が残っていても「オフ」
+            setState(stopped && permission === "granted" ? "default" : permission)
             setPublicKey(key)
             setReady(true)
         }
@@ -324,6 +333,7 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
                 setError("サーバーへの登録に失敗しました。時間をおいてもう一度押してください。")
                 return
             }
+            if (!native) setWebPushStopped(false)
             // 画面に残る止める前の設定を、サーバーの記録に揃える
             await applySettings(target)
             setState("granted")
@@ -442,9 +452,12 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
                         return
                     }
                 }
-                // アプリは「受け取らない設定」を端末に残す（OSの許可はそのままなので、起動時に登録し直さないように）
+                // 「受け取らない設定」を端末に残す（OS・ブラウザの許可はそのままなので、起動時に登録し直さないように）
                 if (native) await nativePushBridge.disable()
-                else if (target?.kind === "web") await target.subscription.unsubscribe()
+                else {
+                    setWebPushStopped(true)
+                    if (target?.kind === "web") await target.subscription.unsubscribe()
+                }
                 // 許可そのものはページから取り消せないため、次に押したときは確認なしで登録し直す
                 setState("default")
             })

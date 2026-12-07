@@ -438,6 +438,8 @@ ChatGPTの5時間枠は対象外（Issueの指定）。
   #297の調査では本番のpm2ログから何も取れなかったため、ログ（`[ai-usage-alerts] … N台へ送信`）には頼らず
   こちらと `.data/ai-usage-windows.json`（枠ごとの最大使用率）を突き合わせる。**送信は `urgency: high`** で、
   iPhoneで配信を後回しにされないようにしている
+- **ブラウザ・PWAで通知を止めたことは端末に残す**（#806。`src/lib/push/web-push-opt-out.ts` の localStorage）。許可はページから
+  取り消せないため、起動時の登録し直しはこの記録が無い端末だけに行う。解くのは「通知をオンにする」の登録が成功したときだけ
 - **`public/sw.js` は `src/proxy.ts` の matcher から外してある。** Service Workerのスクリプト取得が
   ログイン画面へリダイレクトされると、ブラウザは登録を失敗させる
 - iPhone・iPadはホーム画面に追加したアプリからしか受け取れない（iOS 16.4以上）。Safariのタブでは
