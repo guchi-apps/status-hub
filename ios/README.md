@@ -20,7 +20,7 @@
 | 変えたもの | Web/PWA | iOSアプリ |
 |---|---|---|
 | 画面・機能・サーバー（`src/`） | mainへマージ → 自動デプロイ | 何もしなくてよい（次に開いたとき新しい画面が出る） |
-| アプリの殻（`ios/StatusHub/`・`ios/StatusHub.xcodeproj/`） | 影響なし | Xcodeで入れ直す／TestFlightへ新しいビルドを上げる |
+| アプリの殻・ウィジェット（`ios/StatusHub/`・`ios/StatusHub.xcodeproj/`・`ios/UsageWidget/`・`ios/Shared/`・`ios/Config/`） | 影響なし | Xcodeで入れ直す／TestFlightへ新しいビルドを上げる |
 
 TestFlightへは、本番デプロイの成功後に Actions（`ios-testflight.yml`）が自動配布します（下の「TestFlight で配布する」）。
 
@@ -73,7 +73,7 @@ subpcからSwiftのコンパイルだけを確かめるときは、issue-deckの
 ## TestFlight で配布する
 
 本番デプロイ（`Deploy to Production`）が成功すると `.github/workflows/ios-testflight-trigger.yml` が `ios-testflight.yml` を起動し、
-**iOSの配布物（`ios/StatusHub/`・`ios/StatusHub.xcodeproj/`）に変更があるときだけ**配る（#771）。Web側だけの変更ではスキップされ、理由が実行結果のサマリーに出る。
+**iOSの配布物（`ios/StatusHub/`・`ios/StatusHub.xcodeproj/`・`ios/UsageWidget/`・`ios/Shared/`・`ios/Config/`）に変更があるときだけ**配る（#771）。Web側だけの変更ではスキップされ、理由が実行結果のサマリーに出る。
 段階ごとに別ジョブ・別ステップで、成否が分かれて見える。
 
 `判定（detect）→ 署名・ビルド・アップロード（build）→ 処理待ち・内部グループ配布（testflight）`
