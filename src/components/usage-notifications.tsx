@@ -15,7 +15,7 @@ import {
 } from "@/lib/push/native-push-client"
 import type { LoginAlertsMode } from "@/lib/push/web-push"
 import { BADGE_MODE_OPTIONS, countForBadge, DEFAULT_BADGE_MODE, type BadgeMode } from "@/lib/incidents/badge-mode"
-import { saveBadgeMode } from "@/lib/incidents/badge-client"
+import { readStoredBadgeMode, saveBadgeMode } from "@/lib/incidents/badge-client"
 import type { IncidentSnapshot } from "@/lib/incidents/types"
 import { cn } from "@/lib/utils"
 
@@ -318,11 +318,14 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
                 target = { kind: "web", subscription: await subscribe(publicKey) }
             }
 
-            if (!(await postDevice(target, true)).ok) {
+            // 通知を止めるとサーバーの記録は消える。端末に残るバッジの基準を送り直して引き継ぐ
+            const storedBadgeMode = await readStoredBadgeMode()
+            if (!(await postDevice(target, true, { badgeMode: storedBadgeMode })).ok) {
                 setError("サーバーへの登録に失敗しました。時間をおいてもう一度押してください。")
                 return
             }
-            setHostAlerts(true)
+            // 画面に残る止める前の設定を、サーバーの記録に揃える
+            await applySettings(target)
             setState("granted")
         } catch (reason) {
             console.error("通知をオンにできませんでした:", reason)
@@ -330,7 +333,7 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
         } finally {
             setBusy(false)
         }
-    }, [native, publicKey])
+    }, [applySettings, native, publicKey])
 
     const toggleHostAlerts = useCallback(async () => {
         setBusy(true)
@@ -599,7 +602,7 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
                 </>
             )}
             {testResult && <p className="text-muted-foreground">{testResult}</p>}
-            {state !== "unsupported" && state !== "denied" && <BadgeNotes native={native} />}
+            {state === "granted" && <BadgeNotes native={native} />}
             {error && <p className="text-destructive">{error}</p>}
                 </NotificationSettingsModal>
             )}
@@ -763,7 +766,7 @@ function BadgeNotes({ native }: { native: boolean }) {
             {native
                 ? "アプリのアイコンには、「ホーム画面のバッジ」で選んだ基準の未解消エラーの件数を、通知が届いたときとアプリを開いたときに表示します。"
                 : "ホーム画面のアイコンには、「ホーム画面のバッジ」で選んだ基準の未解消エラーの件数を表示します（iOS 16.4以降のホーム画面に追加したアプリ）。"}
-            通知やバッジは端末の設定でオフにされていると出ません。その場合も、画面右上のボタンから件数と一覧を確認できます。
+            通知やバッジは端末の設定でオフにされていると出ません。
         </p>
     )
 }
