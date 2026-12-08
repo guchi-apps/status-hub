@@ -269,6 +269,7 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
             await navigator.serviceWorker.register(SERVICE_WORKER_PATH)
             const permission = Notification.permission
             const stopped = isWebPushStopped()
+            let registerFailed = false
             if (stopped) {
                 // 停止のときに解除しきれなかった購読が残っていれば、ここで解除する
                 const registration = await navigator.serviceWorker.ready
@@ -277,13 +278,15 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
             } else if (permission === "granted") {
                 const subscription = await subscribe(key)
                 const target: DeviceTarget = { kind: "web", subscription }
-                await postDevice(target, false)
-                await applySettings(target)
+                // 登録に失敗した端末を「オン」と出さない（アプリ版の syncNative と同じ。#816）
+                registerFailed = !(await postDevice(target, false).catch(() => ({ ok: false }))).ok
+                if (!registerFailed) await applySettings(target)
             }
             if (cancelled) return
 
-            // 止めた端末は、許可が残っていても「オフ」
-            setState(stopped && permission === "granted" ? "default" : permission)
+            // 止めた端末・登録できなかった端末は、許可が残っていても「オフ」
+            setState((stopped && permission === "granted") || registerFailed ? "default" : permission)
+            if (registerFailed) setError("サーバーへの登録に失敗しました。通知をオンにし直してください。")
             setPublicKey(key)
             setReady(true)
         }

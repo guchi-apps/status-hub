@@ -10,6 +10,7 @@ import {
     CLOUDFLARE_DAILY_METRICS,
     CLOUDFLARE_STORAGE_LIMIT_BYTES,
     CLOUDFLARE_WARN_PERCENT,
+    cloudflarePeakNote,
     dayPeak,
     formatCloudflareDate,
     formatCloudflarePercent,
@@ -312,7 +313,7 @@ export function CloudflareUsageCompact({ snapshot }: { snapshot: CloudflareUsage
         return <p className="text-[11px] text-muted-foreground">{snapshot.message}</p>
     }
 
-    const { today, max } = summarizeCloudflare(snapshot)
+    const { today, max, partial } = summarizeCloudflare(snapshot)
     const rows = [
         { label: "今日", peak: today, note: today?.label },
         {
@@ -331,7 +332,7 @@ export function CloudflareUsageCompact({ snapshot }: { snapshot: CloudflareUsage
                         label={label}
                         usedPercent={Math.min(100, peak.percent)}
                         valueText={formatCloudflarePercent(peak.percent)}
-                        usedText={peak.percent > 0 ? note : "使用なし"}
+                        usedText={cloudflarePeakNote(peak.percent, note, partial)}
                     />
                 ) : (
                     <p key={label} className="text-[11px] text-destructive">
