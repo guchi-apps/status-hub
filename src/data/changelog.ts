@@ -14,6 +14,13 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.71.2",
+        date: "2026-12-08",
+        changes: [
+            "通知の再登録に失敗しても、実際には通知が届く端末を「オフ」と表示しないようにしました。サーバーに接続できず状態を確認できないときは「確認できません」と表示し、通知を止める操作や登録し直す操作を選べます。",
+        ],
+    },
+    {
         version: "0.71.1",
         date: "2026-12-08",
         changes: [
