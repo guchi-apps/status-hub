@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { buildCloudflareSnapshot, historyDates } from "@/lib/cloudflare-usage"
-import { nextCloudflareReset, summarizeCloudflare } from "@/lib/cloudflare-usage-format"
+import { cloudflarePeakNote, nextCloudflareReset, summarizeCloudflare } from "@/lib/cloudflare-usage-format"
 
 const CONFIG = { token: "t", accountId: "a" }
 
@@ -126,4 +126,10 @@ test("認証エラーはエラーにして、権限不足と分かるように�
 
 test("設定が無ければ未設定", async () => {
     assert.equal((await buildCloudflareSnapshot(null, NOW)).status, "unconfigured")
+})
+
+test("取れていない項目があるときは、0%でも「使用なし」と出さない", () => {
+    assert.equal(cloudflarePeakNote(0, "DO リクエスト", true), "一部 取得不可")
+    assert.equal(cloudflarePeakNote(0, "DO リクエスト", false), "使用なし")
+    assert.equal(cloudflarePeakNote(3, "DO リクエスト", true), "DO リクエスト")
 })

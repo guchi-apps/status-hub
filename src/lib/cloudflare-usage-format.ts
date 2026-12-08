@@ -99,6 +99,16 @@ export function summarizeCloudflare(snapshot: CloudflareUsageSnapshot): Cloudfla
     return { today, max, overDays, partial, verdict }
 }
 
+/** 概要カードの補足。0%でも取れていない項目があれば「使用なし」と言い切らない（#816） */
+export function cloudflarePeakNote(
+    percent: number,
+    note: string | undefined,
+    partial: boolean
+): string | undefined {
+    if (percent > 0) return note
+    return partial ? "一部 取得不可" : "使用なし"
+}
+
 /** 使用率の表示。わずかでも使っていれば0%にせず、上限に届く前に100%と出さない */
 export function formatCloudflarePercent(percent: number): string {
     if (percent > 0 && percent < 1) return "1%未満"
