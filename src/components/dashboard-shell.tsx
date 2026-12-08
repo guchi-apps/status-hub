@@ -5,6 +5,11 @@ import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "r
 import { AideStatus } from "@/components/aide-status"
 import { AiUsage } from "@/components/ai-usage"
 import { AiAppUsage } from "@/components/ai-app-usage"
+import {
+    CloudflareUsage,
+    CloudflareUsageCompact,
+    CloudflareVerdictBadge,
+} from "@/components/cloudflare-usage"
 import { useDashboardData, type RefreshState } from "@/components/dashboard-data"
 import { GitHubUsage } from "@/components/github-usage"
 import { HeaderMenu } from "@/components/header-menu"
@@ -174,6 +179,7 @@ export function DashboardShell({
         hostStats,
         aiUsage,
         githubUsage,
+        cloudflareUsage,
         uptimeKuma,
         uptimeRobot,
         aideStatus,
@@ -475,30 +481,51 @@ export function DashboardShell({
                                     </Panel>
                                 )}
 
-                                {githubUsage?.status === "unconfigured" ? null : githubUsage ? (
-                                    <Panel
-                                        title="GitHub"
-                                        className="xl:col-span-3"
-                                        onOpen={() => goToSection("usage", SECTION_ANCHORS.githubUsage)}
-                                        trailing={
-                                            <span className="ml-auto truncate font-mono text-[10px] text-muted-foreground">
-                                                {githubUsage.org ?? ""}
-                                            </span>
-                                        }
-                                    >
-                                        <GitHubUsageCompact snapshot={githubUsage} now={now} />
-                                    </Panel>
-                                ) : (
-                                    <Panel
-                                        title="GitHub"
-                                        className="xl:col-span-3"
-                                        onOpen={() => goToSection("usage", SECTION_ANCHORS.githubUsage)}
-                                    >
-                                        <SkeletonGroup label="GitHub使用状況" className="space-y-3">
-                                            <SkeletonBar />
-                                            <SkeletonBar />
-                                        </SkeletonGroup>
-                                    </Panel>
+                                {/* GitHubとCloudflareはxlでも1列に重ねる（#812）。両方未設定なら列ごと出さない */}
+                                {(githubUsage?.status !== "unconfigured" ||
+                                    cloudflareUsage?.status !== "unconfigured") && (
+                                    <div className="flex min-w-0 flex-col gap-3 xl:col-span-3">
+                                    {githubUsage?.status === "unconfigured" ? null : githubUsage ? (
+                                        <Panel
+                                            title="GitHub"
+                                            onOpen={() => goToSection("usage", SECTION_ANCHORS.githubUsage)}
+                                            trailing={
+                                                <span className="ml-auto truncate font-mono text-[10px] text-muted-foreground">
+                                                    {githubUsage.org ?? ""}
+                                                </span>
+                                            }
+                                        >
+                                            <GitHubUsageCompact snapshot={githubUsage} now={now} />
+                                        </Panel>
+                                    ) : (
+                                        <Panel
+                                            title="GitHub"
+                                            onOpen={() => goToSection("usage", SECTION_ANCHORS.githubUsage)}
+                                        >
+                                            <SkeletonGroup label="GitHub使用状況" className="space-y-3">
+                                                <SkeletonBar />
+                                                <SkeletonBar />
+                                            </SkeletonGroup>
+                                        </Panel>
+                                    )}
+
+                                    {cloudflareUsage?.status === "unconfigured" ? null : (
+                                        <Panel
+                                            title="Cloudflare"
+                                            onOpen={() => goToSection("usage", SECTION_ANCHORS.cloudflareUsage)}
+                                            trailing={<CloudflareVerdictBadge snapshot={cloudflareUsage} />}
+                                        >
+                                            {cloudflareUsage ? (
+                                                <CloudflareUsageCompact snapshot={cloudflareUsage} />
+                                            ) : (
+                                                <SkeletonGroup label="Cloudflareの使用量" className="space-y-3">
+                                                    <SkeletonBar />
+                                                    <SkeletonBar />
+                                                </SkeletonGroup>
+                                            )}
+                                        </Panel>
+                                    )}
+                                    </div>
                                 )}
                             </div>
 
@@ -584,6 +611,7 @@ export function DashboardShell({
                         <AiUsage isAdmin={isAdmin} />
                         <AiAppUsage />
                         <GitHubUsage />
+                        <CloudflareUsage />
                         <OnePasswordUsage />
                     </div>
                 )}

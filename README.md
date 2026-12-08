@@ -19,7 +19,7 @@ Supabaseダッシュボードの Authentication → URL Configuration の Redire
 | 概要 | 全項目を畳んで1画面に収めたもの。ホストごとの主要4指標、tmuxの稼働・待機、AI/GitHubの残枠、監視の状態タイル |
 | ホスト | ホストごとの全指標と推移（Swap・温度・ネットワーク・ディスクI/O・上位プロセス・ディスク内訳） |
 | tmux | セッションの一覧。稼働中・待機中・放置の別、実行中コマンド、作業ディレクトリ、最終活動 |
-| 利用枠 | 提供元ごとの制限枠と課金、アプリ別のAI利用（使用モデル・呼出回数・トークン・概算金額）、Actionsのリポジトリ別内訳、1Passwordのレート制限 |
+| 利用枠 | 提供元ごとの制限枠と課金、アプリ別のAI利用（使用モデル・呼出回数・トークン・概算金額）、Actionsのリポジトリ別内訳、1Passwordのレート制限、Cloudflareの無料枠 |
 | 監視 | Uptime Kuma / UptimeRobot のheartbeatと応答時間 |
 
 選んだタブは端末ごとに `localStorage` へ保存する。
@@ -848,6 +848,7 @@ GET /api/ai-usage            AI利用枠（Claude / ChatGPT）
 GET /api/ai-app-usage        アプリ別のAI利用（使用モデル・呼出回数・トークン・概算金額）
 GET /api/github-usage        GitHubの制限
 GET /api/onepassword-usage   1Passwordのレート制限
+GET /api/cloudflare-usage    Cloudflareの無料枠の使用量
 
 Authorization: Bearer <OPS_API_TOKEN>
 ```
@@ -1034,6 +1035,31 @@ op --version
 **トレードオフ**: このトークンは `apps` ボールト全体を読めるため、アプリのランタイムに渡す権限としては広い。
 1時間枠の表示を諦めてよければ、ボールトへのアクセスを持たない専用のサービスアカウントを作って
 そのトークンを渡すこともできる（アカウント全体の24時間枠は、どのトークンからでも同じ値が読める）。
+
+## Cloudflareの無料枠の表示
+
+「利用枠」タブと「概要」タブに、Workers無料プランの使用量を出す（[issue #812](https://github.com/guchi-apps/status-hub/issues/812)）。
+無料枠はアカウント全体で数えるため、全Workerの合計を表示する。超過した種類の操作は、次のリセットまでエラーになる。
+
+| 項目 | 無料枠 |
+|---|---|
+| Workers リクエスト | 100,000件/日 |
+| Durable Objects リクエスト | 100,000件/日 |
+| Durable Objects 実行時間 | 13,000 GB-s/日 |
+| Durable Objects 読み取り行 / 書き込み行 | 5,000,000行/日 / 100,000行/日 |
+| Durable Objects 保存容量 | 5 GB（累計） |
+
+- 1日の区切りは **UTC 0時（日本時間 9:00）**
+- 値は [GraphQL Analytics API](https://developers.cloudflare.com/analytics/graphql-api/) の概算。Durable Objectsのリクエストは
+  WebSocket受信の課金換算（20件＝1件）を掛ける前の実数なので、多め（安全側）に出る
+- 上限はAPIで取れないため `src/lib/cloudflare-usage-format.ts` に値を持つ
+- R2・KV・D1は使っているアプリが無いため表示していない
+
+### 認証情報
+
+Cloudflareの「My Profile → API Tokens → Create Custom Token」で **Account → Account Analytics → Read** だけを持つ
+トークンを発行し、`CLOUDFLARE_ANALYTICS_TOKEN` に設定する（本番の正は1Passwordの `apps/Cloudflare` の
+`analytics-token`）。`CLOUDFLARE_ACCOUNT_ID` はアカウントID。どちらかが未設定なら欄ごと出ない。
 
 ## アプリアイコン
 

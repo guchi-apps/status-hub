@@ -12,6 +12,7 @@ export const SECTION_ANCHORS = {
     tmux: "section-tmux",
     aiUsage: "section-ai-usage",
     githubUsage: "section-github-usage",
+    cloudflareUsage: "section-cloudflare-usage",
     monitors: "section-monitors",
     aideJobs: "section-aide-jobs",
     aideConnectors: "section-aide-connectors",
