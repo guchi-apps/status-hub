@@ -5,6 +5,7 @@ import { MIN_FORCE_REFRESH_MS } from "@/lib/usage-cache"
 import type { AiAppUsageSnapshot } from "@/types/ai-app-usage"
 import type { AiUsageSnapshot } from "@/types/ai-usage"
 import type { AideStatusSnapshot } from "@/types/aide-status"
+import type { CloudflareUsageSnapshot } from "@/types/cloudflare-usage"
 import type { GitHubUsageSnapshot } from "@/types/github-usage"
 import type { HostStatsView } from "@/types/host-stats"
 import type { OnePasswordUsageSnapshot } from "@/types/onepassword-usage"
@@ -24,7 +25,7 @@ const MONITOR_INTERVAL_MS = 60_000
  */
 const AIDE_STATUS_INTERVAL_MS = 60_000
 
-/** AI・GitHub・1Passwordの使用状況。サーバー側のキャッシュ（既定5分）に合わせる */
+/** AI・GitHub・1Password・Cloudflareの使用状況。サーバー側のキャッシュ（既定5分）に合わせる */
 const USAGE_INTERVAL_MS = 300_000
 
 /** リセットまでの残り時間や経過時間の表示を進めるための再描画間隔 */
@@ -58,6 +59,8 @@ interface DashboardData extends DashboardInitialData {
     aiAppUsage: AiAppUsageSnapshot | null
     githubUsage: GitHubUsageSnapshot | null
     onepasswordUsage: OnePasswordUsageSnapshot | null
+    /** Cloudflareの無料枠の使用量（#812）。未取得なら null */
+    cloudflareUsage: CloudflareUsageSnapshot | null
     /** AIDEの動作状況。未取得なら null */
     aideStatus: AideStatusSnapshot | null
     /** 残り時間の計算に使う現在時刻。各コンポーネントが個別にタイマーを持たなくて済むよう配る */
@@ -134,6 +137,13 @@ export function DashboardDataProvider({
         null,
         true
     )
+    const cloudflareUsage = usePolledJson<CloudflareUsageSnapshot | null>(
+        "/api/cloudflare-usage",
+        USAGE_INTERVAL_MS,
+        selectAsIs,
+        null,
+        true
+    )
     const aideStatus = usePolledJson<AideStatusSnapshot | null>(
         "/api/aide-status",
         AIDE_STATUS_INTERVAL_MS,
@@ -164,6 +174,7 @@ export function DashboardDataProvider({
             aiAppUsage.refresh,
             githubUsage.refresh,
             onepasswordUsage.refresh,
+            cloudflareUsage.refresh,
             aideStatus.refresh,
             uptimeKuma.refresh,
             uptimeRobot.refresh,
@@ -174,6 +185,7 @@ export function DashboardDataProvider({
             aiAppUsage.refresh,
             githubUsage.refresh,
             onepasswordUsage.refresh,
+            cloudflareUsage.refresh,
             aideStatus.refresh,
             uptimeKuma.refresh,
             uptimeRobot.refresh,
@@ -209,6 +221,7 @@ export function DashboardDataProvider({
             aiAppUsage: aiAppUsage.value,
             githubUsage: githubUsage.value,
             onepasswordUsage: onepasswordUsage.value,
+            cloudflareUsage: cloudflareUsage.value,
             aideStatus: aideStatus.value,
             uptimeKuma: uptimeKuma.value,
             uptimeRobot: uptimeRobot.value,
@@ -219,6 +232,7 @@ export function DashboardDataProvider({
                 aiAppUsage.updatedAt,
                 githubUsage.updatedAt,
                 onepasswordUsage.updatedAt,
+                cloudflareUsage.updatedAt,
                 aideStatus.updatedAt,
                 uptimeKuma.updatedAt,
                 uptimeRobot.updatedAt,
@@ -241,6 +255,7 @@ export function DashboardDataProvider({
             aiAppUsage,
             githubUsage,
             onepasswordUsage,
+            cloudflareUsage,
             aideStatus,
             uptimeKuma,
             uptimeRobot,
@@ -284,7 +299,7 @@ function selectMonitors<T>(payload: unknown): MonitorFeed<T> {
  * 一定間隔でJSONを取りにいく。
  *
  * `forceable` を立てたAPIは `?force=1` を付けるとサーバー側のキャッシュを飛ばして
- * 提供元へ取り直す（AI・GitHub・1Password）。手動更新のときだけ付ける。
+ * 提供元へ取り直す（AI・GitHub・1Password・Cloudflare）。手動更新のときだけ付ける。
  */
 function usePolledJson<T>(
     url: string,
