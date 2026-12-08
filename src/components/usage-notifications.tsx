@@ -13,6 +13,7 @@ import {
     nativePushEndpoint,
     type NativePushStatus,
 } from "@/lib/push/native-push-client"
+import { reregisteredState } from "@/lib/push/reregistered-state"
 import { isWebPushStopped, setWebPushStopped } from "@/lib/push/web-push-opt-out"
 import type { LoginAlertsMode } from "@/lib/push/web-push"
 import { BADGE_MODE_OPTIONS, countForBadge, DEFAULT_BADGE_MODE, type BadgeMode } from "@/lib/incidents/badge-mode"
@@ -39,8 +40,9 @@ import { cn } from "@/lib/utils"
  * default     — まだ許可を求めていない
  * granted     — この端末へ届く
  * denied      — 以前「許可しない」を選んだ
+ * unknown     — 登録し直しに失敗し、サーバーの記録も確かめられない（届くかもしれない。#820）
  */
-type NotifyState = "unsupported" | "default" | "granted" | "denied"
+type NotifyState = "unsupported" | "default" | "granted" | "denied" | "unknown"
 
 /** 行の右に出す、この端末の状態 */
 const STATE_LABELS: Record<NotifyState, string> = {
@@ -48,7 +50,10 @@ const STATE_LABELS: Record<NotifyState, string> = {
     default: "オフ",
     denied: "ブロック中",
     unsupported: "非対応",
+    unknown: "確認できません",
 }
+
+const REGISTER_FAILED_MESSAGE = "サーバーへの登録に失敗しました。通知をオンにし直してください。"
 
 const SERVICE_WORKER_PATH = "/sw.js"
 
@@ -123,12 +128,16 @@ interface DeviceSettings {
     badgeMode: BadgeMode | null
 }
 
-/** この端末のホスト・監視の通知・ログイン通知・バッジの基準の設定。サーバーに記録が無い・取れないときは null */
-async function fetchDeviceSettings(target: DeviceTarget): Promise<DeviceSettings> {
+/**
+ * この端末のホスト・監視の通知・ログイン通知・バッジの基準の設定。サーバーに記録が無い項目は null、
+ * 読み取り自体に失敗したら全体が null
+ */
+async function fetchDeviceSettings(target: DeviceTarget): Promise<DeviceSettings | null> {
     const url = `/api/push-subscriptions?endpoint=${encodeURIComponent(endpointOf(target))}`
     const res = await fetch(url, { cache: "no-store" }).catch(() => null)
-    if (!res?.ok) return { hostAlerts: null, loginAlerts: null, badgeMode: null }
-    const body = (await res.json()) as Partial<DeviceSettings>
+    if (!res?.ok) return null
+    const body = (await res.json().catch(() => null)) as Partial<DeviceSettings> | null
+    if (!body) return null
     return {
         hostAlerts: body.hostAlerts ?? null,
         loginAlerts: body.loginAlerts ?? null,
@@ -197,14 +206,33 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
         return run
     }, [])
 
-    const applySettings = useCallback(async (target: DeviceTarget) => {
-        const settings = await fetchDeviceSettings(target)
-        setHostAlerts(settings.hostAlerts)
-        setLoginAlerts(settings.loginAlerts)
-        setBadgeMode(settings.badgeMode)
+    const showSettings = useCallback((settings: DeviceSettings | null) => {
+        setHostAlerts(settings?.hostAlerts ?? null)
+        setLoginAlerts(settings?.loginAlerts ?? null)
+        setBadgeMode(settings?.badgeMode ?? null)
         // バッジの同期（useIncidentBadgeSync）が読む基準を、サーバーの記録に揃える（#798）
-        if (settings.badgeMode) void saveBadgeMode(settings.badgeMode)
+        if (settings?.badgeMode) void saveBadgeMode(settings.badgeMode)
     }, [])
+
+    const applySettings = useCallback(
+        async (target: DeviceTarget) => showSettings(await fetchDeviceSettings(target)),
+        [showSettings]
+    )
+
+    /** 起動時・前面復帰時の登録し直し（確認の通知は送らない）。画面に出す状態を返す */
+    const reregister = useCallback(
+        async (target: DeviceTarget) => {
+            const registered = (await postDevice(target, false).catch(() => ({ ok: false }))).ok
+            const settings = await fetchDeviceSettings(target)
+            const next = reregisteredState(registered, settings)
+            if (next === "granted") showSettings(settings)
+            // 前の回の失敗の案内は、届くと分かった・確かめられない状態になったら消す
+            setError((current) => (current === REGISTER_FAILED_MESSAGE ? null : current))
+            if (next === "default") setError(REGISTER_FAILED_MESSAGE)
+            return next
+        },
+        [showSettings]
+    )
 
     /**
      * アプリ内の状態をSwift側から読み直す。受け取る設定で許可もあれば、サーバー側の記録が消えていても
@@ -223,16 +251,9 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
                     setState("default")
                     return
                 }
-                // 登録に失敗した端末を「オン」と出さない（サーバーに宛先が無く、通知が届かないため）
-                if (!(await postDevice(target, false)).ok) {
-                    setState("default")
-                    setError("サーバーへの登録に失敗しました。通知をオンにし直してください。")
-                    return
-                }
-                await applySettings(target)
-                setState("granted")
+                setState(await reregister(target))
             }),
-        [applySettings, runNativeExclusive]
+        [reregister, runNativeExclusive]
     )
 
     // 鍵の有無を確かめ、Service Workerを登録する。すでに許可済みの端末は、サーバー側の記録が
@@ -269,7 +290,7 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
             await navigator.serviceWorker.register(SERVICE_WORKER_PATH)
             const permission = Notification.permission
             const stopped = isWebPushStopped()
-            let registerFailed = false
+            let registered: NotifyState | null = null
             if (stopped) {
                 // 停止のときに解除しきれなかった購読が残っていれば、ここで解除する
                 const registration = await navigator.serviceWorker.ready
@@ -277,16 +298,12 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
                 await leftover?.unsubscribe().catch(() => false)
             } else if (permission === "granted") {
                 const subscription = await subscribe(key)
-                const target: DeviceTarget = { kind: "web", subscription }
-                // 登録に失敗した端末を「オン」と出さない（アプリ版の syncNative と同じ。#816）
-                registerFailed = !(await postDevice(target, false).catch(() => ({ ok: false }))).ok
-                if (!registerFailed) await applySettings(target)
+                registered = await reregister({ kind: "web", subscription })
             }
             if (cancelled) return
 
-            // 止めた端末・登録できなかった端末は、許可が残っていても「オフ」
-            setState((stopped && permission === "granted") || registerFailed ? "default" : permission)
-            if (registerFailed) setError("サーバーへの登録に失敗しました。通知をオンにし直してください。")
+            // 止めた端末は、許可が残っていても「オフ」
+            setState(registered ?? (stopped && permission === "granted" ? "default" : permission))
             setPublicKey(key)
             setReady(true)
         }
@@ -295,7 +312,7 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
         return () => {
             cancelled = true
         }
-    }, [applySettings, syncNative])
+    }, [reregister, syncNative])
 
     // アプリが前面へ戻ったとき（設定アプリで通知を許可し直した後など）に、状態を読み直す
     useEffect(() => {
@@ -583,6 +600,22 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
                     <div className="flex flex-col sm:flex-row sm:justify-end">
                         <Button size="sm" type="button" className="h-11 sm:h-8" onClick={enable} disabled={busy}>
                             {busy ? "設定中…" : "通知をオンにする"}
+                        </Button>
+                    </div>
+                </>
+            )}
+            {state === "unknown" && (
+                <>
+                    <p className="font-bold">通知の状態を確認できません</p>
+                    <p className="text-muted-foreground">
+                        サーバーに接続できませんでした。以前の登録が残っていれば、通知は届き続けます。
+                    </p>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                        <Button variant="outline" size="sm" type="button" className="h-11 sm:h-8" onClick={disable} disabled={busy}>
+                            この端末への通知を止める
+                        </Button>
+                        <Button size="sm" type="button" className="h-11 sm:h-8" onClick={enable} disabled={busy}>
+                            {busy ? "設定中…" : "通知をオンにし直す"}
                         </Button>
                     </div>
                 </>
