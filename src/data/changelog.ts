@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.71.1",
+        date: "2026-12-08",
+        changes: [
+            "Cloudflareの無料枠の概要で、一部の項目が取得できていないときに「使用なし」と表示せず「一部 取得不可」と表示するようにしました。",
+            "通知の登録がサーバーに届かなかった端末を「オン」と表示せず、「オフ」にして再設定を促すメッセージを出すようにしました。",
+        ],
+    },
+    {
         version: "0.71.0",
         date: "2026-12-08",
         changes: [
