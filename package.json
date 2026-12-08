@@ -1,6 +1,6 @@
 {
   "name": "ops-dashboard",
-  "version": "0.70.1",
+  "version": "0.71.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
