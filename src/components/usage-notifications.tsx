@@ -322,8 +322,11 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
                 }
             } else {
                 const permission = await Notification.requestPermission()
-                setState(permission)
-                if (permission !== "granted" || !publicKey) return
+                // 許可されても、サーバーへの登録が済むまで「オン」にしない（失敗時に有効化ボタンを残す。#810）
+                if (permission !== "granted" || !publicKey) {
+                    setState(permission)
+                    return
+                }
                 target = { kind: "web", subscription: await subscribe(publicKey) }
             }
 
