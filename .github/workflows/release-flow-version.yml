@@ -42,7 +42,7 @@ concurrency:
 
 jobs:
   bump:
-    uses: guchi-apps/issue-deck/.github/workflows/reusable-release-flow-version.yml@workflows/v58
+    uses: guchi-apps/issue-deck/.github/workflows/reusable-release-flow-version.yml@workflows/v59
     with:
       branch: ${{ inputs.branch }}
       expected-sha: ${{ inputs.expected_sha }}
