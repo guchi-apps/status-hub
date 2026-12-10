@@ -98,7 +98,7 @@ export async function runTokenExpiryAlerts({
             title: `${provider.name}のリフレッシュトークンが${describeStage(stage)}`,
             description:
                 `失効予定: ${formatRefreshTokenExpiresAt(expiresAt)}（日本時間）。` +
-                `StatusHubの利用枠タブの「再ログイン」から${provider.name}へログインし直してください`,
+                `StatusHubのAIタブの「再ログイン」から${provider.name}へログインし直してください`,
         })
         if (!delivered) continue
 

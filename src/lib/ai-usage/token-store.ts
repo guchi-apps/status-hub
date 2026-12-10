@@ -76,7 +76,7 @@ export class RefreshTokenRevokedError extends Error {
 
     constructor(providerName: string, detail: string) {
         super(
-            `リフレッシュトークンが失効しています（有効期限切れの可能性があります）。利用枠タブの「再ログイン」から${providerName}へログインし直してください`
+            `リフレッシュトークンが失効しています（有効期限切れの可能性があります）。AIタブの「再ログイン」から${providerName}へログインし直してください`
         )
         this.name = "RefreshTokenRevokedError"
         this.detail = detail
