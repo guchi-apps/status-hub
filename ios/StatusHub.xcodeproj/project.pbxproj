@@ -429,7 +429,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.71.2;
+				MARKETING_VERSION = 0.72.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.statushub;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -465,7 +465,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.71.2;
+				MARKETING_VERSION = 0.72.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.statushub;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -493,7 +493,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.71.2;
+				MARKETING_VERSION = 0.72.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.statushub.UsageWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -519,7 +519,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.71.2;
+				MARKETING_VERSION = 0.72.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.statushub.UsageWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
