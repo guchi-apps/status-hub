@@ -643,7 +643,7 @@ IssueDeckには `GET $ISSUE_DECK_URL/api/api-credit/usage?since=<ISO 8601>`（Be
 ### アプリ別のAI利用
 
 「どのアプリが、どのモデルで、どれくらいAIを使っているか」を、上の提供元別の利用枠とは別の軸で出す
-（[issue #325](https://github.com/guchi-apps/status-hub/issues/325)）。利用枠タブの、AI Usageの下の区画で、
+（[issue #325](https://github.com/guchi-apps/status-hub/issues/325)）。「AI」タブの、AI Usageの下の区画で、
 24時間・7日間を切り替え、アプリの行を開くと機能ごと×モデルごとの内訳が出る。
 
 **各アプリが使用量APIを持ち、ダッシュボードのサーバーがそれを読みにいく**（TypeSafe・AIDEと同じ向き）。
@@ -693,7 +693,7 @@ Gemini（Antigravity）は使用状況の確認手段がインタラクティブ
 
 ### 画面から再ログインする
 
-失効が近い・切れたときは、**利用枠タブのカードの「再ログイン」**で差し替える（管理者のみ。#700）。
+失効が近い・切れたときは、**「AI」タブのカードの「再ログイン」**で差し替える（管理者のみ。#700）。
 1Passwordの更新もデプロイも要らない。
 
 - **Claude**: 「許可ページを開く」→「Authorize」→ 表示されたコードを画面に貼る
@@ -1038,7 +1038,7 @@ op --version
 
 ## Cloudflareの無料枠の表示
 
-「利用枠」タブと「概要」タブに、Workers無料プランの使用量を出す（[issue #812](https://github.com/guchi-apps/status-hub/issues/812)）。
+「アプリ」タブと「概要」タブに、Workers無料プランの使用量を出す（[issue #812](https://github.com/guchi-apps/status-hub/issues/812)）。
 無料枠はアカウント全体で数えるため、全Workerの合計を表示する。超過した種類の操作は、次のリセットまでエラーになる。
 
 | 項目 | 無料枠 |

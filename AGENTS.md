@@ -361,7 +361,7 @@ socket の `deleteMonitor` を送る。**稼働履歴ごと消え、元に戻せ
 
 ## AI利用枠の再ログイン（#700）
 
-利用枠タブの「再ログイン」は、Claude Code・Codex CLI と同じOAuthの手順を `src/lib/ai-usage/relogin.ts` で行う
+「AI」タブの「再ログイン」は、Claude Code・Codex CLI と同じOAuthの手順を `src/lib/ai-usage/relogin.ts` で行う
 （Claudeは認可コード＋PKCE、ChatGPTはデバイス認証）。非公開仕様なので、CLIが変わったらここが壊れる。守ること:
 
 - `POST /api/ai-usage/relogin` は**管理者のセッションだけ**。トークン・認可コード・上流の応答本文をログや画面へ出さない

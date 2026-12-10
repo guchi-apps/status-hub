@@ -31,6 +31,7 @@ import { AiUsageCompact, GitHubUsageCompact } from "@/components/usage-compact"
 import { UsageNotifications } from "@/components/usage-notifications"
 import { WidgetTokenSync } from "@/components/widget-token-sync"
 import { AIDE_SEVERITY_TONE } from "@/lib/aide-status-format"
+import { resolveTabId, TAB_IDS, TAB_LABELS, type TabId } from "@/lib/dashboard-tabs"
 import { formatAge } from "@/lib/host-stats/format"
 import { collectTmuxSessions, summarizeTmux } from "@/lib/host-stats/tmux"
 import { SECTION_ANCHORS, hostAnchorId } from "@/lib/section-anchors"
@@ -38,11 +39,6 @@ import { cn } from "@/lib/utils"
 
 /** 選んだタブは端末ごとに覚える。毎回「概要」に戻ると、見たい場所へ都度たどり直すことになる */
 const ACTIVE_TAB_STORAGE_KEY = "ops-dashboard:active-tab"
-
-type TabId = "overview" | "hosts" | "tmux" | "usage" | "monitors" | "aide"
-
-/** AIDEはAIDEへの接続設定がある環境でだけ出す（DashboardShell の aideConfigured） */
-const TAB_IDS: TabId[] = ["overview", "hosts", "tmux", "usage", "monitors", "aide"]
 
 /**
  * 選択中のタブ。localStorage はサーバー側に無いため、外部ストアとして読む。
@@ -59,7 +55,7 @@ function subscribeActiveTab(listener: () => void): () => void {
 
 function getStoredTab(): TabId {
     const stored = window.localStorage.getItem(ACTIVE_TAB_STORAGE_KEY)
-    return stored && TAB_IDS.includes(stored as TabId) ? (stored as TabId) : "overview"
+    return resolveTabId(stored) ?? "overview"
 }
 
 /** サーバー側の描画では常に概要。端末に保存した選択はハイドレート後に反映される */
@@ -70,15 +66,6 @@ function getInitialTab(): TabId {
 function storeActiveTab(tab: TabId) {
     window.localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, tab)
     for (const listener of tabListeners) listener()
-}
-
-const TAB_LABELS: Record<TabId, string> = {
-    overview: "概要",
-    hosts: "ホスト",
-    tmux: "tmux",
-    usage: "利用枠",
-    monitors: "監視",
-    aide: "AIDE",
 }
 
 /**
@@ -180,6 +167,7 @@ export function DashboardShell({
         aiUsage,
         githubUsage,
         cloudflareUsage,
+        onepasswordUsage,
         uptimeKuma,
         uptimeRobot,
         aideStatus,
@@ -192,7 +180,7 @@ export function DashboardShell({
 
     // AIDEへの接続設定が無い環境ではタブごと出さない。端末に保存した選択がAIDEだった場合は概要へ戻す
     const tabIds = useMemo(
-        () => (aideConfigured ? TAB_IDS : TAB_IDS.filter((tab) => tab !== "aide")),
+        () => (aideConfigured ? [...TAB_IDS] : TAB_IDS.filter((tab) => tab !== "aide")),
         [aideConfigured]
     )
     useIncidentBadgeSync()
@@ -218,7 +206,8 @@ export function DashboardShell({
     // アプリが閉じていれば `?tab=` 付きで開き、開いていればService Workerからメッセージで届く
     useEffect(() => {
         const openTab = (tab: unknown) => {
-            if (typeof tab === "string" && tabIds.includes(tab as TabId)) storeActiveTab(tab as TabId)
+            const id = resolveTabId(tab)
+            if (id && tabIds.includes(id)) storeActiveTab(id)
         }
 
         const url = new URL(window.location.href)
@@ -307,6 +296,13 @@ export function DashboardShell({
         // 監視の取得が止まっているときは、件数が0でも見過ごさないよう色を付ける（#276）
         monitors: monitorStatus.failed ? "danger" : undefined,
     }
+
+    // 「アプリ」タブの区画がすべて隠れる条件。各コンポーネントの非表示条件と揃える
+    const appsUnconfigured =
+        githubUsage?.status === "unconfigured" &&
+        githubUsage.appRateLimits?.status !== "ok" &&
+        cloudflareUsage?.status === "unconfigured" &&
+        onepasswordUsage?.status === "unconfigured"
 
     // ホストが2台以上なら3列（ホスト・ホスト・tmux）、1台なら2列で割り付ける
     const hostSpan = hosts.length >= 2 ? "xl:col-span-4" : "xl:col-span-6"
@@ -455,7 +451,7 @@ export function DashboardShell({
                                     <Panel
                                         title="AI 使用状況"
                                         className="xl:col-span-3"
-                                        onOpen={() => goToSection("usage", SECTION_ANCHORS.aiUsage)}
+                                        onOpen={() => goToSection("ai", SECTION_ANCHORS.aiUsage)}
                                         trailing={
                                             <span className="ml-auto font-mono text-[10px] text-muted-foreground">
                                                 {new Date(aiUsage.fetchedAt).toLocaleTimeString("ja-JP", {
@@ -472,7 +468,7 @@ export function DashboardShell({
                                     <Panel
                                         title="AI 使用状況"
                                         className="xl:col-span-3"
-                                        onOpen={() => goToSection("usage", SECTION_ANCHORS.aiUsage)}
+                                        onOpen={() => goToSection("ai", SECTION_ANCHORS.aiUsage)}
                                     >
                                         <SkeletonGroup label="AI使用状況" className="space-y-3">
                                             <SkeletonBar />
@@ -488,7 +484,7 @@ export function DashboardShell({
                                     {githubUsage?.status === "unconfigured" ? null : githubUsage ? (
                                         <Panel
                                             title="GitHub"
-                                            onOpen={() => goToSection("usage", SECTION_ANCHORS.githubUsage)}
+                                            onOpen={() => goToSection("apps", SECTION_ANCHORS.githubUsage)}
                                             trailing={
                                                 <span className="ml-auto truncate font-mono text-[10px] text-muted-foreground">
                                                     {githubUsage.org ?? ""}
@@ -500,7 +496,7 @@ export function DashboardShell({
                                     ) : (
                                         <Panel
                                             title="GitHub"
-                                            onOpen={() => goToSection("usage", SECTION_ANCHORS.githubUsage)}
+                                            onOpen={() => goToSection("apps", SECTION_ANCHORS.githubUsage)}
                                         >
                                             <SkeletonGroup label="GitHub使用状況" className="space-y-3">
                                                 <SkeletonBar />
@@ -512,7 +508,7 @@ export function DashboardShell({
                                     {cloudflareUsage?.status === "unconfigured" ? null : (
                                         <Panel
                                             title="Cloudflare"
-                                            onOpen={() => goToSection("usage", SECTION_ANCHORS.cloudflareUsage)}
+                                            onOpen={() => goToSection("apps", SECTION_ANCHORS.cloudflareUsage)}
                                             trailing={<CloudflareVerdictBadge snapshot={cloudflareUsage} />}
                                         >
                                             {cloudflareUsage ? (
@@ -606,13 +602,24 @@ export function DashboardShell({
                     </div>
                 )}
 
-                {activeTab === "usage" && (
+                {activeTab === "ai" && (
                     <div className="space-y-5">
                         <AiUsage isAdmin={isAdmin} />
                         <AiAppUsage />
+                    </div>
+                )}
+
+                {activeTab === "apps" && (
+                    <div className="space-y-5">
                         <GitHubUsage />
                         <CloudflareUsage />
                         <OnePasswordUsage />
+                        {/* 3つとも未設定だと各区画が隠れて空のタブになるため、理由を出す */}
+                        {appsUnconfigured && (
+                            <p className="rounded-xl border border-border bg-card px-4 py-5 text-center text-xs text-muted-foreground">
+                                GitHub・Cloudflare・1Passwordの連携が設定されていません。
+                            </p>
+                        )}
                     </div>
                 )}
 
