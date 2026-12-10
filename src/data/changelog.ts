@@ -14,6 +14,13 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.72.1",
+        date: "2026-12-11",
+        changes: [
+            "タブと概要の表示順を「ホスト・AI・アプリ・tmux・監視・AIDE」の順に並べ替えました。",
+        ],
+    },
+    {
         version: "0.72.0",
         date: "2026-12-10",
         changes: [
