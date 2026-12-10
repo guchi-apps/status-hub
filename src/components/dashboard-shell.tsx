@@ -304,8 +304,10 @@ export function DashboardShell({
         cloudflareUsage?.status === "unconfigured" &&
         onepasswordUsage?.status === "unconfigured"
 
-    // ホストが2台以上なら3列（ホスト・ホスト・tmux）、1台なら2列で割り付ける
+    // 概要の割り付け（xlは12列）。ホストは2台以上なら3列、1台なら2列。
+    // 3列で1台だけ次の行へ送られるとき（4台など）は、AIとアプリをその右に並べて行を埋める
     const hostSpan = hosts.length >= 2 ? "xl:col-span-4" : "xl:col-span-6"
+    const usageSpan = hosts.length >= 2 && hosts.length % 3 === 1 ? "xl:col-span-4" : "xl:col-span-6"
 
     // 全体の高さは body 側の min-h-screen に任せる。
     // ここでも画面高を確保すると、フッターの分だけ必ずスクロールが出てしまう
@@ -403,10 +405,98 @@ export function DashboardShell({
                             </div>
                         ))}
 
+                        {!hostStats && (
+                            <Panel title="ホスト" className={hostSpan}>
+                                <SkeletonGroup label="ホストのメトリクス" className="space-y-3">
+                                    <SkeletonBar />
+                                    <SkeletonBar />
+                                    <SkeletonBar />
+                                </SkeletonGroup>
+                            </Panel>
+                        )}
+
+                        {/* 並びはタブの順と同じ: ホスト → AI → アプリ → tmux → 監視 → AIDE（#826） */}
+                        {aiUsage ? (
+                            <Panel
+                                title="AI 使用状況"
+                                className={usageSpan}
+                                onOpen={() => goToSection("ai", SECTION_ANCHORS.aiUsage)}
+                                trailing={
+                                    <span className="ml-auto font-mono text-[10px] text-muted-foreground">
+                                        {new Date(aiUsage.fetchedAt).toLocaleTimeString("ja-JP", {
+                                            hour: "2-digit",
+                                            minute: "2-digit",
+                                        })}{" "}
+                                        時点
+                                    </span>
+                                }
+                            >
+                                <AiUsageCompact snapshot={aiUsage} now={now} />
+                            </Panel>
+                        ) : (
+                            <Panel
+                                title="AI 使用状況"
+                                className={usageSpan}
+                                onOpen={() => goToSection("ai", SECTION_ANCHORS.aiUsage)}
+                            >
+                                <SkeletonGroup label="AI使用状況" className="space-y-3">
+                                    <SkeletonBar />
+                                    <SkeletonBar />
+                                </SkeletonGroup>
+                            </Panel>
+                        )}
+
+                        {/* GitHubとCloudflare（アプリ）は1列に重ねる（#812）。両方未設定なら列ごと出さない */}
+                        {(githubUsage?.status !== "unconfigured" ||
+                            cloudflareUsage?.status !== "unconfigured") && (
+                            <div className={cn("flex min-w-0 flex-col gap-3", usageSpan)}>
+                            {githubUsage?.status === "unconfigured" ? null : githubUsage ? (
+                                <Panel
+                                    title="GitHub"
+                                    onOpen={() => goToSection("apps", SECTION_ANCHORS.githubUsage)}
+                                    trailing={
+                                        <span className="ml-auto truncate font-mono text-[10px] text-muted-foreground">
+                                            {githubUsage.org ?? ""}
+                                        </span>
+                                    }
+                                >
+                                    <GitHubUsageCompact snapshot={githubUsage} now={now} />
+                                </Panel>
+                            ) : (
+                                <Panel
+                                    title="GitHub"
+                                    onOpen={() => goToSection("apps", SECTION_ANCHORS.githubUsage)}
+                                >
+                                    <SkeletonGroup label="GitHub使用状況" className="space-y-3">
+                                        <SkeletonBar />
+                                        <SkeletonBar />
+                                    </SkeletonGroup>
+                                </Panel>
+                            )}
+
+                            {cloudflareUsage?.status === "unconfigured" ? null : (
+                                <Panel
+                                    title="Cloudflare"
+                                    onOpen={() => goToSection("apps", SECTION_ANCHORS.cloudflareUsage)}
+                                    trailing={<CloudflareVerdictBadge snapshot={cloudflareUsage} />}
+                                >
+                                    {cloudflareUsage ? (
+                                        <CloudflareUsageCompact snapshot={cloudflareUsage} />
+                                    ) : (
+                                        <SkeletonGroup label="Cloudflareの使用量" className="space-y-3">
+                                            <SkeletonBar />
+                                            <SkeletonBar />
+                                        </SkeletonGroup>
+                                    )}
+                                </Panel>
+                            )}
+                            </div>
+                        )}
+
                         {tmuxSummary.available && (
                             <Panel
                                 title="tmux セッション"
-                                className={hosts.length >= 2 ? "xl:col-span-4" : "xl:col-span-6"}
+                                className="xl:col-span-6"
                                 onOpen={() => goToSection("tmux", SECTION_ANCHORS.tmux)}
                                 trailing={
                                     <>
@@ -433,129 +523,36 @@ export function DashboardShell({
                             </Panel>
                         )}
 
-                        {!hostStats && (
-                            <Panel title="ホスト" className={hostSpan}>
-                                <SkeletonGroup label="ホストのメトリクス" className="space-y-3">
-                                    <SkeletonBar />
-                                    <SkeletonBar />
-                                    <SkeletonBar />
-                                </SkeletonGroup>
-                            </Panel>
-                        )}
-
-                        {/* 下段。iPad横（1180px）はxlに届かないため、左半分にAI・GitHubを縦に重ね、
-                            右半分に監視を置く（#685）。xl以上は子をそのまま12列へ並べる */}
-                        <div className="grid grid-cols-1 gap-3 md:col-span-2 md:grid-cols-2 xl:col-span-12 xl:grid-cols-12">
-                            <div className="flex min-w-0 flex-col gap-3 xl:contents">
-                                {aiUsage ? (
-                                    <Panel
-                                        title="AI 使用状況"
-                                        className="xl:col-span-3"
-                                        onOpen={() => goToSection("ai", SECTION_ANCHORS.aiUsage)}
-                                        trailing={
-                                            <span className="ml-auto font-mono text-[10px] text-muted-foreground">
-                                                {new Date(aiUsage.fetchedAt).toLocaleTimeString("ja-JP", {
-                                                    hour: "2-digit",
-                                                    minute: "2-digit",
-                                                })}{" "}
-                                                時点
-                                            </span>
-                                        }
-                                    >
-                                        <AiUsageCompact snapshot={aiUsage} now={now} />
-                                    </Panel>
-                                ) : (
-                                    <Panel
-                                        title="AI 使用状況"
-                                        className="xl:col-span-3"
-                                        onOpen={() => goToSection("ai", SECTION_ANCHORS.aiUsage)}
-                                    >
-                                        <SkeletonGroup label="AI使用状況" className="space-y-3">
-                                            <SkeletonBar />
-                                            <SkeletonBar />
-                                        </SkeletonGroup>
-                                    </Panel>
-                                )}
-
-                                {/* GitHubとCloudflareはxlでも1列に重ねる（#812）。両方未設定なら列ごと出さない */}
-                                {(githubUsage?.status !== "unconfigured" ||
-                                    cloudflareUsage?.status !== "unconfigured") && (
-                                    <div className="flex min-w-0 flex-col gap-3 xl:col-span-3">
-                                    {githubUsage?.status === "unconfigured" ? null : githubUsage ? (
-                                        <Panel
-                                            title="GitHub"
-                                            onOpen={() => goToSection("apps", SECTION_ANCHORS.githubUsage)}
-                                            trailing={
-                                                <span className="ml-auto truncate font-mono text-[10px] text-muted-foreground">
-                                                    {githubUsage.org ?? ""}
-                                                </span>
-                                            }
-                                        >
-                                            <GitHubUsageCompact snapshot={githubUsage} now={now} />
-                                        </Panel>
-                                    ) : (
-                                        <Panel
-                                            title="GitHub"
-                                            onOpen={() => goToSection("apps", SECTION_ANCHORS.githubUsage)}
-                                        >
-                                            <SkeletonGroup label="GitHub使用状況" className="space-y-3">
-                                                <SkeletonBar />
-                                                <SkeletonBar />
-                                            </SkeletonGroup>
-                                        </Panel>
+                        <Panel
+                            title="監視"
+                            className="xl:col-span-6"
+                            onOpen={() => goToSection("monitors", SECTION_ANCHORS.monitors)}
+                            trailing={
+                                <>
+                                    {monitorStatus.down > 0 && (
+                                        <StatusBadge tone="danger">DOWN {monitorStatus.down}</StatusBadge>
                                     )}
-
-                                    {cloudflareUsage?.status === "unconfigured" ? null : (
-                                        <Panel
-                                            title="Cloudflare"
-                                            onOpen={() => goToSection("apps", SECTION_ANCHORS.cloudflareUsage)}
-                                            trailing={<CloudflareVerdictBadge snapshot={cloudflareUsage} />}
-                                        >
-                                            {cloudflareUsage ? (
-                                                <CloudflareUsageCompact snapshot={cloudflareUsage} />
-                                            ) : (
-                                                <SkeletonGroup label="Cloudflareの使用量" className="space-y-3">
-                                                    <SkeletonBar />
-                                                    <SkeletonBar />
-                                                </SkeletonGroup>
-                                            )}
-                                        </Panel>
+                                    {monitorStatus.failed && (
+                                        <StatusBadge tone="danger">取得不可</StatusBadge>
                                     )}
-                                    </div>
-                                )}
-                            </div>
+                                    {monitorStatus.text !== null && (
+                                        <span className="ml-auto font-mono text-[10px] text-muted-foreground">
+                                            {monitorStatus.text}
+                                        </span>
+                                    )}
+                                </>
+                            }
+                        >
+                            <MonitorTiles kuma={uptimeKuma} robot={uptimeRobot} />
+                        </Panel>
 
-                            <Panel
-                                title="監視"
+                        {aideConfigured && (
+                            <AideOverviewPanels
+                                snapshot={aideStatus}
+                                onOpen={(anchorId) => goToSection("aide", anchorId)}
                                 className="xl:col-span-6"
-                                onOpen={() => goToSection("monitors", SECTION_ANCHORS.monitors)}
-                                trailing={
-                                    <>
-                                        {monitorStatus.down > 0 && (
-                                            <StatusBadge tone="danger">DOWN {monitorStatus.down}</StatusBadge>
-                                        )}
-                                        {monitorStatus.failed && (
-                                            <StatusBadge tone="danger">取得不可</StatusBadge>
-                                        )}
-                                        {monitorStatus.text !== null && (
-                                            <span className="ml-auto font-mono text-[10px] text-muted-foreground">
-                                                {monitorStatus.text}
-                                            </span>
-                                        )}
-                                    </>
-                                }
-                            >
-                                <MonitorTiles kuma={uptimeKuma} robot={uptimeRobot} />
-                            </Panel>
-
-                            {aideConfigured && (
-                                <AideOverviewPanels
-                                    snapshot={aideStatus}
-                                    onOpen={(anchorId) => goToSection("aide", anchorId)}
-                                    className="xl:col-span-6"
-                                />
-                            )}
-                        </div>
+                            />
+                        )}
                     </div>
                 )}
 
