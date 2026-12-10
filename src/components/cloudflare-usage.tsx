@@ -242,7 +242,7 @@ function HistoryCard({ snapshot, summary }: { snapshot: CloudflareUsageSnapshot;
     )
 }
 
-/** 「利用枠」タブのCloudflare欄（#812）。取得から切り離してあり、作り物の値でも描画できる */
+/** 「アプリ」タブのCloudflare欄（#812）。取得から切り離してあり、作り物の値でも描画できる */
 export function CloudflareUsageView({
     snapshot,
     now,
