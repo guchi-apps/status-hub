@@ -14,6 +14,19 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.72.0",
+        date: "2026-12-10",
+        changes: [
+            "「利用枠」タブを「AI」と「アプリ」の2つに分けました。AIの使用状況は「AI」タブに、GitHub・Cloudflare・1Passwordは「アプリ」タブにまとまり、見たい情報を探しやすくなりました。以前の「利用枠」を開く通知やリンクも、これまでどおり「AI」タブが開きます。",
+        ],
+        usage: [
+            "画面上部のタブから「AI」を選ぶと、AIの使用状況とアプリ別のAI利用を確認できます。",
+            "「アプリ」を選ぶと、GitHub・Cloudflare・1Passwordの使用状況を確認できます。",
+            "概要タブの各パネルを押すと、対応する「AI」または「アプリ」タブの該当箇所へ移動します。",
+            "GitHub・Cloudflare・1Passwordの連携が未設定のときは、「アプリ」タブに設定されていない旨が表示されます。",
+        ],
+    },
+    {
         version: "0.71.2",
         date: "2026-12-08",
         changes: [
