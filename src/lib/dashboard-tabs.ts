@@ -1,14 +1,17 @@
-/** ダッシュボード上段のタブ。AIDEはAIDEへの接続設定がある環境でだけ出す */
-export const TAB_IDS = ["overview", "hosts", "tmux", "ai", "apps", "monitors", "aide"] as const
+/**
+ * ダッシュボード上段のタブ（並び順どおり）。概要タブのカードもこの順に並べる（#826）。
+ * AIDEはAIDEへの接続設定がある環境でだけ出す
+ */
+export const TAB_IDS = ["overview", "hosts", "ai", "apps", "tmux", "monitors", "aide"] as const
 
 export type TabId = (typeof TAB_IDS)[number]
 
 export const TAB_LABELS: Record<TabId, string> = {
     overview: "概要",
     hosts: "ホスト",
-    tmux: "tmux",
     ai: "AI",
     apps: "アプリ",
+    tmux: "tmux",
     monitors: "監視",
     aide: "AIDE",
 }
