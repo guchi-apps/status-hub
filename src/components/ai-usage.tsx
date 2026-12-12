@@ -10,6 +10,7 @@ import { AiUsageHistory } from "@/components/ai-usage-history"
 import { ClaudeApiCredit } from "@/components/claude-api-credit"
 import { ClaudeCreditLedger } from "@/components/claude-credit-ledger"
 import { DashboardCard } from "@/components/dashboard-card"
+import { DeepSeekCard } from "@/components/deepseek-card"
 import { AccessDenied, SkeletonBar, SkeletonGroup } from "@/components/skeleton"
 import { SectionHeading } from "@/components/section-heading"
 import { SECTION_ANCHORS } from "@/lib/section-anchors"
@@ -360,6 +361,7 @@ export function AiUsage({ isAdmin = false }: { isAdmin?: boolean }) {
                     .map((provider) => (
                         <ProviderCard key={provider.id} provider={provider} now={now} isAdmin={isAdmin} />
                     ))}
+                {snapshot.deepseek && <DeepSeekCard usage={snapshot.deepseek} />}
             </div>
         </section>
     )
