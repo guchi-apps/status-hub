@@ -14,6 +14,17 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.73.0",
+        date: "2026-12-13",
+        changes: [
+            "AIタブにDeepSeekの残高と今月の使用額を表示するようになりました。",
+        ],
+        usage: [
+            "「AI」タブを開きます。",
+            "DeepSeekのカードで、現在の残高と今月の使用額を確認します。",
+        ],
+    },
+    {
         version: "0.72.1",
         date: "2026-12-11",
         changes: [
