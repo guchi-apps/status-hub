@@ -257,8 +257,44 @@ export interface AiProviderUsage {
     needsRelogin?: boolean
 }
 
+/** DeepSeekの残高（通貨ごと） */
+export interface AiDeepSeekBalance {
+    currency: string
+    total: number
+    granted: number
+    toppedUp: number
+}
+
+/**
+ * DeepSeekの残高と今月の使用額（IssueDeckから読む。#833）。
+ *
+ * ok    — IssueDeckから取得できた（キー未登録・残高の取得失敗は下の項目で分かる）
+ * error — IssueDeckから取れなかった
+ */
+export interface AiDeepSeekUsage {
+    state: "ok" | "error"
+    /** state が error のときの短い理由。トークンやURLは含めない */
+    message?: string
+    keyRegistered?: boolean
+    /** 残高でAPIを呼べるか。残高を取得できなければ null */
+    isAvailable?: boolean | null
+    balances?: AiDeepSeekBalance[]
+    /** 使用額の集計の起点（ISO 8601） */
+    since?: string
+    /** IssueDeckを通った呼び出しをオフピーク単価で換算した概算 */
+    spentUsd?: number
+    calls?: number
+    /** 単価が分からず spentUsd に含まれない呼び出し */
+    unpricedCalls?: number
+    asOf?: string
+    /** 記録がそろっている最も古い時刻。記録が無ければ null */
+    recordedSince?: string | null
+}
+
 export interface AiUsageSnapshot {
     providers: AiProviderUsage[]
+    /** IssueDeckの連携が未設定なら無い */
+    deepseek?: AiDeepSeekUsage
     /** 各提供元へ問い合わせた時刻（ISO 8601） */
     fetchedAt: string
 }

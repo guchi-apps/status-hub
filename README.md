@@ -640,6 +640,8 @@ TypeSafeの公開APIはアカウントの残高・無料枠を返さず、POST /
 
 IssueDeckには `GET $ISSUE_DECK_URL/api/api-credit/usage?since=<ISO 8601>`（Bearer `OPS_API_TOKEN`）を求める（guchi-apps/issue-deck#5953）。応答は `{ "since", "spentUsd", "calls", "unpricedCalls", "asOf", "recordedSince" }` で、`recordedSince`（記録がそろっている最も古い時刻。記録が無ければ `null`）が起点より新しいときは画面に注記を出す。取得は5分に1回。`ISSUE_DECK_URL` が未設定なら行ごと出さない。
 
+**DeepSeekの残高と使用額**（[#833](https://github.com/guchi-apps/status-hub/issues/833)）: AIタブに「DeepSeek」のカードを出し、残高（通貨ごと）と今月（日本時間の月初から）の使用額を表示する。DeepSeekのAPIキーはIssueDeckが持つため、`GET $ISSUE_DECK_URL/api/deepseek/usage?since=<ISO 8601>`（Bearer `OPS_API_TOKEN`。guchi-apps/issue-deck#6283）を5分に1回読むだけ。使用額はIssueDeckを通った呼び出しをオフピーク単価で換算した概算。キー未登録・残高の取得失敗・IssueDeckから取得できない場合はその状態を表示し、`ISSUE_DECK_URL` が未設定ならカードごと出さない。
+
 ### アプリ別のAI利用
 
 「どのアプリが、どのモデルで、どれくらいAIを使っているか」を、上の提供元別の利用枠とは別の軸で出す
