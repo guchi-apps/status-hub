@@ -1,6 +1,6 @@
 import { readOpsApiToken } from "@/lib/ops-api-token"
 import { createSingleFlight } from "@/lib/usage-cache"
-import type { AiDeepSeekBalance, AiDeepSeekUsage, AiUsageSnapshot } from "@/types/ai-usage"
+import type { AiDeepSeekBalance, AiDeepSeekUsage } from "@/types/ai-usage"
 
 /**
  * DeepSeekの残高と使用額（#833）。
@@ -100,7 +100,7 @@ export function resetDeepSeekCache(): void {
     cache = null
 }
 
-/** `POST /api/host-stats` が毎分ここを通るため、IssueDeckへは5分に1回しか取りにいかない */
+/** 取得できた値は5分、失敗は60秒使い回す */
 async function fetchUsage(baseUrl: string, since: string, now: number): Promise<FetchResult> {
     if (cache && cache.since === since && cache.expiresAt > now) return cache.result
 
@@ -120,10 +120,4 @@ export async function getDeepSeekUsage(now = Date.now()): Promise<AiDeepSeekUsag
 
     const result = await fetchUsage(baseUrl, monthStartJst(now), now)
     return "error" in result ? { state: "error", message: result.error } : { state: "ok", ...result.usage }
-}
-
-/** 利用枠のスナップショットへ載せる。提供元（`providers`）には混ぜない（枠も通知も無いため） */
-export async function applyDeepSeekUsage(snapshot: AiUsageSnapshot): Promise<AiUsageSnapshot> {
-    const deepseek = await getDeepSeekUsage()
-    return deepseek ? { ...snapshot, deepseek } : snapshot
 }
