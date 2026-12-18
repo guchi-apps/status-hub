@@ -642,11 +642,19 @@ IssueDeckには `GET $ISSUE_DECK_URL/api/api-credit/usage?since=<ISO 8601>`（Be
 
 **DeepSeekの残高と使用額**（[#833](https://github.com/guchi-apps/status-hub/issues/833)）: AIタブに「DeepSeek」のカードを出し、残高（通貨ごと）と今月（日本時間の月初から）の使用額を表示する。DeepSeekのAPIキーはIssueDeckが持つため、`GET $ISSUE_DECK_URL/api/deepseek/usage?since=<ISO 8601>`（Bearer `OPS_API_TOKEN`。guchi-apps/issue-deck#6283）を読むだけ。取得できた値は5分、失敗は60秒使い回し、画面の利用枠を返す `/api/ai-usage` だけに載せる。使用額はIssueDeckを通った呼び出しをオフピーク単価で換算した概算。キー未登録・残高の取得失敗・IssueDeckから取得できない場合はその状態を表示し、`ISSUE_DECK_URL` が未設定ならカードごと出さない。
 
+**使用量の推移**（[#843](https://github.com/guchi-apps/status-hub/issues/843)）: DeepSeekのカードは残高だけ、TypeSafeのカードはクレジット枠だけを常に出し、ほかは「使用量の推移」に畳む。中の積み上げグラフは日次（直近14日）と週次（直近8週・月曜始まり・日本時間）を切り替える。DeepSeekはモデル別の概算金額、TypeSafeは用途別の入力トークンを積む。元の値は2本の使用量APIの任意項目（guchi-apps/issue-deck#6382）で、項目が無い間は「IssueDeckの対応後に表示します」と出す。
+
+- `daily`: `[{ "date": "YYYY-MM-DD", "series": [{ "key", "label", "calls", "inputTokens", "costUsd" }] }]`。日付は日本時間。`since` に関係なく直近62日を返す。`costUsd` はDeepSeekだけで、単価が分からなければ `null`
+- `dailyRecordedSince`: 内訳の記録がそろっている最も古い時刻（ISO 8601）か `null`。これより前は0ではなく「記録なし」にし、開始日を含む日・週には「途中から」と添える
+- 形が違うときは内訳だけを捨て、残高と合計は表示する
+
 ### アプリ別のAI利用
 
 「どのアプリが、どのモデルで、どれくらいAIを使っているか」を、上の提供元別の利用枠とは別の軸で出す
 （[issue #325](https://github.com/guchi-apps/status-hub/issues/325)）。「AI」タブの、AI Usageの下の区画で、
-24時間・7日間を切り替え、アプリの行を開くと機能ごと×モデルごとの内訳が出る。
+集計は**直近7日間に固定**し、24時間の値は「うち24時間」として添える（[#844](https://github.com/guchi-apps/status-hub/issues/844)。
+以前は24時間・7日間を切り替える形で、何を見ているかが分かりにくかった）。各アプリの行の下にモデルごとの割合・回数・金額を
+常に出し、アプリの行を開くと機能ごと×モデルごとの内訳が出る。割合と棒は、選んだ指標（金額・回数・トークン）での内訳。
 
 **各アプリが使用量APIを持ち、ダッシュボードのサーバーがそれを読みにいく**（TypeSafe・AIDEと同じ向き）。
 アプリ側から送りつける形にはしていないため、ダッシュボードは使用量を保存せず、見えるのは各アプリが
@@ -685,9 +693,11 @@ GPT-5.6系（aide-botがCodex CLI経由で使う）はChatGPTの定額枠で請�
 - 取得できなかったアプリは「取得不可」と理由（`HTTP 500`・`接続できません`など。URLやトークンは含めない）を出し、
   合計には含めない。0件と区別するため
 - 連携先が0件でも「連携先」ボタンは出し、そこから追加を依頼できる。一覧が検証を通らないときは、使用量を出さずサーバーのログに理由が出る
-- **issue-deckだけは使用量APIを待たずに出る。** 既存のTypeSafe連携（`TYPESAFE_USAGE_URL`）の取得結果を
-  issue-deckの行（モデル `Jev`）として使う。連携先に `issue-deck` を入れた時点で、
-  そちらが正になり、TypeSafeからの補完は止まる（Jevの分が二重に数えられないため）
+- **issue-deckは連携先に入っている**（#844。`/api/ai-usage` が Claude・OpenAI・DeepSeek・Jev をモデル別に返す）。
+  連携先に `issue-deck` が無い間だけ、既存のTypeSafe連携（`TYPESAFE_USAGE_URL`）の取得結果を
+  issue-deckの行（モデル `Jev`）として補う仕組みが残っている（Jevの分が二重に数えられないよう、連携先にあれば補わない）
+- **使用量APIを持たないアプリ**（#844で確認）: car-care（給油レシートの読み取り）と quiz-live（問題の自動作成）は
+  Claude APIを直接呼んでいるが、使用量APIが無いためここには出ない。APIができたら `sources.json` へ足す
 - キャッシュは5分（失敗したアプリがあるときは30秒）。ヘッダーの更新ボタンからの取得（`?force=1`）は30秒の間隔を守る
 
 Gemini（Antigravity）は使用状況の確認手段がインタラクティブなTUI（`/usage`）だけで、
@@ -848,6 +858,7 @@ GET /api/monitors            UptimeRobot
 GET /api/uptime-kuma         Uptime Kuma
 GET /api/ai-usage            AI利用枠（Claude / ChatGPT）
 GET /api/ai-app-usage        アプリ別のAI利用（使用モデル・呼出回数・トークン・概算金額）
+GET /api/model-prices        モデル単価表（登録済みの単価と、未追加の新しいモデル）
 GET /api/github-usage        GitHubの制限
 GET /api/onepassword-usage   1Passwordのレート制限
 GET /api/cloudflare-usage    Cloudflareの無料枠の使用量

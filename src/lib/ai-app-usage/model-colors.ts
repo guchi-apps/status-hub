@@ -11,6 +11,7 @@ const FAMILY_HSL: Record<ModelFamily, { h: number; s: number }> = {
     haiku: { h: 44, s: 72 },
     jev: { h: 340, s: 70 },
     gpt: { h: 27, s: 83 },
+    deepseek: { h: 271, s: 60 },
 }
 
 export const UNKNOWN_MODEL_COLOR = "#8793a8"

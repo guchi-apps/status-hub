@@ -1,5 +1,10 @@
-import type { ModelInfo, ModelPrice } from "@/lib/ai-app-usage/models"
-import type { OfficialPrice, PriceCandidate, WatchedProvider } from "@/lib/ai-app-usage/price-watch/types"
+import { compareVersionsDesc, modelTier, versionOf, type ModelInfo, type ModelPrice } from "@/lib/ai-app-usage/models"
+import {
+    LIMITED_AVAILABILITY_NOTE,
+    type OfficialPrice,
+    type PriceCandidate,
+    type WatchedProvider,
+} from "@/lib/ai-app-usage/price-watch/types"
 
 /**
  * 公式の単価と登録済みの単価表（`models.ts`）を突き合わせて更新候補を作る（#497）。純粋関数。
@@ -109,7 +114,8 @@ export function diffProvider({ provider, official, registered, checkedAt }: Diff
                 after,
                 changedFields: [],
                 basis,
-                note: entry.condition ?? (entry.id ? null : "ID未確定（公式のモデル概要で対応を確認できない）"),
+                note: entry.condition ?? entry.priceNote ?? (entry.id ? null : "ID未確定（公式のモデル概要で対応を確認できない）"),
+                ...(entry.priceNote ? { priceNote: entry.priceNote } : {}),
                 sourceUrl,
                 checkedAt,
             })
@@ -133,7 +139,8 @@ export function diffProvider({ provider, official, registered, checkedAt }: Diff
                 after,
                 changedFields: fields,
                 basis,
-                note: info.note ?? null,
+                note: entry.priceNote ?? info.note ?? null,
+                ...(entry.priceNote ? { priceNote: entry.priceNote } : {}),
                 sourceUrl,
                 checkedAt,
             })
@@ -174,4 +181,22 @@ export function diffProvider({ provider, official, registered, checkedAt }: Diff
     }
 
     return candidates
+}
+
+/**
+ * 「新しいモデル」か（#842）。追加候補のうち、同じ提供元・同じ格付け（fable・astra・sol など名前から引く。
+ * 色分け用の `family` は使わない）の登録済み最大版より新しいもの。その格付けが未登録なら提供元の最大版と比べる。
+ * 招待制のモデルは数えない。
+ */
+export function isNewModel(candidate: PriceCandidate, registered: readonly ModelInfo[]): boolean {
+    if (candidate.kind !== "add" || candidate.note === LIMITED_AVAILABILITY_NOTE) return false
+
+    const sameProvider = registered.filter((info) => info.provider === candidate.provider)
+    const tier = modelTier(candidate.name)
+    const sameTier = tier === null ? [] : sameProvider.filter((info) => modelTier(info.label) === tier)
+    const version = versionOf(candidate.name)
+
+    return (sameTier.length > 0 ? sameTier : sameProvider).every(
+        (info) => compareVersionsDesc(version, versionOf(info.label)) < 0
+    )
 }

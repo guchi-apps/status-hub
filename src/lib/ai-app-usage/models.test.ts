@@ -33,6 +33,22 @@ describe("findModel", () => {
         assert.equal(findModel("gpt-6-sol")?.id, "gpt-6-sol")
     })
 
+    it("issue-deckが返すモデルは、前方一致で別のモデルに寄らず自分の行で引ける（#844）", () => {
+        // 以前は claude-sonnet-5-5 が claude-sonnet-5（Sonnet 5）に前方一致で合算されていた
+        assert.equal(findModel("claude-sonnet-5-5")?.id, "claude-sonnet-5-5")
+        assert.equal(findModel("claude-sonnet-5")?.id, "claude-sonnet-5")
+        assert.equal(findModel("claude-fable-5-2")?.id, "claude-fable-5-2")
+        assert.equal(findModel("claude-fable-5-1")?.id, "claude-fable-5-1")
+        assert.equal(findModel("claude-fable-5")?.id, "claude-fable-5")
+        assert.equal(findModel("claude-haiku-5-5")?.id, "claude-haiku-5-5")
+        for (const id of ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-astra", "gpt-5.5", "gpt-5.4", "deepseek-flash", "deepseek-v4-pro"]) {
+            assert.equal(findModel(id)?.id, id)
+        }
+        assert.equal(modelLabel("deepseek-flash"), "DeepSeek Flash")
+        // Sonnet 5.5 はキャッシュ読出が Sonnet 5 と違う（$0.1 と $0.2）
+        assert.equal(estimateCostUsd("claude-sonnet-5-5", { inputTokens: 0, outputTokens: 0, cacheReadTokens: 1_000_000, cacheWriteTokens: 0 }), 0.1)
+    })
+
     it("一覧に無いモデルは名前をそのまま出し、集計のキーも変えない", () => {
         assert.equal(findModel("gpt-9"), null)
         assert.equal(modelLabel("gpt-9"), "gpt-9")
@@ -135,9 +151,9 @@ describe("listModels", () => {
         assert.equal(listModels().length, before)
     })
 
-    it("GPT-6系は出典未確認の注記を持ち、GPT-5.6系・Claude系は注記を持たない", () => {
+    it("GPT-6系も公式で確かめたので出典未確認の注記を持たない（#844）", () => {
         assert.equal(findModel("gpt-5.6-sol")?.note, undefined)
-        assert.equal(findModel("gpt-6-sol")?.note, "出典未確認")
+        assert.equal(findModel("gpt-6-sol")?.note, undefined)
         assert.equal(findModel("claude-opus-5")?.note, undefined)
     })
 })

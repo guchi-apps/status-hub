@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { dedupeAliases, diffProvider, matchRegistered } from "@/lib/ai-app-usage/price-watch/diff"
+import { dedupeAliases, diffProvider, isNewModel, matchRegistered } from "@/lib/ai-app-usage/price-watch/diff"
 import type { ModelInfo } from "@/lib/ai-app-usage/models"
-import type { OfficialPrice } from "@/lib/ai-app-usage/price-watch/types"
+import type { OfficialPrice, PriceCandidate } from "@/lib/ai-app-usage/price-watch/types"
 
 const AT = "2026-10-05T05:00:00.000Z"
 
@@ -157,5 +157,37 @@ describe("diffProvider（Anthropic）", () => {
         const retired = { ...anthropic("Claude Opus 4", null), retired: true }
         const candidates = diffProvider({ provider: "Anthropic", official: [anthropic("Claude Sonnet 5", null), retired], registered: REGISTERED, checkedAt: AT })
         assert.deepEqual(candidates, [])
+    })
+})
+
+describe("isNewModel（#842）", () => {
+    const info = (provider: string, label: string): ModelInfo => ({
+        id: label.toLowerCase().replace(/\s+/g, "-"),
+        label,
+        provider,
+        family: provider === "OpenAI" ? "gpt" : "opus",
+        price: { input: 1, output: 1, cacheWrite: 1, cacheRead: 1 },
+    })
+    const registered = [
+        info("Anthropic", "Fable 5.1"),
+        info("Anthropic", "Opus 5.5"),
+        info("OpenAI", "GPT-6.1 Sol"),
+        info("OpenAI", "GPT-5.6 Terra"),
+    ]
+    const add = (provider: "Anthropic" | "OpenAI", name: string, note: string | null = null) =>
+        ({ kind: "add", provider, name, note }) as PriceCandidate
+
+    it("同じ格付けの登録済みより新しい版だけを数える（色分けの family では比べない）", () => {
+        assert.equal(isNewModel(add("Anthropic", "Claude Fable 5.2"), registered), true)
+        assert.equal(isNewModel(add("OpenAI", "gpt-6.1-terra"), registered), true)
+        assert.equal(isNewModel(add("Anthropic", "Claude Opus 4.8"), registered), false)
+        assert.equal(isNewModel(add("Anthropic", "Claude Fable 5"), registered), false)
+    })
+
+    it("格付けが未登録なら提供元の最大版と比べ、招待制と追加以外は数えない", () => {
+        assert.equal(isNewModel(add("Anthropic", "Claude Haiku 5.6"), registered), true)
+        assert.equal(isNewModel(add("OpenAI", "gpt-5.4-mini"), registered), false)
+        assert.equal(isNewModel(add("Anthropic", "Claude Mythos 6", "限定提供（招待制）"), registered), false)
+        assert.equal(isNewModel({ ...add("Anthropic", "Claude Fable 5.2"), kind: "change" }, registered), false)
     })
 })

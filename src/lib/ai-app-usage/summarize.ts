@@ -205,3 +205,51 @@ export function sortAppsByMetric(summaries: AppSummary[], period: AiAppPeriod, m
     )
     return [...ok, ...failed].map((row) => row.summary)
 }
+
+export interface ModelBreakdownRow {
+    /** {@link canonicalModelId} を通したモデルID */
+    model: string
+    calls: number
+    /** 金額を計算できた分の合計。1行も計算できなければ null */
+    costUsd: number | null
+    /** 選んだ指標の値（知れている分）。1行も知れなければ null */
+    value: number | null
+    /** アプリ内の割合（0〜1。知れている分の合計に対して）。値が不明なら null */
+    share: number | null
+    /** 指標か金額に、不明な行が混じっている（部分集計） */
+    partial: boolean
+}
+
+/**
+ * アプリ1つのモデル別の内訳（#844）。選んだ指標の大きい順（不明は末尾で、呼出回数の多い順）。
+ * 期間内に呼び出しの無いモデルは含めない。割合は指標の値が知れているモデルの合計に対して出す。
+ */
+export function appModelBreakdown(app: AiAppUsageApp, period: AiAppPeriod, metric: AppMetric): ModelBreakdownRow[] {
+    const calls = appMetric(app, period, "calls")
+    const cost = metric === "cost" ? null : appMetric(app, period, "cost")
+    const chosen = appMetric(app, period, metric)
+    const costValue = cost ?? chosen
+
+    const valueOf = (source: AppMetricValue, model: string) => source.segments.find((segment) => segment.model === model)?.value ?? null
+    const known = chosen.segments.reduce((sum, segment) => sum + segment.value, 0)
+
+    const rows = calls.segments.map(({ model, value: modelCalls }) => {
+        const value = valueOf(chosen, model)
+        return {
+            model,
+            calls: modelCalls,
+            costUsd: valueOf(costValue, model),
+            value,
+            share: value === null || known <= 0 ? null : value / known,
+            partial: chosen.unknownModels.includes(model) || costValue.unknownModels.includes(model),
+        }
+    })
+
+    return rows.sort(
+        (a, b) =>
+            (a.value === null ? 1 : 0) - (b.value === null ? 1 : 0) ||
+            (b.value ?? 0) - (a.value ?? 0) ||
+            b.calls - a.calls ||
+            a.model.localeCompare(b.model)
+    )
+}

@@ -57,6 +57,29 @@ export interface AiMeteredFeatureUsage {
     last7d: AiMeteredTotals
 }
 
+/** 日ごとの内訳の1系列（用途またはモデル） */
+export interface AiUsageTrendSeries {
+    key: string
+    label: string
+    calls: number
+    inputTokens: number
+    /** 概算金額（USD）。単価が分からない・提供元が金額を持たないときは null */
+    costUsd: number | null
+}
+
+export interface AiUsageTrendDay {
+    /** 日本時間の暦日（YYYY-MM-DD） */
+    date: string
+    series: AiUsageTrendSeries[]
+}
+
+/** IssueDeckが返す日ごとの内訳（#843） */
+export interface AiUsageTrend {
+    /** 内訳の記録がそろっている最も古い時刻（ISO 8601）。記録が無ければ null */
+    recordedSince: string | null
+    days: AiUsageTrendDay[]
+}
+
 /** 上限を返さない提供元向けの実測使用量 */
 export interface AiProviderMeteredUsage {
     last24h: AiMeteredTotals
@@ -64,6 +87,8 @@ export interface AiProviderMeteredUsage {
     features: AiMeteredFeatureUsage[]
     /** 集計の開始からの累計入力トークン数。連携先が返さなければ無い（クレジット残高の消費額に使う。#426） */
     totalInputTokens?: number
+    /** 日ごとの内訳。連携先がまだ返さなければ無い。形が想定と違えば null */
+    trend?: AiUsageTrend | null
 }
 
 /**
@@ -289,6 +314,8 @@ export interface AiDeepSeekUsage {
     asOf?: string
     /** 記録がそろっている最も古い時刻。記録が無ければ null */
     recordedSince?: string | null
+    /** 日ごとの内訳。IssueDeckがまだ返さなければ無い。形が想定と違えば null */
+    trend?: AiUsageTrend | null
 }
 
 export interface AiUsageSnapshot {

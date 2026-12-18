@@ -9,11 +9,11 @@ import { redirectStateFile } from "@/lib/ai-usage/test-support"
 import fs from "node:fs/promises"
 
 const CANDIDATE: PriceCandidate = {
-    key: "add|Anthropic|claude-sonnet-5-5|3/15/3.75/0.3",
+    key: "add|Anthropic|claude-sonnet-5-7|3/15/3.75/0.3",
     kind: "add",
     provider: "Anthropic",
-    id: "claude-sonnet-5-5",
-    name: "Claude Sonnet 5.5",
+    id: "claude-sonnet-5-7",
+    name: "Claude Sonnet 5.7",
     before: null,
     after: { input: 3, output: 15, cacheWrite: 3.75, cacheRead: 0.3 },
     changedFields: [],
@@ -32,16 +32,16 @@ async function seed(t: Parameters<typeof redirectStateFile>[0], candidates: Pric
 describe("単価表の画面操作", () => {
     it("候補を反映すると一覧・金額の計算へ載り、候補一覧から消える", async (t) => {
         await seed(t, [CANDIDATE])
-        assert.equal(findModel("claude-sonnet-5-5")?.id, "claude-sonnet-5") // 反映前は前方一致で別モデルに当たる
+        assert.equal(findModel("claude-sonnet-5-7")?.id, "claude-sonnet-5") // 反映前は前方一致で別モデルに当たる
 
         const view = await applyPriceAction({ action: "add-candidate", key: CANDIDATE.key })
 
         assert.equal(view.candidates.length, 0)
-        const row = view.models.find((info) => info.id === "claude-sonnet-5-5")
+        const row = view.models.find((info) => info.id === "claude-sonnet-5-7")
         assert.equal(row?.added, true)
         assert.equal(row?.note, undefined)
-        assert.equal(findModel("claude-sonnet-5-5-20260101")?.label, "Sonnet 5.5")
-        const cost = estimateCostUsd("claude-sonnet-5-5", { inputTokens: 1_000_000, outputTokens: 1_000_000, cacheReadTokens: 0, cacheWriteTokens: 0 })
+        assert.equal(findModel("claude-sonnet-5-7-20260101")?.label, "Sonnet 5.7")
+        const cost = estimateCostUsd("claude-sonnet-5-7", { inputTokens: 1_000_000, outputTokens: 1_000_000, cacheReadTokens: 0, cacheWriteTokens: 0 })
         assert.equal(cost, 18)
     })
 

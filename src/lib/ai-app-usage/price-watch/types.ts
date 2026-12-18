@@ -8,6 +8,9 @@ import type { ModelPrice } from "@/lib/ai-app-usage/models"
 /** 公式情報の取得対象にできる提供元。TypeSafe(Jev)は公開の単価ページが無いため対象外（「公式情報なし」と記録する） */
 export type WatchedProvider = "Anthropic" | "OpenAI"
 
+/** 招待制など、限られた利用者だけのモデルに付ける注記。「新しいモデル」には数えない */
+export const LIMITED_AVAILABILITY_NOTE = "限定提供（招待制）"
+
 /** 公式の料金ページから読んだ1モデルぶん。`-`（その課金なし）は null で、0とは区別する */
 export interface OfficialPrice {
     provider: WatchedProvider
@@ -19,6 +22,8 @@ export interface OfficialPrice {
     price: { [K in keyof ModelPrice]: number | null } | null
     /** 課金上の注記（条件・限定提供・提供終了など）。無ければ null */
     condition: string | null
+    /** 単価の適用条件（2段階価格の低い段を採ったときの「10万トークンまで」）。単価表の行にも注記として残す */
+    priceNote?: string
     /** 提供終了しているモデル（追加候補にはしない） */
     retired: boolean
 }
@@ -43,6 +48,8 @@ export interface PriceCandidate {
     /** 価格の通貨・単位・適用条件 */
     basis: string
     note: string | null
+    /** 単価の適用条件。反映した行の注記になる */
+    priceNote?: string
     sourceUrl: string
     checkedAt: string
 }

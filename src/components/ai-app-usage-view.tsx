@@ -8,6 +8,7 @@ import { findModel, modelLabel } from "@/lib/ai-app-usage/models"
 import { modelColor } from "@/lib/ai-app-usage/model-colors"
 import {
     appMetric,
+    appModelBreakdown,
     sortAppsByMetric,
     sumTotals,
     summarizeApps,
@@ -21,10 +22,12 @@ import { formatTokens, formatUsd } from "@/lib/usage-format"
 import { cn } from "@/lib/utils"
 import type { AiAppFeatureUsage, AiAppPeriod, AiAppUsageApp, AiAppUsageSnapshot, AiAppUsageTotals } from "@/types/ai-app-usage"
 
-const PERIODS: { id: AiAppPeriod; label: string; text: string }[] = [
-    { id: "last24h", label: "24時間", text: "直近24時間" },
-    { id: "last7d", label: "7日間", text: "直近7日間" },
-]
+/**
+ * 集計の期間は直近7日間に固定する（#844）。24時間と7日間を切り替えると、同じ画面でも何を見ているかが
+ * 変わって分かりにくかったため。24時間の値は「うち24時間」として添えるだけにする
+ */
+const PERIOD: AiAppPeriod = "last7d"
+const RECENT: AiAppPeriod = "last24h"
 
 const METRICS: { id: AppMetric; label: string; short: string }[] = [
     { id: "cost", label: "概算金額", short: "金額" },
@@ -59,34 +62,25 @@ function ModelChip({ model }: { model: string }) {
     )
 }
 
-function PeriodToggle({ period, onChange }: { period: AiAppPeriod; onChange: (period: AiAppPeriod) => void }) {
-    return (
-        <div role="group" aria-label="集計期間" className="inline-flex rounded-lg border border-border bg-card p-0.5">
-            {PERIODS.map((item) => (
-                <button
-                    key={item.id}
-                    type="button"
-                    aria-pressed={period === item.id}
-                    onClick={() => onChange(item.id)}
-                    className={cn(
-                        "min-h-8 rounded-md px-3 py-1 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-ring",
-                        period === item.id
-                            ? "bg-primary font-semibold text-primary-foreground"
-                            : "text-muted-foreground hover:text-foreground"
-                    )}
-                >
-                    {item.label}
-                </button>
-            ))}
-        </div>
-    )
-}
-
-function Stat({ value, label, notes, className }: { value: string; label: string; notes?: string[]; className?: string }) {
+function Stat({
+    value,
+    label,
+    recent,
+    notes,
+    className,
+}: {
+    value: string
+    label: string
+    /** 直近24時間の値（「うち24時間」として添える） */
+    recent?: string
+    notes?: string[]
+    className?: string
+}) {
     return (
         <div className={cn("min-w-0 bg-card px-3 py-2 sm:px-4", className)}>
             <p className="truncate font-mono text-base font-bold tabular-nums sm:text-lg">{value}</p>
             <p className="truncate text-[10px] text-muted-foreground sm:text-[11px]">{label}</p>
+            {recent && <p className="truncate font-mono text-[10px] tabular-nums text-muted-foreground sm:text-[10.5px]">うち24時間 {recent}</p>}
             {notes?.map((note) => (
                 <p key={note} className="text-[10px] leading-tight text-amber-400">
                     {note}
@@ -96,24 +90,23 @@ function Stat({ value, label, notes, className }: { value: string; label: string
     )
 }
 
-/** 合計を1本の帯にまとめる。スマホでは「使用モデル」を省いて3項目にする */
-function Summary({
-    apps,
-    period,
-    modelCount,
-    periodText,
-}: {
-    apps: AiAppUsageApp[]
-    period: AiAppPeriod
-    modelCount: number
-    periodText: string
-}) {
-    const totals = sumTotals(apps.flatMap((app) => app.features.map((feature) => feature[period])))
+/** 全アプリの使用トークンの合計。数えたアプリが1つも無ければ null */
+function totalTokens(apps: AiAppUsageApp[], period: AiAppPeriod): { tokens: number | null; partial: boolean } {
     const metrics = apps.map((app) => appMetric(app, period, "tokens"))
     // 呼出0回のアプリ（value 0・区間なし）は数えたことにしない。混ぜると、全アプリ未集計のときに「—」が「0」になる（#702）
     const known = metrics.filter((metric) => metric.value !== null && metric.segments.length > 0)
-    const tokens = known.length > 0 ? known.reduce((sum, metric) => sum + (metric.value ?? 0), 0) : null
-    const tokensPartial = metrics.some((metric) => metric.partial)
+    return {
+        tokens: known.length > 0 ? known.reduce((sum, metric) => sum + (metric.value ?? 0), 0) : null,
+        partial: metrics.some((metric) => metric.partial),
+    }
+}
+
+/** 合計を1本の帯にまとめる（直近7日間。24時間の値を下に添える）。スマホでは「使用モデル」を省いて3項目にする */
+function Summary({ apps, modelCount }: { apps: AiAppUsageApp[]; modelCount: number }) {
+    const totals = sumTotals(apps.flatMap((app) => app.features.map((feature) => feature[PERIOD])))
+    const recent = sumTotals(apps.flatMap((app) => app.features.map((feature) => feature[RECENT])))
+    const { tokens, partial: tokensPartial } = totalTokens(apps, PERIOD)
+    const recentTokens = totalTokens(apps, RECENT).tokens
 
     const costNotes: string[] = []
     if (totals.costUsd !== null) {
@@ -129,9 +122,19 @@ function Summary({
 
     return (
         <div className="grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-4">
-            <Stat value={totals.costUsd === null ? "—" : formatUsd(totals.costUsd)} label="概算金額（API換算）" notes={costNotes} />
-            <Stat value={totals.calls.toLocaleString("ja-JP")} label={`呼出回数（${periodText}）`} />
-            <Stat value={tokens === null ? "—" : formatTokens(tokens)} label="使用トークン" notes={tokenNotes} />
+            <Stat
+                value={totals.costUsd === null ? "—" : formatUsd(totals.costUsd)}
+                label="概算金額（API換算）"
+                recent={recent.costUsd === null ? "—" : formatUsd(recent.costUsd)}
+                notes={costNotes}
+            />
+            <Stat value={totals.calls.toLocaleString("ja-JP")} label="呼出回数" recent={recent.calls.toLocaleString("ja-JP")} />
+            <Stat
+                value={tokens === null ? "—" : formatTokens(tokens)}
+                label="使用トークン"
+                recent={recentTokens === null ? "—" : formatTokens(recentTokens)}
+                notes={tokenNotes}
+            />
             <Stat value={`${modelCount} 種`} label={`モデル · ${apps.length} アプリ`} className="hidden sm:block" />
         </div>
     )
@@ -183,7 +186,7 @@ function TokenLine({ label, value, note }: { label: string; value: number | null
 function FeatureRows({ features, period }: { features: AiAppFeatureUsage[]; period: AiAppPeriod }) {
     const rows = features.filter((feature) => feature[period].calls > 0).sort((a, b) => b[period].calls - a[period].calls)
     if (rows.length === 0) {
-        return <p className="py-1 text-xs text-muted-foreground">この期間は呼び出しがありません</p>
+        return <p className="py-1 text-xs text-muted-foreground">直近7日間は呼び出しがありません</p>
     }
 
     return (
@@ -244,6 +247,54 @@ function AppDetail({ summary, period }: { summary: AppSummary; period: AiAppPeri
     )
 }
 
+/** 割合（0〜1）を「62%」に。1%未満でも呼び出しがあれば「<1%」にして0と区別する */
+function formatShare(share: number | null): string {
+    if (share === null) return "—"
+    if (share > 0 && share < 0.01) return "<1%"
+    return `${Math.round(share * 100)}%`
+}
+
+/**
+ * アプリの行の下に常に出す、モデルごとの内訳（#844）。色の凡例と見比べなくても、どのモデルを
+ * どれだけ使ったかが読めるようにする。割合と棒は選んだ指標、回数と金額は指標によらず出す
+ */
+function ModelBreakdown({ app, period, metric }: { app: AiAppUsageApp; period: AiAppPeriod; metric: AppMetric }) {
+    const rows = appModelBreakdown(app, period, metric)
+    if (rows.length === 0) {
+        return <p className="px-3.5 pb-2 text-[11px] text-muted-foreground sm:px-4 md:pl-9">直近7日間は呼び出しがありません</p>
+    }
+    const metricLabel = METRICS.find((item) => item.id === metric)?.label ?? ""
+
+    return (
+        <ul className="ai-app-models px-3.5 pb-2 sm:px-4" aria-label={`${app.app} のモデル別の内訳（${metricLabel}の割合）`}>
+            {rows.map((row) => (
+                <li key={row.model} className="ai-app-model text-[11.5px] md:text-xs">
+                    <span data-area="model" className="flex min-w-0 items-center gap-1.5">
+                        <ModelDot model={row.model} />
+                        <span className="truncate">{modelLabel(row.model)}</span>
+                    </span>
+                    <span data-area="share" className="hidden h-1.5 overflow-hidden rounded-[3px] bg-muted md:block" aria-hidden>
+                        <span
+                            className="block h-full"
+                            style={{ width: `${(row.share ?? 0) * 100}%`, backgroundColor: modelColor(row.model) }}
+                        />
+                    </span>
+                    <span data-area="pct" className="text-right font-mono tabular-nums text-muted-foreground">
+                        {formatShare(row.share)}
+                    </span>
+                    <span data-area="calls" className="text-right font-mono tabular-nums text-muted-foreground">
+                        {formatCalls(row.calls)}
+                    </span>
+                    <span data-area="cost" className="text-right font-mono tabular-nums">
+                        {row.costUsd === null ? "—" : formatUsd(row.costUsd)}
+                        {row.partial && row.costUsd !== null && <span aria-label="不明な分を除いた部分集計">+</span>}
+                    </span>
+                </li>
+            ))}
+        </ul>
+    )
+}
+
 function AppItem({
     summary,
     period,
@@ -278,6 +329,7 @@ function AppItem({
     const value = appMetric(app, period, metric)
     const cost = appMetric(app, period, "cost")
     const sub = metric === "calls" || metric === "tokens" ? formatMetric("cost", cost.value) : formatCalls(totals.calls)
+    const recent = appMetric(app, RECENT, metric).value
     const mark = value.partial && value.value !== null ? "+" : ""
     const flagged = totals.cacheIncomplete && metric !== "calls"
 
@@ -307,36 +359,17 @@ function AppItem({
                         )}
                     </span>
                     <span className="block text-[10.5px] font-normal leading-tight text-muted-foreground">{sub}</span>
+                    <span className="block text-[10.5px] font-normal leading-tight text-muted-foreground">24時間 {formatMetric(metric, recent)}</span>
                 </span>
             </button>
+            <ModelBreakdown app={app} period={period} metric={metric} />
             {open && <AppDetail summary={summary} period={period} />}
         </li>
     )
 }
 
-function Legend({ models }: { models: string[] }) {
-    return (
-        <ul className="flex flex-wrap gap-x-3 gap-y-1 border-b border-border px-3.5 py-1.5 text-[11px] text-muted-foreground sm:px-4" aria-label="モデルの凡例">
-            {models.map((model) => (
-                <li key={model} className="inline-flex items-center gap-1.5">
-                    <ModelDot model={model} />
-                    {modelLabel(model)}
-                </li>
-            ))}
-        </ul>
-    )
-}
-
 /** 指標を切り替えて共有する1つの比較グラフ。3つの指標を並べず、縦の高さを増やさない */
-function ComparisonChart({
-    summaries,
-    period,
-    models,
-}: {
-    summaries: AppSummary[]
-    period: AiAppPeriod
-    models: ModelSummary[]
-}) {
+function ComparisonChart({ summaries, period }: { summaries: AppSummary[]; period: AiAppPeriod }) {
     const [metric, setMetric] = useState<AppMetric>("cost")
     const [sort, setSort] = useState<AppMetric>("cost")
     // 行を開閉した結果だけを持つ。初期はすべて閉じる
@@ -385,7 +418,6 @@ function ComparisonChart({
                     </select>
                 </label>
             </div>
-            <Legend models={models.map((entry) => entry.model)} />
             <ul>
                 {rows.map((summary) => (
                     <AppItem
@@ -468,8 +500,6 @@ export function AiAppUsageView({
     snapshot: AiAppUsageSnapshot
     onShowSources?: () => void
 }) {
-    const [period, setPeriod] = useState<AiAppPeriod>("last24h")
-
     if (snapshot.apps.length === 0) {
         return (
             <section className="space-y-3 sm:space-y-4">
@@ -484,9 +514,8 @@ export function AiAppUsageView({
         )
     }
 
-    const periodText = PERIODS.find((item) => item.id === period)?.text ?? ""
-    const summaries = summarizeApps(snapshot.apps, period)
-    const models = summarizeModels(snapshot.apps, period)
+    const summaries = summarizeApps(snapshot.apps, PERIOD)
+    const models = summarizeModels(snapshot.apps, PERIOD)
     const ok = snapshot.apps.filter((app) => app.status === "ok")
     const failedCount = snapshot.apps.length - ok.length
 
@@ -496,30 +525,31 @@ export function AiAppUsageView({
                 title="アプリ別のAI利用"
                 trailing={
                     <>
+                        <span className="shrink-0 whitespace-nowrap rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">直近7日間</span>
                         {onShowSources && <Button type="button" variant="outline" size="sm" onClick={onShowSources}>連携先</Button>}
                         <span className="hidden truncate font-mono text-xs text-muted-foreground sm:inline">
                             {new Date(snapshot.fetchedAt).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })} 時点
                         </span>
-                        <PeriodToggle period={period} onChange={setPeriod} />
                     </>
                 }
             />
 
-            <Summary apps={ok} period={period} modelCount={models.length} periodText={periodText} />
+            <Summary apps={ok} modelCount={models.length} />
             {failedCount > 0 && (
                 <p className="text-[11px] text-muted-foreground">取得できなかった {failedCount} アプリは合計に含めていません。</p>
             )}
 
-            <ComparisonChart summaries={summaries} period={period} models={models} />
+            <ComparisonChart summaries={summaries} period={PERIOD} />
 
-            <Disclosure title="使用中のモデル" summary={`${models.length} 種`}>
-                <ModelPanel models={models} period={period} apps={snapshot.apps} />
+            <Disclosure title="使用中のモデル（どのアプリが使っているか）" summary={`${models.length} 種`}>
+                <ModelPanel models={models} period={PERIOD} apps={snapshot.apps} />
             </Disclosure>
 
             <p className="text-[11px] text-muted-foreground">
                 概算金額は、各アプリが数えたトークン数と単価表からの推計で、請求額そのものではありません。
                 GPT-5.6系（Codex経由）はChatGPTの定額枠で動くため請求は発生せず、公開API単価での換算の目安です。
-                使用トークンは入力（キャッシュ読出・書込を含む）と出力の合計で、棒の色はモデルごとです。行を押すと内訳を開閉します。
+                使用トークンは入力（キャッシュ読出・書込を含む）と出力の合計です。各アプリの下の割合と棒は、選んだ指標でのモデルごとの内訳です。
+                アプリ名の行を押すと機能ごとの内訳を開閉します。
             </p>
         </section>
     )

@@ -25,7 +25,7 @@ export interface PriceOverrides {
 
 const EMPTY: PriceOverrides = { added: [], hiddenModels: [], hiddenCandidates: [] }
 
-const FAMILIES: readonly ModelFamily[] = ["opus", "sonnet", "haiku", "jev", "gpt"]
+const FAMILIES: readonly ModelFamily[] = ["opus", "sonnet", "haiku", "jev", "gpt", "deepseek"]
 const PRICE_KEYS: (keyof ModelPrice)[] = ["input", "output", "cacheWrite", "cacheRead"]
 
 function getOverridesPath(): string {
@@ -129,7 +129,8 @@ export function candidateToModel(candidate: PriceCandidate, registered: readonly
         label: existing?.label ?? normalizeModelLabel(candidate.provider, candidate.name),
         provider: candidate.provider,
         family: existing?.family ?? guessFamily(candidate.provider, candidate.name),
-        // 公式で確かめた単価なので、「出典未確認」の注記は付けない
+        // 公式で確かめた単価なので「出典未確認」は付けない。適用条件がある単価は条件を残す
+        ...(candidate.priceNote ? { note: candidate.priceNote } : {}),
         price: { input: after.input ?? 0, output: after.output ?? 0, cacheWrite: after.cacheWrite ?? 0, cacheRead: after.cacheRead ?? 0 },
     }
 }

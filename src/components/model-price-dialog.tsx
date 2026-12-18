@@ -27,6 +27,7 @@ const FAMILY_DOT: Record<ModelFamily, string> = {
     haiku: "bg-[#e3bd58]",
     jev: "bg-[#ee8fb0]",
     gpt: "bg-[#f0a15c]",
+    deepseek: "bg-[#b08ae6]",
 }
 
 const PRICE_COLUMNS: { key: keyof ModelInfo["price"]; label: string }[] = [
