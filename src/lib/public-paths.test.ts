@@ -18,4 +18,10 @@ describe("isPublicPath", () => {
         assert.equal(isPublicPath("/api/access/admin/apps"), false)
         assert.equal(isPublicPath("/api/aide-status"), false)
     })
+
+    it("単価表の読み取りAPIは通し、画面用の定期チェックのAPIは通さない（#842）", () => {
+        assert.equal(isPublicPath("/api/model-prices"), true)
+        assert.equal(isPublicPath("/api/model-price-watch"), false)
+        assert.equal(isPublicPath("/api/model-price-watch/actions"), false)
+    })
 })

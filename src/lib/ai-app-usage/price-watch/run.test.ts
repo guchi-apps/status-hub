@@ -17,7 +17,7 @@ import { redirectStateFile } from "@/lib/ai-usage/test-support"
 import type { PushMessage } from "@/lib/push/web-push"
 
 const ROW = (m: ReturnType<typeof listModels>[number]) =>
-    `| ${m.id} | $${m.price.input} | $${m.price.cacheRead} | $${m.price.cacheWrite} | $${m.price.output} | - | - | - | - |`
+    `| ${m.id} | $${m.price.input} | $${m.price.output} | $${m.price.cacheRead} | $${m.price.cacheWrite} | - |`
 
 /** 登録済みのOpenAIモデルと同じ単価を載せた、公式の料金ページ（`extra` で行を足す） */
 function openaiPage(extra: string[] = [], override: Record<string, string> = {}, omit: string[] = []): string {
@@ -27,8 +27,8 @@ function openaiPage(extra: string[] = [], override: Record<string, string> = {},
     return [
         "### Standard pricing data",
         "",
-        "| Model | Short context input | Short context cached input | Short context cache writes | Short context output | Long context input | Long context cached input | Long context cache writes | Long context output |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| Model | Short context input | Short context output | Short context cached input | Short context 30m write | Short context 12h write |",
+        "| --- | --- | --- | --- | --- | --- |",
         ...rows,
         ...extra,
         "",
@@ -51,7 +51,7 @@ function anthropicPage(): string {
 
 const MODELS_PAGE = "| | A |\n| :--- | :--- |\n| Model page | [Claude Opus 5.5](https://example.com) |\n| Claude API ID | `claude-opus-5-5` |\n"
 
-const NEW_MODEL = "| gpt-7-sol | $3.00 | $0.30 | $3.75 | $15.00 | - | - | - | - |"
+const NEW_MODEL = "| gpt-7-sol | $3.00 | $15.00 | $0.30 | $3.75 | - |"
 
 function makeFetch(pages: { openai?: string | Error; anthropic?: string | Error }): FetchText {
     return async (url) => {
@@ -61,6 +61,8 @@ function makeFetch(pages: { openai?: string | Error; anthropic?: string | Error 
         return page
     }
 }
+
+const newModelMessages = (sent: PushMessage[]) => sent.filter((message) => message.tag === "model-price-watch-new")
 
 function collectNotify(delivered = true) {
     const sent: PushMessage[] = []
@@ -86,8 +88,10 @@ describe("runModelPriceWatch", () => {
         assert.equal(added?.kind, "add")
         assert.match(added?.sourceUrl ?? "", /^https:\/\//)
         assert.ok(added?.checkedAt)
-        assert.equal(sent.length, 1)
-        assert.match(sent[0].body, /追加 1件/)
+        const fresh = sent.find((message) => message.tag === "model-price-watch-new")
+        assert.equal(fresh?.title, "新しいモデルがあります")
+        assert.match(fresh?.body ?? "", /gpt-7-sol/)
+        assert.ok(sent.every((message) => message === fresh || !message.body.includes("gpt-7-sol")))
     })
 
     it("同じ差分は再通知せず、価格がさらに変わると新しい差分として通知する", async (t) => {
@@ -99,10 +103,10 @@ describe("runModelPriceWatch", () => {
 
         await run(NEW_MODEL)
         await run(NEW_MODEL)
-        assert.equal(sent.length, 1)
+        assert.equal(newModelMessages(sent).length, 1)
 
         await run(NEW_MODEL.replace("$3.00", "$4.00"))
-        assert.equal(sent.length, 2)
+        assert.equal(newModelMessages(sent).length, 2)
     })
 
     it("届かなかった通知は記録せず、次の実行で送り直す", async (t) => {
@@ -112,7 +116,7 @@ describe("runModelPriceWatch", () => {
         await runModelPriceWatch({ now: NOW, slotAt: SLOT, notify: lost.notify, fetchText })
         const retry = collectNotify(true)
         await runModelPriceWatch({ now: NOW, slotAt: SLOT, notify: retry.notify, fetchText })
-        assert.equal(retry.sent.length, 1)
+        assert.equal(newModelMessages(retry.sent).length, 1)
     })
 
     it("変更なしは候補なしで、実行履歴に残る", async (t) => {

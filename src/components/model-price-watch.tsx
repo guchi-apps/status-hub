@@ -70,6 +70,48 @@ function addBlockedReason(candidate: PriceCandidate): string | null {
     return null
 }
 
+type CandidateActions = {
+    busy: boolean
+    onAdd: (candidate: PriceCandidate) => void
+    onHide: (candidate: PriceCandidate) => void
+}
+
+function CandidateItem({ candidate, busy, onAdd, onHide }: CandidateActions & { candidate: PriceCandidate }) {
+    return (
+        <li className="space-y-0.5 py-2">
+            <p className="flex flex-wrap items-center gap-x-2">
+                <span className="whitespace-nowrap rounded-full border border-amber-500/40 px-1.5 text-[10px] text-amber-400">
+                    {KIND_LABEL[candidate.kind]}
+                </span>
+                <b className="text-[13px]">{candidate.name}</b>
+                <span className="font-mono text-[10px] text-muted-foreground">{candidate.id ?? "ID未確定"}</span>
+                <span className="text-[10px] text-muted-foreground">{candidate.provider}</span>
+            </p>
+            <p className="font-mono tabular-nums">{describePrices(candidate)}</p>
+            <p className="text-[11px] text-muted-foreground">
+                {candidate.basis}
+                {candidate.note ? `・${candidate.note}` : ""}
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+                出典{" "}
+                <a href={candidate.sourceUrl} target="_blank" rel="noreferrer" className="underline">
+                    {candidate.sourceUrl}
+                </a>{" "}
+                ・確認 {formatDateTime(candidate.checkedAt)}
+            </p>
+            <p className="flex flex-wrap items-center gap-2 pt-1">
+                <Button type="button" size="sm" disabled={busy || addBlockedReason(candidate) !== null} onClick={() => onAdd(candidate)}>
+                    {candidate.kind === "add" ? "単価表に追加" : "この単価を反映"}
+                </Button>
+                <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onHide(candidate)}>
+                    非表示
+                </Button>
+                {addBlockedReason(candidate) && <span className="text-[11px] text-muted-foreground">{addBlockedReason(candidate)}</span>}
+            </p>
+        </li>
+    )
+}
+
 /**
  * 結果の取得と操作の送信は呼び出し側（モデル単価表のダイアログ）が行う。`view` が無い間は何も出さない。
  * `busy` は操作を送信中のあいだ、ボタンを押せなくする。
@@ -94,87 +136,75 @@ export function ModelPriceWatch({
     const outcome = run ? OUTCOME_LABEL[run.outcome] : null
     const problems = run?.providers.filter((entry) => entry.status === "failed") ?? []
     const actionable = view.candidates.filter((entry) => entry.kind !== "delisted")
+    const newModels = actionable.filter((entry) => entry.isNew)
+    const others = actionable.filter((entry) => !entry.isNew)
     const delisted = view.candidates.filter((entry) => entry.kind === "delisted")
 
+    const actions = { busy, onAdd, onHide }
+
     return (
-        <div className="space-y-2 rounded-xl border border-border bg-card px-4 py-3 text-xs">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <b className="text-[13px]">定期チェック</b>
-                {outcome && (
-                    <span className={cn("whitespace-nowrap rounded-full border px-2 text-[10px]", outcome.tone)}>
-                        {outcome.text}
-                        {run?.outcome === "candidates" ? `（${actionable.length}件）` : ""}
-                    </span>
+        <div className="space-y-3 text-xs">
+            <div className="space-y-2 rounded-xl border border-border bg-card px-4 py-3">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <b className="text-[13px]">定期チェック</b>
+                    {outcome && (
+                        <span className={cn("whitespace-nowrap rounded-full border px-2 text-[10px]", outcome.tone)}>
+                            {outcome.text}
+                            {run?.outcome === "candidates" ? `（${actionable.length}件）` : ""}
+                        </span>
+                    )}
+                    <span className="text-muted-foreground">{view.schedule}</span>
+                </div>
+
+                {!view.enabled ? (
+                    <p className="text-muted-foreground">この環境では定期チェックを実行していません（本番のみ）。</p>
+                ) : !run ? (
+                    <p className="text-muted-foreground">まだチェックしていません。次回は {formatDateTime(view.nextRunAt)} の予定です。</p>
+                ) : (
+                    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-muted-foreground">
+                        <dt>最終チェック</dt>
+                        <dd>{formatDateTime(run.finishedAt)}</dd>
+                        <dt>最終成功</dt>
+                        <dd>{view.lastSuccessAt ? formatDateTime(view.lastSuccessAt) : "—（まだ成功していません）"}</dd>
+                        <dt>次回予定</dt>
+                        <dd>{formatDateTime(view.nextRunAt)}</dd>
+                    </dl>
                 )}
-                <span className="text-muted-foreground">{view.schedule}</span>
+
+                {run?.providers.map((entry) => {
+                    const note = entry.status === "ok" ? entry.warnings : [entry.reason ?? ""]
+                    if (note.length === 0) return null
+                    return (
+                        <p key={entry.provider} className={cn("text-[11px]", entry.status === "failed" ? "text-red-400" : "text-muted-foreground")}>
+                            {entry.provider}: {note.join(" / ")}
+                        </p>
+                    )
+                })}
+                {problems.length > 0 && (
+                    <p className="text-[11px] text-muted-foreground">取得に失敗した提供元は前回の結果を表示しています（「変更なし」ではありません）。</p>
+                )}
             </div>
 
-            {!view.enabled ? (
-                <p className="text-muted-foreground">この環境では定期チェックを実行していません（本番のみ）。</p>
-            ) : !run ? (
-                <p className="text-muted-foreground">まだチェックしていません。次回は {formatDateTime(view.nextRunAt)} の予定です。</p>
-            ) : (
-                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-muted-foreground">
-                    <dt>最終チェック</dt>
-                    <dd>{formatDateTime(run.finishedAt)}</dd>
-                    <dt>最終成功</dt>
-                    <dd>{view.lastSuccessAt ? formatDateTime(view.lastSuccessAt) : "—（まだ成功していません）"}</dd>
-                    <dt>次回予定</dt>
-                    <dd>{formatDateTime(view.nextRunAt)}</dd>
-                </dl>
+            {newModels.length > 0 && (
+                <section className="rounded-xl border border-primary bg-muted px-4 py-3">
+                    <h3 className="text-[13px] font-bold">新しいモデル {newModels.length}件</h3>
+                    <ul className="divide-y divide-border">
+                        {newModels.map((candidate) => (
+                            <CandidateItem key={candidate.key} candidate={candidate} {...actions} />
+                        ))}
+                    </ul>
+                </section>
             )}
-
-            {run?.providers.map((entry) => {
-                const note = entry.status === "ok" ? entry.warnings : [entry.reason ?? ""]
-                if (note.length === 0) return null
-                return (
-                    <p key={entry.provider} className={cn("text-[11px]", entry.status === "failed" ? "text-red-400" : "text-muted-foreground")}>
-                        {entry.provider}: {note.join(" / ")}
-                    </p>
-                )
-            })}
-            {problems.length > 0 && (
-                <p className="text-[11px] text-muted-foreground">取得に失敗した提供元は前回の結果を表示しています（「変更なし」ではありません）。</p>
-            )}
-
-            {actionable.length > 0 && (
-                <details open={actionable.length <= 6} className="border-t border-border">
-                    <summary className="cursor-pointer py-2 text-[11px] text-muted-foreground">更新候補 {actionable.length}件</summary>
-                <ul className="divide-y divide-border">
-                    {actionable.map((candidate) => (
-                        <li key={candidate.key} className="space-y-0.5 py-2">
-                            <p className="flex flex-wrap items-center gap-x-2">
-                                <span className="whitespace-nowrap rounded-full border border-amber-500/40 px-1.5 text-[10px] text-amber-400">
-                                    {KIND_LABEL[candidate.kind]}
-                                </span>
-                                <b className="text-[13px]">{candidate.name}</b>
-                                <span className="font-mono text-[10px] text-muted-foreground">{candidate.id ?? "ID未確定"}</span>
-                                <span className="text-[10px] text-muted-foreground">{candidate.provider}</span>
-                            </p>
-                            <p className="font-mono tabular-nums">{describePrices(candidate)}</p>
-                            <p className="text-[11px] text-muted-foreground">
-                                {candidate.basis}
-                                {candidate.note ? `・${candidate.note}` : ""}
-                            </p>
-                            <p className="text-[11px] text-muted-foreground">
-                                出典{" "}
-                                <a href={candidate.sourceUrl} target="_blank" rel="noreferrer" className="underline">
-                                    {candidate.sourceUrl}
-                                </a>{" "}
-                                ・確認 {formatDateTime(candidate.checkedAt)}
-                            </p>
-                            <p className="flex flex-wrap items-center gap-2 pt-1">
-                                <Button type="button" size="sm" disabled={busy || addBlockedReason(candidate) !== null} onClick={() => onAdd(candidate)}>
-                                    {candidate.kind === "add" ? "単価表に追加" : "この単価を反映"}
-                                </Button>
-                                <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onHide(candidate)}>
-                                    非表示
-                                </Button>
-                                {addBlockedReason(candidate) && <span className="text-[11px] text-muted-foreground">{addBlockedReason(candidate)}</span>}
-                            </p>
-                        </li>
-                    ))}
-                </ul>
+            {others.length > 0 && (
+                <details className="rounded-xl border border-border bg-card px-4">
+                    <summary className="cursor-pointer py-2 text-[11px] text-muted-foreground">
+                        {newModels.length > 0 ? "そのほかの更新候補" : "更新候補"} {others.length}件（価格変更・旧モデル・招待制など）
+                    </summary>
+                    <ul className="divide-y divide-border">
+                        {others.map((candidate) => (
+                            <CandidateItem key={candidate.key} candidate={candidate} {...actions} />
+                        ))}
+                    </ul>
                 </details>
             )}
             {delisted.length > 0 && (
@@ -185,7 +215,7 @@ export function ModelPriceWatch({
 
             <p className="text-[11px] text-muted-foreground">
                 単価表は自動では書き換わりません。候補を確かめて「追加・反映」すると、使用量の概算金額は過去の期間も新しい単価で
-                計算し直されます（概算であり請求額ではありません）。「非表示」にした候補は、価格が変わると再び出ます。TypeSafeと、ChatGPT・Codex内だけのモデルは公開API単価が無いため対象外です。
+                計算し直されます（概算であり請求額ではありません）。「非表示」にした候補は、価格が変わると再び出ます。TypeSafeと、ChatGPT・Codex内だけのモデルは公開API単価が無いため対象外です。追加したモデルは、ほかのアプリも読み取りAPI（/api/model-prices）で取得できます。
             </p>
         </div>
     )

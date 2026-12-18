@@ -8,6 +8,8 @@
 // 含めず、ここを通ったうえで管理者のセッションを求める。
 // /api/pi-ai-quota はラズパイのroom-panelが残り割合を読む専用API（#618）。ログイン画面を通れないため
 // 素通りさせ、ルート側で PI_PANEL_TOKEN だけを照合する（セッション・OPS_API_TOKENでは通さない）。
+// /api/model-prices は他のアプリがモデル単価表を読む読み取り専用API（#842）。ルート側の
+// requireSessionOrApiToken() で認証する。画面用の /api/model-price-watch は含めない。
 // /api/app-version は deploy.yml のヘルスチェックが 127.0.0.1 から未ログインで叩き、稼働中の
 // コミットSHAを照合する（#607）。返すのは版とSHAだけで、どちらも公開情報。
 // 残りの読み取りAPIは、同一VPS上のAIDE（MCPサーバー）から参照するために素通りさせ、ルート側の
@@ -26,6 +28,7 @@ export const PUBLIC_PATH_PREFIXES = [
   "/api/uptime-kuma",
   "/api/ai-usage",
   "/api/ai-app-usage",
+  "/api/model-prices",
   "/api/pi-ai-quota",
   "/api/widget/usage",
   "/api/widget/hosts",

@@ -1,4 +1,4 @@
-import type { OfficialPrice } from "@/lib/ai-app-usage/price-watch/types"
+import { LIMITED_AVAILABILITY_NOTE, type OfficialPrice } from "@/lib/ai-app-usage/price-watch/types"
 
 /**
  * 公式の料金ページ（Markdown）から単価を読む（#497）。純粋関数だけで、取得は `run.ts` が担う。
@@ -64,15 +64,15 @@ export function parseOpenAiPricing(markdown: string): ParsedPrices {
     const rows = tableUnder(markdown.split("\n"), "### Standard pricing data")
     if (!rows) throw new PriceParseError("料金表（Standard）の節が見つかりません")
 
+    // 列は位置ではなく見出し名で引く。公式は列の並びや本数を変えるため（#842）
     const header = splitRow(rows[0]).map((cell) => cell.toLowerCase())
-    const expected = [
-        "model",
+    const columns = [
         "short context input",
         "short context cached input",
-        "short context cache writes",
+        "short context 30m write",
         "short context output",
-    ]
-    if (!expected.every((name, index) => header[index] === name)) {
+    ].map((name) => header.indexOf(name))
+    if (header[0] !== "model" || columns.includes(-1)) {
         throw new PriceParseError("料金表の列見出しが想定と異なります")
     }
 
@@ -88,7 +88,7 @@ export function parseOpenAiPricing(markdown: string): ParsedPrices {
         const id = (conditionMatch ? conditionMatch[1] : nameCell).trim()
         const condition = conditionMatch ? conditionMatch[2].trim() : null
 
-        const [input, cacheRead, cacheWrite, output] = cells.slice(1, 5).map(parseMoney)
+        const [input, cacheRead, cacheWrite, output] = columns.map((index) => parseMoney(cells[index] ?? ""))
         if (
             input === undefined ||
             cacheRead === undefined ||
@@ -137,10 +137,19 @@ export function parseAnthropicModelIds(markdown: string): Map<string, string> {
     return new Map(names.map((name, index) => [name, ids[index]]))
 }
 
+/** `for prompts up to 100,000 tokens` のような、プロンプトの長さで単価が分かれる行の注記 */
+const PROMPT_TIER = /^for prompts (up to|over) ([\d,]+) tokens$/i
+
+function formatTokens(value: number): string {
+    return value >= 10_000 ? `${value / 10_000}万` : value.toLocaleString("en-US")
+}
+
 /**
  * Anthropicの料金ページ。`## Model pricing` 直下の標準API価格の表を読む。
  * キャッシュ書き込みは5分のもの（1時間書き込み・Batch・fast modeなど別の課金条件は読まない）、
  * キャッシュ読み出しは「Cache hits and refreshes」の列。
+ *
+ * **2段階価格（プロンプトの長さで単価が分かれる行）は低い段だけを採り**、適用条件を `priceNote` に残す（#842）。
  */
 export function parseAnthropicPricing(markdown: string, idByName: ReadonlyMap<string, string>): ParsedPrices {
     const rows = tableUnder(markdown.split("\n"), "## Model pricing")
@@ -163,6 +172,11 @@ export function parseAnthropicPricing(markdown: string, idByName: ReadonlyMap<st
         const note = noteMatch ? noteMatch[2].trim() : null
         if (!name) continue
 
+        const tier = note?.match(PROMPT_TIER)
+        if (tier?.[1].toLowerCase() === "over") continue
+        const priceNote = tier ? `${formatTokens(Number(tier[2].replace(/,/g, "")))}トークンまで` : null
+        const statusNote = tier ? null : note
+
         const [input, cacheWrite, , cacheRead, output] = cells.slice(1, 6).map(parseMoney)
         if (
             input === undefined ||
@@ -176,13 +190,14 @@ export function parseAnthropicPricing(markdown: string, idByName: ReadonlyMap<st
             continue
         }
 
-        const retired = /retired/i.test(note ?? "")
+        const retired = /retired/i.test(statusNote ?? "")
         prices.push({
             provider: "Anthropic",
             id: idByName.get(name) ?? null,
             name,
             price: { input, output, cacheWrite, cacheRead },
-            condition: note ? (retired ? "提供終了" : /limited/i.test(note) ? "限定提供（招待制）" : note) : null,
+            condition: statusNote ? (retired ? "提供終了" : /limited/i.test(statusNote) ? LIMITED_AVAILABILITY_NOTE : statusNote) : null,
+            ...(priceNote ? { priceNote } : {}),
             retired,
         })
     }
