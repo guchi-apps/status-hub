@@ -132,7 +132,8 @@ const MODELS: ModelInfo[] = [
         provider: "OpenAI",
         family: "gpt",
         price: { input: 0.1, output: 0.5, cacheWrite: 0.125, cacheRead: 0.01 },
-    },    {
+    },
+    {
         id: "claude-fable-5-2",
         label: "Fable 5.2",
         provider: "Anthropic",
