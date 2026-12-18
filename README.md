@@ -854,6 +854,7 @@ GET /api/monitors            UptimeRobot
 GET /api/uptime-kuma         Uptime Kuma
 GET /api/ai-usage            AI利用枠（Claude / ChatGPT）
 GET /api/ai-app-usage        アプリ別のAI利用（使用モデル・呼出回数・トークン・概算金額）
+GET /api/model-prices        モデル単価表（登録済みの単価と、未追加の新しいモデル）
 GET /api/github-usage        GitHubの制限
 GET /api/onepassword-usage   1Passwordのレート制限
 GET /api/cloudflare-usage    Cloudflareの無料枠の使用量

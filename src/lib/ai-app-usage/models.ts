@@ -214,12 +214,17 @@ function tierRank(label: string): number {
     return index === -1 ? TIER_ORDER.length : index
 }
 
+/** 名前に含まれる格付け（`fable`・`sol` など）。無ければ null */
+export function modelTier(name: string): string | null {
+    return TIER_ORDER[tierRank(name)] ?? null
+}
+
 /** 表示名に含まれる版（`5.5`・`6.1`）。無ければ0 */
-function versionOf(label: string): number[] {
+export function versionOf(label: string): number[] {
     return (/\d+(?:\.\d+)*/.exec(label)?.[0] ?? "0").split(".").map(Number)
 }
 
-function compareVersionsDesc(a: number[], b: number[]): number {
+export function compareVersionsDesc(a: number[], b: number[]): number {
     for (let i = 0; i < Math.max(a.length, b.length); i++) {
         const diff = (b[i] ?? 0) - (a[i] ?? 0)
         if (diff !== 0) return diff

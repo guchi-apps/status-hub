@@ -520,14 +520,17 @@ ChatGPTの5時間枠は対象外（Issueの指定）。
 
 詳細は [docs/model-price-watch.md](./docs/model-price-watch.md)。守ること:
 
-- **チェックは `src/instrumentation.ts` のプロセス内タイマー**（`runModelPriceWatchIfDue`。既定は毎週月曜05:00 JST）。
+- **チェックは `src/instrumentation.ts` のプロセス内タイマー**（`runModelPriceWatchIfDue`。既定は毎日05:00 JST）。
   画面のGETから公式ページへ取りにいかない。本番（`NODE_ENV=production`）か `MODEL_PRICE_WATCH_ENABLED=1` のときだけ動く
 - **`models.ts` は自動で書き換えない。** 結果は `.data/model-price-watch.json` に残し、人が候補を確かめて出典付きで直す。
   旧モデルの行は消さない（過去の金額を「不明」にしないため。価格を変えると過去期間の概算も新単価で再計算される）
 - **公式の表の取り違えを避ける。** OpenAIは節見出し `### Standard pricing data` だけ読む（Batch等は同じ列構成の別節）。
-  `-` は0にしない。条件付きの行は通常価格にしない。Anthropicの表示名からIDを推測しない。
+  `-` は0にしない。条件付きの行は通常価格にしない（例外はAnthropicの2段階価格で、低い段を採って
+  条件を行の注記に残す。#842）。OpenAIの列は位置ではなく見出し名で引く。Anthropicの表示名からIDを推測しない。
   `findModel` の前方一致は使わない（`claude-sonnet-5-5` が `claude-sonnet-5` に当たる。#362）
 - **取得失敗を「変更なし」にしない。** 失敗した提供元は前回の候補を持ち越す。通知の宛先は `sendPushWhere`（`sendPushToAll` を使わない）
+- **「新しいモデル」の判定は `diff.ts` の `isNewModel` の1か所。** 格付けは名前から引く（色分け用の `family` は使わない）。
+  他のアプリ向けの `GET /api/model-prices` は `requireSessionOrApiToken()` で認証し、読み取りだけにする
 
 ## Pi向けのAI利用枠API（#618）
 

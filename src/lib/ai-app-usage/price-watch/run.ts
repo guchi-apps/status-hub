@@ -1,7 +1,7 @@
 import fs from "fs/promises"
 import path from "path"
 import { listModels, type ModelInfo } from "@/lib/ai-app-usage/models"
-import { diffProvider } from "@/lib/ai-app-usage/price-watch/diff"
+import { diffProvider, isNewModel } from "@/lib/ai-app-usage/price-watch/diff"
 import { readOverridesSync } from "@/lib/ai-app-usage/price-watch/overrides"
 import {
     describeSchedule,
@@ -37,8 +37,8 @@ import type { PushMessage } from "@/lib/push/web-push"
  * **単価表（`models.ts`）は書き換えない。** 結果は `.data/model-price-watch.json` に残し、単価表の画面で人が確かめる。
  */
 
-/** 履歴に残す実行の数（週1回で約1年ぶん） */
-const HISTORY_LIMIT = 52
+/** 履歴に残す実行の数（1日1回で約3か月ぶん） */
+const HISTORY_LIMIT = 90
 
 /** 全体または一部が失敗した回を、同じ予定時刻のうちにやり直す間隔と上限 */
 const RETRY_AFTER_MS = 6 * 60 * 60 * 1000
@@ -208,6 +208,17 @@ export function buildCandidateMessage(fresh: readonly PriceCandidate[]): PushMes
     }
 }
 
+/** 新しいモデルは別の tag で送る。同じ tag だと、後から出たほかの候補の通知に置き換えられる */
+export function buildNewModelMessage(fresh: readonly PriceCandidate[]): PushMessage {
+    const names = fresh.slice(0, 3).map((entry) => entry.name).join("・")
+    return {
+        title: "新しいモデルがあります",
+        body: `${names}${fresh.length > 3 ? ` ほか${fresh.length - 3}件` : ""}`,
+        tag: "model-price-watch-new",
+        url: "/",
+    }
+}
+
 export function buildFailureMessage(failed: readonly ProviderCheckResult[]): PushMessage {
     return {
         title: "モデル単価の定期チェックに失敗しました",
@@ -314,8 +325,12 @@ async function executeRun(options: RunOptions): Promise<WatchState> {
 
     try {
         // 届かなかった通知は記録せず、次の実行で送り直す（#297と同じ。登録した端末が無い間も記録しない）
-        if (newOnes.length > 0 && (await notify(buildCandidateMessage(newOnes)))) {
-            notifiedKeys = [...new Set([...notifiedKeys, ...newOnes.map((entry) => entry.key)])]
+        const newModels = newOnes.filter((entry) => isNewModel(entry, registered))
+        const others = newOnes.filter((entry) => !newModels.includes(entry))
+        for (const [entries, build] of [[newModels, buildNewModelMessage], [others, buildCandidateMessage]] as const) {
+            if (entries.length > 0 && (await notify(build(entries)))) {
+                notifiedKeys = [...new Set([...notifiedKeys, ...entries.map((entry) => entry.key)])]
+            }
         }
         if (failureKey !== null && failureKey !== previous.notifiedFailure && (await notify(buildFailureMessage(failed)))) {
             notifiedFailure = failureKey
@@ -355,8 +370,8 @@ export interface PriceWatchView {
     nextRunAt: string
     lastRun: CheckRun | null
     lastSuccessAt: string | null
-    /** 非表示にしたものを除いた更新候補 */
-    candidates: PriceCandidate[]
+    /** 非表示にしたものを除いた更新候補。`isNew` は「新しいモデル」（いまの単価表と比べた判定） */
+    candidates: (PriceCandidate & { isNew: boolean })[]
     history: CheckRun[]
     /** 単価表の行（反映したモデルを含む。非表示の印付き。クライアントは `models.ts` の組み込み一覧ではなくこれを使う） */
     models: PriceModelRow[]
@@ -379,7 +394,9 @@ export async function getPriceWatchView(now = Date.now()): Promise<PriceWatchVie
         nextRunAt: new Date(nextSlot(now, schedule)).toISOString(),
         lastRun: state.lastRun,
         lastSuccessAt: state.lastSuccessAt,
-        candidates: state.candidates.filter((entry) => !overrides.hiddenCandidates.includes(entry.key)),
+        candidates: state.candidates
+            .filter((entry) => !overrides.hiddenCandidates.includes(entry.key))
+            .map((entry) => ({ ...entry, isNew: isNewModel(entry, listModels()) })),
         history: state.history.slice(0, 8),
         models: listModels().map((info) => ({
             ...info,
@@ -410,4 +427,36 @@ export async function refreshModelPriceWatch(
     }
     await runModelPriceWatch({ ...options, now, manual: true })
     return { view: await getPriceWatchView(now), throttled: false }
+}
+
+/**
+ * 他のアプリ向けの単価表（`GET /api/model-prices`。#842）。`models` は人が確かめて登録した単価、
+ * `newModels` はまだ単価表へ追加していない新しいモデル（単価は公式の表の値で、未確認）。
+ */
+export async function getModelPrices(now = Date.now()) {
+    const view = await getPriceWatchView(now)
+    return {
+        unit: "USD per 1M tokens",
+        checkedAt: view.lastRun?.finishedAt ?? null,
+        lastSuccessAt: view.lastSuccessAt,
+        models: view.models.map(({ id, label, provider, price, note, hidden }) => ({
+            id,
+            label,
+            provider,
+            price,
+            note: note ?? null,
+            hidden,
+        })),
+        newModels: view.candidates
+            .filter((entry) => entry.isNew)
+            .map(({ id, name, provider, after, note, sourceUrl, checkedAt }) => ({
+                id,
+                name,
+                provider,
+                price: after,
+                note,
+                sourceUrl,
+                checkedAt,
+            })),
+    }
 }
