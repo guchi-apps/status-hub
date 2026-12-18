@@ -154,7 +154,7 @@
   column-gap: 0.75rem;
   row-gap: 0.25rem;
   min-height: 2.75rem;
-  grid-template-columns: minmax(0, 1fr) 4.75rem;
+  grid-template-columns: minmax(0, 1fr) 5.75rem;
   grid-template-areas:
     "name val"
     "bar val";
@@ -179,6 +179,41 @@
 .ai-app-feature > [data-area="calls"] { grid-area: calls; }
 .ai-app-feature > [data-area="tok"] { grid-area: tok; }
 .ai-app-feature > [data-area="cost"] { grid-area: cost; }
+
+/*
+ * アプリの行の下に常に出すモデル別の内訳（#844）。〜767pxは「モデル・割合・回数・金額」（割合の棒は省く）、
+ * 768px〜は割合の棒を足し、1024px〜はアプリの棒の列の下へ揃えて字下げする
+ */
+.ai-app-models {
+  display: grid;
+  row-gap: 0.125rem;
+}
+.ai-app-model {
+  display: grid;
+  align-items: center;
+  column-gap: 0.5rem;
+  grid-template-columns: minmax(0, 1fr) 2.75rem 4.75rem 4rem;
+  grid-template-areas: "model pct calls cost";
+}
+.ai-app-model > [data-area="model"] { grid-area: model; }
+.ai-app-model > [data-area="share"] { grid-area: share; }
+.ai-app-model > [data-area="pct"] { grid-area: pct; }
+.ai-app-model > [data-area="calls"] { grid-area: calls; }
+.ai-app-model > [data-area="cost"] { grid-area: cost; }
+
+@media (min-width: 48rem) {
+  .ai-app-models { padding-left: 2.25rem; }
+  .ai-app-model {
+    column-gap: 0.75rem;
+    grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) 3rem 5.5rem 4.5rem;
+    grid-template-areas: "model share pct calls cost";
+  }
+}
+@media (min-width: 64rem) {
+  /* 名前の列（11rem）＋列の間（0.75rem）＋行の左の余白（1rem）ぶん字下げし、アプリの棒の左端に揃える */
+  .ai-app-models { padding-left: 12.75rem; padding-right: 1rem; }
+  .ai-app-model { grid-template-columns: minmax(0, 13rem) minmax(0, 1fr) 3rem 5.5rem 4.5rem; }
+}
 
 @media (min-width: 48rem) {
   .ai-app-row {

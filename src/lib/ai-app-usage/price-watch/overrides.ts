@@ -25,7 +25,7 @@ export interface PriceOverrides {
 
 const EMPTY: PriceOverrides = { added: [], hiddenModels: [], hiddenCandidates: [] }
 
-const FAMILIES: readonly ModelFamily[] = ["opus", "sonnet", "haiku", "jev", "gpt"]
+const FAMILIES: readonly ModelFamily[] = ["opus", "sonnet", "haiku", "jev", "gpt", "deepseek"]
 const PRICE_KEYS: (keyof ModelPrice)[] = ["input", "output", "cacheWrite", "cacheRead"]
 
 function getOverridesPath(): string {

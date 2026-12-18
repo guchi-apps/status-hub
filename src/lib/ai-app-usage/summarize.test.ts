@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { appMetric, sortAppsByMetric, sumTotals, summarizeApps, summarizeModels } from "@/lib/ai-app-usage/summarize"
+import { appMetric, appModelBreakdown, sortAppsByMetric, sumTotals, summarizeApps, summarizeModels } from "@/lib/ai-app-usage/summarize"
 import { modelColor } from "@/lib/ai-app-usage/model-colors"
 import type { AiAppFeatureUsage, AiAppUsageApp, AiAppUsageTotals } from "@/types/ai-app-usage"
 
@@ -204,5 +204,46 @@ describe("modelColor（#498）", () => {
 
     it("単価表に無いモデルは無彩色", () => {
         assert.equal(modelColor("unknown-model"), "#8793a8")
+    })
+})
+
+describe("appModelBreakdown（#844）", () => {
+    const sample = app("A", [
+        feature("要約", "claude-opus-5-5", totals(1), totals(10, { costUsd: 3 })),
+        feature("分類", "claude-haiku-4-5", totals(0), totals(30, { costUsd: 1 })),
+        feature("分類2", "claude-haiku-4-5-20251001", totals(0), totals(10, { costUsd: null })),
+        feature("下書き", "gpt-9", totals(0), totals(5, { costUsd: null })),
+        feature("休止", "claude-sonnet-5", totals(0), totals(0)),
+    ])
+
+    it("モデルごとにまとめ、指標の大きい順に割合を出す。呼び出しの無いモデルは出さない", () => {
+        const rows = appModelBreakdown(sample, "last7d", "cost")
+        assert.deepEqual(rows.map((row) => row.model), ["claude-opus-5-5", "claude-haiku-4-5", "gpt-9"])
+        assert.equal(rows[0].share, 0.75)
+        assert.equal(rows[1].share, 0.25)
+        // 日付付きIDの行も同じモデルとして回数を足す
+        assert.equal(rows[1].calls, 40)
+    })
+
+    it("金額の分からない行は部分集計、全く分からないモデルは値・割合とも null で末尾", () => {
+        const rows = appModelBreakdown(sample, "last7d", "cost")
+        assert.equal(rows[1].partial, true)
+        assert.equal(rows[2].value, null)
+        assert.equal(rows[2].share, null)
+        assert.equal(rows[2].costUsd, null)
+        assert.equal(rows[0].partial, false)
+    })
+
+    it("回数の指標では全モデルの割合が出て、金額は別に持つ", () => {
+        const rows = appModelBreakdown(sample, "last7d", "calls")
+        assert.deepEqual(rows.map((row) => [row.model, row.calls]), [["claude-haiku-4-5", 40], ["claude-opus-5-5", 10], ["gpt-9", 5]])
+        assert.equal(rows[0].share, 40 / 55)
+        assert.equal(rows[1].costUsd, 3)
+        // 回数は知れているが、金額が不明なモデルは部分集計として印を付ける
+        assert.equal(rows[2].partial, true)
+    })
+
+    it("期間内に呼び出しが無ければ空", () => {
+        assert.deepEqual(appModelBreakdown(app("B", [feature("x", "jev", totals(0), totals(0))]), "last7d", "cost"), [])
     })
 })

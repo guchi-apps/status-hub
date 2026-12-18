@@ -303,8 +303,12 @@ socket の `deleteMonitor` を送る。**稼働履歴ごと消え、元に戻せ
   いない行も、出力が有料のモデルなら `null`（入力だけの金額を全体の金額として出さないため）。
   合計に金額不明の行が混じるときは、画面に「+」と注記を出す
 - **連携先に `issue-deck` が無いあいだだけ、TypeSafeの取得結果をissue-deckの行として
-  補っている**（`collect.ts` の `typeSafeAppFromUsage`）。issue-deckが使用量APIを持ったら、
-  設定へ足すだけでTypeSafeからの補完は止まる。両方を数えるとJevが二重になる
+  補っている**（`collect.ts` の `typeSafeAppFromUsage`）。#844で `sources.json` へ issue-deck を足したので、
+  いまは補完は止まっている。両方を数えるとJevが二重になる
+- **集計の期間は直近7日間に固定**（#844。`ai-app-usage-view.tsx` の `PERIOD`）。24時間・7日間の切り替えに戻さない（何を見ているかが
+  分かりにくかった）。24時間の値は「うち24時間」として添えるだけ。各アプリの下のモデル別の内訳は `appModelBreakdown`
+- **連携先のアプリが新しいモデルを使い始めたら `models.ts` へ足す。** 無いと名前がIDのまま・金額が「—」になり、
+  `claude-sonnet-5-5` のように既存のIDへ前方一致するものは別モデルに合算される（#844で issue-deck のモデルを足した）
 - **`/api/ai-app-usage` は `src/proxy.ts` の除外に載せ、ルート側の `requireSessionOrApiToken()` で認証する。**
   AIDEなどサーバー間からも `OPS_API_TOKEN` で読めるようにするため。連携先へ送るBearerも同じ `OPS_API_TOKEN`
   （TypeSafe連携の `TYPESAFE_USAGE_TOKEN` を別名で配っていた時期と同じ考え方。#610で撤去）。URLは https かループバックに限る
