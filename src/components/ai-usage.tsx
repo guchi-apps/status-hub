@@ -1,7 +1,7 @@
 "use client"
 
-import { useCallback, useId, useState } from "react"
-import { ChevronDown, RefreshCw } from "lucide-react"
+import { useCallback, useState } from "react"
+import { RefreshCw } from "lucide-react"
 import { AiReloginDialog } from "@/components/ai-relogin-dialog"
 import { Button } from "@/components/ui/button"
 
@@ -11,10 +11,12 @@ import { ClaudeApiCredit } from "@/components/claude-api-credit"
 import { ClaudeCreditLedger } from "@/components/claude-credit-ledger"
 import { DashboardCard } from "@/components/dashboard-card"
 import { DeepSeekCard } from "@/components/deepseek-card"
+import { Disclosure } from "@/components/disclosure"
 import { AccessDenied, SkeletonBar, SkeletonGroup } from "@/components/skeleton"
 import { SectionHeading } from "@/components/section-heading"
 import { SECTION_ANCHORS } from "@/lib/section-anchors"
 import { UsageBar } from "@/components/usage-bar"
+import { UsageTrendChart } from "@/components/usage-trend-chart"
 import { describeRefreshTokenExpiry } from "@/lib/ai-usage/refresh-token-expiry"
 import { formatExpiry, formatRemaining, formatTokens, formatUsd, getElapsedPercent, toDayMarkers } from "@/lib/usage-format"
 import type {
@@ -191,11 +193,6 @@ function ProviderCard({ provider, now, isAdmin }: { provider: AiProviderUsage; n
     const [reloginOpen, setReloginOpen] = useState(false)
     const closeRelogin = useCallback(() => setReloginOpen(false), [])
 
-    // 「枠の使い切り」から下は閉じておく（#732）。上限の無いTypeSafeは残高が主な情報なので畳まない。
-    // 急ぎの再ログイン案内は、閉じていても見えるように折りたたみの外へ置く
-    const collapsible = provider.id !== "typesafe"
-    const [detailsOpen, setDetailsOpen] = useState(false)
-    const detailsId = useId()
     const hasHistory = Boolean(provider.windowHistory?.length)
     const hasCredit = Boolean(provider.apiCredit || provider.credit)
     const hasQuietRelogin = canRelogin && !urgent
@@ -203,30 +200,35 @@ function ProviderCard({ provider, now, isAdmin }: { provider: AiProviderUsage; n
     const detailsLabel =
         [hasHistory && "枠の使い切り", hasCredit && "クレジット"].filter(Boolean).join("・") || "再ログイン"
 
+    // クレジット枠は、上限の無いTypeSafeでは主な情報なので畳まず、使用量のほうを畳む（#843）
+    const creditOpen = provider.id === "typesafe"
+
+    const creditBlock = hasCredit && (
+        <div className="space-y-2 border-t border-border pt-2.5">
+            {provider.apiCredit && (
+                <div className={provider.credit ? "pb-2" : undefined}>
+                    <ClaudeApiCredit apiCredit={provider.apiCredit} now={now} />
+                </div>
+            )}
+            {provider.credit && <CreditRow credit={provider.credit} now={now} />}
+            {provider.credit?.ledger &&
+                (provider.id === "typesafe" ? (
+                    <ClaudeCreditLedger
+                        ledger={provider.credit.ledger}
+                        endpoint="/api/ai-usage/typesafe-credits"
+                        balanceHint="Jevの購入クレジットの残り。USD"
+                    />
+                ) : (
+                    <ClaudeCreditLedger ledger={provider.credit.ledger} />
+                ))}
+        </div>
+    )
+
     const details = (
         <>
             {provider.windowHistory && <AiUsageHistory history={provider.windowHistory} now={now} />}
 
-            {hasCredit && (
-                <div className="space-y-2 border-t border-border pt-2.5">
-                    {provider.apiCredit && (
-                        <div className={provider.credit ? "pb-2" : undefined}>
-                            <ClaudeApiCredit apiCredit={provider.apiCredit} now={now} />
-                        </div>
-                    )}
-                    {provider.credit && <CreditRow credit={provider.credit} now={now} />}
-                    {provider.credit?.ledger &&
-                        (provider.id === "typesafe" ? (
-                            <ClaudeCreditLedger
-                                ledger={provider.credit.ledger}
-                                endpoint="/api/ai-usage/typesafe-credits"
-                                balanceHint="Jevの購入クレジットの残り。USD"
-                            />
-                        ) : (
-                            <ClaudeCreditLedger ledger={provider.credit.ledger} />
-                        ))}
-                </div>
-            )}
+            {!creditOpen && creditBlock}
 
             {hasQuietRelogin && (
                 <div className="flex justify-end border-t border-border pt-1.5">
@@ -252,9 +254,7 @@ function ProviderCard({ provider, now, isAdmin }: { provider: AiProviderUsage; n
                 <PlanBadge plan={provider.plan} />
             </div>
 
-            {provider.metered ? (
-                <MeteredUsage usage={provider.metered} />
-            ) : provider.windows.length > 0 ? (
+            {provider.metered ? null : provider.windows.length > 0 ? (
                 <div className="space-y-3">
                     {provider.windows.map((usageWindow, index) => (
                         <div key={`${usageWindow.label}-${usageWindow.note ?? ""}-${index}`} className="space-y-1">
@@ -286,29 +286,15 @@ function ProviderCard({ provider, now, isAdmin }: { provider: AiProviderUsage; n
                 </div>
             )}
 
-            {!collapsible ? (
-                details
+            {creditOpen && creditBlock}
+
+            {provider.metered ? (
+                <Disclosure label="使用量の推移">
+                    <MeteredUsage usage={provider.metered} />
+                    <UsageTrendChart trend={provider.metered.trend} metric="inputTokens" now={now} />
+                </Disclosure>
             ) : (
-                hasDetails && (
-                    <>
-                        <button
-                            type="button"
-                            className="flex w-full items-center justify-between gap-2 rounded-sm border-t border-border pt-2.5 text-left outline-none focus-visible:ring-ring/50 focus-visible:ring-[3px]"
-                            onClick={() => setDetailsOpen((current) => !current)}
-                            aria-expanded={detailsOpen}
-                            aria-controls={detailsId}
-                        >
-                            <span className="text-[11px] sm:text-xs font-bold">{detailsLabel}</span>
-                            <span className="flex shrink-0 items-center gap-1 text-[11px] sm:text-xs text-muted-foreground">
-                                {detailsOpen ? "閉じる" : "表示"}
-                                <ChevronDown aria-hidden className={`size-3.5 ${detailsOpen ? "rotate-180" : ""}`} />
-                            </span>
-                        </button>
-                        <div id={detailsId} hidden={!detailsOpen} className="flex flex-col gap-3">
-                            {details}
-                        </div>
-                    </>
-                )
+                !creditOpen && hasDetails && <Disclosure label={detailsLabel}>{details}</Disclosure>
             )}
 
             {reloginOpen && reloginProvider && (
@@ -361,7 +347,7 @@ export function AiUsage({ isAdmin = false }: { isAdmin?: boolean }) {
                     .map((provider) => (
                         <ProviderCard key={provider.id} provider={provider} now={now} isAdmin={isAdmin} />
                     ))}
-                {snapshot.deepseek && <DeepSeekCard usage={snapshot.deepseek} />}
+                {snapshot.deepseek && <DeepSeekCard usage={snapshot.deepseek} now={now} />}
             </div>
         </section>
     )

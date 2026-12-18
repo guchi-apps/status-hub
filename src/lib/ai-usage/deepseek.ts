@@ -1,4 +1,5 @@
 import { readOpsApiToken } from "@/lib/ops-api-token"
+import { readUsageTrend } from "@/lib/ai-usage/usage-trend"
 import { createSingleFlight } from "@/lib/usage-cache"
 import type { AiDeepSeekBalance, AiDeepSeekUsage } from "@/types/ai-usage"
 
@@ -67,6 +68,7 @@ export function parseDeepSeekUsage(body: unknown): Fetched | null {
         unpricedCalls,
         asOf,
         recordedSince,
+        ...readUsageTrend(body),
     }
 }
 
