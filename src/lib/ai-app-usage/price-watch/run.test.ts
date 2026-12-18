@@ -126,7 +126,7 @@ describe("runModelPriceWatch", () => {
             now: NOW,
             slotAt: SLOT,
             notify,
-            // gpt-6-* は「出典未確認」のため、公式と一致すると出典確認の候補が出る。ここでは別の行だけを見る
+            // 「出典未確認」の行があれば、公式と一致すると出典確認の候補が出る。ここでは別の行だけを見る
             fetchText: makeFetch({ openai: openaiPage(), anthropic: anthropicPage() }),
         })
         assert.equal(state.history.length, 1)
