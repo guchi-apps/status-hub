@@ -1,4 +1,6 @@
 import { DashboardCard } from "@/components/dashboard-card"
+import { Disclosure } from "@/components/disclosure"
+import { UsageTrendChart } from "@/components/usage-trend-chart"
 import { formatUsd } from "@/lib/usage-format"
 import type { AiDeepSeekBalance, AiDeepSeekUsage } from "@/types/ai-usage"
 
@@ -30,16 +32,8 @@ function Row({ label, value }: { label: string; value: string }) {
     )
 }
 
-function Balance({ balance }: { balance: AiDeepSeekBalance }) {
-    return (
-        <div className="space-y-1">
-            <Row label="残高" value={formatMoney(balance.total, balance.currency)} />
-            <p className={NOTE_CLASS}>
-                チャージ {formatMoney(balance.toppedUp, balance.currency)} · 付与{" "}
-                {formatMoney(balance.granted, balance.currency)}
-            </p>
-        </div>
-    )
+function balanceBreakdown(balance: AiDeepSeekBalance): string {
+    return `チャージ ${formatMoney(balance.toppedUp, balance.currency)} · 付与 ${formatMoney(balance.granted, balance.currency)}`
 }
 
 function Spent({ usage }: { usage: AiDeepSeekUsage }) {
@@ -53,7 +47,7 @@ function Spent({ usage }: { usage: AiDeepSeekUsage }) {
     if (unpricedCalls > 0) notes.push(`単価不明の ${unpricedCalls} 件は含みません`)
 
     return (
-        <div className="space-y-1 border-t border-border pt-2.5">
+        <div className="space-y-1">
             <Row label="今月の使用額" value={formatUsd(spentUsd)} />
             <p className={NOTE_CLASS}>
                 {calls.toLocaleString("ja-JP")} 回 · IssueDeckの記録からの概算
@@ -64,9 +58,11 @@ function Spent({ usage }: { usage: AiDeepSeekUsage }) {
     )
 }
 
-/** DeepSeekの残高と今月の使用額（#833） */
-export function DeepSeekCard({ usage }: { usage: AiDeepSeekUsage }) {
+/** DeepSeekの残高（#833）。内訳・使用額・推移は畳んでおく（#843） */
+export function DeepSeekCard({ usage, now }: { usage: AiDeepSeekUsage; now: number }) {
     const balances = usage.balances ?? []
+    // キーを外した後も、使ったぶんが残っていれば出す
+    const hasUsage = usage.keyRegistered || Boolean(usage.calls)
 
     return (
         <DashboardCard className="flex flex-col gap-3 px-3 py-3 sm:px-4 sm:py-4">
@@ -92,7 +88,13 @@ export function DeepSeekCard({ usage }: { usage: AiDeepSeekUsage }) {
                             <p className={NOTE_CLASS}>DeepSeekから残高を取得できませんでした</p>
                         </div>
                     ) : (
-                        balances.map((balance) => <Balance key={balance.currency} balance={balance} />)
+                        balances.map((balance) => (
+                            <Row
+                                key={balance.currency}
+                                label="残高"
+                                value={formatMoney(balance.total, balance.currency)}
+                            />
+                        ))
                     )}
 
                     {usage.keyRegistered && usage.isAvailable === false && (
@@ -101,8 +103,17 @@ export function DeepSeekCard({ usage }: { usage: AiDeepSeekUsage }) {
                         </p>
                     )}
 
-                    {/* キーを外した後も、使ったぶんが残っていれば出す */}
-                    {(usage.keyRegistered || Boolean(usage.calls)) && <Spent usage={usage} />}
+                    {hasUsage && (
+                        <Disclosure label="使用量の推移">
+                            {balances.map((balance) => (
+                                <p key={balance.currency} className={NOTE_CLASS}>
+                                    {balanceBreakdown(balance)}
+                                </p>
+                            ))}
+                            <Spent usage={usage} />
+                            <UsageTrendChart trend={usage.trend} metric="costUsd" now={now} />
+                        </Disclosure>
+                    )}
                 </>
             )}
         </DashboardCard>

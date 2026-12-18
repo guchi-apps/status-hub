@@ -1,4 +1,5 @@
 import { readOpsApiToken } from "@/lib/ops-api-token"
+import { readUsageTrend } from "@/lib/ai-usage/usage-trend"
 import { fetchWithTimeout } from "@/lib/upstream"
 import { getProviderEntry, type ProviderCacheEntry, type ProviderFetchResult } from "@/lib/ai-usage/provider-cache"
 import type { AiMeteredFeatureUsage, AiMeteredTotals, AiProviderUsage } from "@/types/ai-usage"
@@ -62,9 +63,13 @@ export function parseTypeSafeUsageResponse(data: unknown): AiProviderUsage["mete
         : []
 
     const totalInputTokens = readNonNegativeInteger(response.totalInputTokens)
-    return totalInputTokens === null
-        ? { last24h, last7d, features }
-        : { last24h, last7d, features, totalInputTokens }
+    return {
+        last24h,
+        last7d,
+        features,
+        ...(totalInputTokens === null ? {} : { totalInputTokens }),
+        ...readUsageTrend(data),
+    }
 }
 
 function unconfigured(message: string): ProviderFetchResult {

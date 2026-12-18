@@ -642,6 +642,12 @@ IssueDeckには `GET $ISSUE_DECK_URL/api/api-credit/usage?since=<ISO 8601>`（Be
 
 **DeepSeekの残高と使用額**（[#833](https://github.com/guchi-apps/status-hub/issues/833)）: AIタブに「DeepSeek」のカードを出し、残高（通貨ごと）と今月（日本時間の月初から）の使用額を表示する。DeepSeekのAPIキーはIssueDeckが持つため、`GET $ISSUE_DECK_URL/api/deepseek/usage?since=<ISO 8601>`（Bearer `OPS_API_TOKEN`。guchi-apps/issue-deck#6283）を読むだけ。取得できた値は5分、失敗は60秒使い回し、画面の利用枠を返す `/api/ai-usage` だけに載せる。使用額はIssueDeckを通った呼び出しをオフピーク単価で換算した概算。キー未登録・残高の取得失敗・IssueDeckから取得できない場合はその状態を表示し、`ISSUE_DECK_URL` が未設定ならカードごと出さない。
 
+**使用量の推移**（[#843](https://github.com/guchi-apps/status-hub/issues/843)）: DeepSeekのカードは残高だけ、TypeSafeのカードはクレジット枠だけを常に出し、ほかは「使用量の推移」に畳む。中の積み上げグラフは日次（直近14日）と週次（直近8週・月曜始まり・日本時間）を切り替える。DeepSeekはモデル別の概算金額、TypeSafeは用途別の入力トークンを積む。元の値は2本の使用量APIの任意項目（guchi-apps/issue-deck#6382）で、項目が無い間は「IssueDeckの対応後に表示します」と出す。
+
+- `daily`: `[{ "date": "YYYY-MM-DD", "series": [{ "key", "label", "calls", "inputTokens", "costUsd" }] }]`。日付は日本時間。`since` に関係なく直近62日を返す。`costUsd` はDeepSeekだけで、単価が分からなければ `null`
+- `dailyRecordedSince`: 内訳の記録がそろっている最も古い時刻（ISO 8601）か `null`。これより前は0ではなく「記録なし」にし、開始日を含む日・週には「途中から」と添える
+- 形が違うときは内訳だけを捨て、残高と合計は表示する
+
 ### アプリ別のAI利用
 
 「どのアプリが、どのモデルで、どれくらいAIを使っているか」を、上の提供元別の利用枠とは別の軸で出す
