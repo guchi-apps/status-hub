@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { getAiAppUsageSources, parseSourceValues } from "@/lib/ai-app-usage/sources"
+import { getAiAppUsageSources, parseSourceValues, toPublicSources } from "@/lib/ai-app-usage/sources"
 
 describe("parseSourceValues", () => {
     it("https と、同じホスト内のループバックのhttpを読む", () => {
@@ -50,6 +50,37 @@ describe("parseSourceValues", () => {
         } finally {
             if (before === undefined) delete process.env.AI_APP_USAGE_ALLOWED_HOSTS
             else process.env.AI_APP_USAGE_ALLOWED_HOSTS = before
+        }
+    })
+
+    it("urlEnv の連携先は環境変数のURLを読み、画面へは変数名だけを返す（#852）", () => {
+        const name = "AI_APP_USAGE_URL_EXAMPLE"
+        const entries = [{ app: "a", urlEnv: name }]
+        const before = process.env[name]
+        try {
+            delete process.env[name]
+            assert.deepEqual(parseSourceValues(entries), { sources: [], error: null })
+
+            process.env[name] = "https://app.example.invalid/api/ai-usage"
+            const { sources } = parseSourceValues(entries)
+            assert.equal(sources[0]?.url, "https://app.example.invalid/api/ai-usage")
+            assert.deepEqual(toPublicSources(sources), [{ app: "a", url: `環境変数 ${name}` }])
+
+            process.env[name] = "http://app.example.invalid/api/ai-usage"
+            assert.equal(parseSourceValues(entries).sources[0]?.url, "")
+        } finally {
+            if (before === undefined) delete process.env[name]
+            else process.env[name] = before
+        }
+    })
+
+    it("urlEnv は専用の接頭辞の環境変数だけを指せる。url との併記も受け付けない", () => {
+        for (const value of [
+            [{ app: "a", urlEnv: "DISCORD_ALERT_WEBHOOK_URL" }],
+            [{ app: "a", urlEnv: 1 }],
+            [{ app: "a", urlEnv: "AI_APP_USAGE_URL_X", url: "https://x.gucchii.com" }],
+        ]) {
+            assert.ok(parseSourceValues(value).error, JSON.stringify(value))
         }
     })
 

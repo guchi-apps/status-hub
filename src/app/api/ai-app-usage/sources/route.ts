@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { getAiAppUsageSources } from "@/lib/ai-app-usage/sources"
+import { getAiAppUsageSources, toPublicSources } from "@/lib/ai-app-usage/sources"
 import { requireSessionForApi } from "@/lib/session"
 
 export const dynamic = "force-dynamic"
@@ -14,5 +14,5 @@ export async function GET() {
 
     const result = getAiAppUsageSources()
     if (result.error) return NextResponse.json({ error: result.error }, { status: 500 })
-    return NextResponse.json({ sources: result.sources }, { headers: { "Cache-Control": "no-store" } })
+    return NextResponse.json({ sources: toPublicSources(result.sources) }, { headers: { "Cache-Control": "no-store" } })
 }

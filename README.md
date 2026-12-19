@@ -666,6 +666,10 @@ IssueDeckには `GET $ISSUE_DECK_URL/api/api-credit/usage?since=<ISO 8601>`（Be
 記入欄入りの新規Issue作成画面を開く「追加を依頼」「変更を依頼」だけを持つ。**このリポジトリは公開なので、ファイルにもIssueにも秘密の値を書かない。**
 `url` は `gucchii.com` 配下（と環境変数 `AI_APP_USAGE_ALLOWED_HOSTS` で足したホスト。カンマ区切りで、`example.com` は完全一致・`*.example.com` はサブドメイン）の https か、同じホスト内のループバックの http だけを受け付ける。トークンを平文で・無関係なホストへ送らないため（#465）。読み込み時に検証し、コミットした一覧は `npm test` でも確かめる。
 
+接続先をリポジトリに書けないアプリ（quiz-live）は、`url` の代わりに `urlEnv`（`AI_APP_USAGE_URL_` で始まる環境変数名）を指定する
+（[#852](https://github.com/guchi-apps/status-hub/issues/852)）。値は https のURLそのもので、許可ホストへの追加は要らない。本番の値は
+`.github/secrets-manifest.tsv` の参照先から同期し、`deploy.yml` が配る。未設定ならその行は出ず、画面の「連携先」には変数名だけを出す。
+
 連携先の応答の形（`src/lib/ai-app-usage/parse.ts` が検証する）:
 
 ```json
@@ -696,7 +700,7 @@ GPT-5.6系（aide-botがCodex CLI経由で使う）はChatGPTの定額枠で請�
 - **issue-deckは連携先に入っている**（#844。`/api/ai-usage` が Claude・OpenAI・DeepSeek・Jev をモデル別に返す）。
   連携先に `issue-deck` が無い間だけ、既存のTypeSafe連携（`TYPESAFE_USAGE_URL`）の取得結果を
   issue-deckの行（モデル `Jev`）として補う仕組みが残っている（Jevの分が二重に数えられないよう、連携先にあれば補わない）
-- **使用量APIを持たないアプリ**（#844で確認）: car-care（給油レシートの読み取り）と quiz-live（問題の自動作成）は
+- **使用量APIを持たないアプリ**（#844で確認）: car-care（給油レシートの読み取り）は
   Claude APIを直接呼んでいるが、使用量APIが無いためここには出ない。APIができたら `sources.json` へ足す
 - キャッシュは5分（失敗したアプリがあるときは30秒）。ヘッダーの更新ボタンからの取得（`?force=1`）は30秒の間隔を守る
 

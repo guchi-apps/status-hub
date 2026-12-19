@@ -7,7 +7,10 @@ import configuredSources from "./sources.json" with { type: "json" }
  */
 export interface AiAppUsageSource {
     app: string
+    /** 接続先。`urlEnv` の値が https として使えないときは空文字（取得不可の行になる） */
     url: string
+    /** 接続先を受け取った環境変数名。この場合の `url` は画面へ出さない（{@link toPublicSources}） */
+    urlEnv?: string
 }
 
 export interface ParsedSources {
@@ -18,6 +21,24 @@ export interface ParsedSources {
 
 /** 既定で送信を許すドメイン（自分のアプリのサブドメイン）。 */
 const DEFAULT_ALLOWED_DOMAIN = "gucchii.com"
+
+/**
+ * `urlEnv` に指定できる環境変数名。任意の変数を指せると、一覧の変更だけでトークンを
+ * 別用途のURL（通知のWebhookなど）へ送れてしまうため、専用の接頭辞に限る。
+ */
+const URL_ENV_NAME = /^AI_APP_USAGE_URL_[A-Z0-9_]+$/
+
+/**
+ * 接続先をリポジトリに書けない連携先（#852）は、環境変数でURLそのものを受け取る。
+ * 指定できるのはそのURL1件だけなので、許可ホストへの追加は要らない。https に限る。
+ */
+function isHttpsUrl(value: string): boolean {
+    try {
+        return new URL(value).protocol === "https:"
+    } catch {
+        return false
+    }
+}
 
 function isAllowedHost(hostname: string): boolean {
     if (hostname === DEFAULT_ALLOWED_DOMAIN || hostname.endsWith(`.${DEFAULT_ALLOWED_DOMAIN}`)) return true
@@ -56,20 +77,33 @@ export function parseSourceValues(data: unknown): ParsedSources {
     const sources: AiAppUsageSource[] = []
     const seen = new Set<string>()
     for (const value of data) {
-        const entry = (value && typeof value === "object" ? value : {}) as { app?: unknown; url?: unknown }
+        const entry = (value && typeof value === "object" ? value : {}) as {
+            app?: unknown
+            url?: unknown
+            urlEnv?: unknown
+        }
         const app = typeof entry.app === "string" ? entry.app.trim() : ""
         const url = typeof entry.url === "string" ? entry.url.trim() : ""
+        const urlEnv = typeof entry.urlEnv === "string" ? entry.urlEnv : ""
 
-        if (!app || !isAllowedUrl(url)) {
+        const valid = entry.urlEnv === undefined ? isAllowedUrl(url) : entry.url === undefined && URL_ENV_NAME.test(urlEnv)
+        if (!app || !valid) {
             return {
                 sources: [],
-                error: "各連携先には app と、許可されたホストの https（またはループバックのhttp）の url が要ります",
+                error: "各連携先には app と、許可されたホストの https（またはループバックのhttp）の url か、AI_APP_USAGE_URL_ で始まる urlEnv が要ります",
             }
         }
         if (seen.has(app)) return { sources: [], error: `${app} が重複しています` }
 
         seen.add(app)
-        sources.push({ app, url })
+        if (!urlEnv) {
+            sources.push({ app, url })
+            continue
+        }
+
+        // 未設定は失敗ではなく、一覧に出さない（手元の環境でそのまま動かせるように）
+        const fromEnv = (process.env[urlEnv] ?? "").trim()
+        if (fromEnv) sources.push({ app, url: isHttpsUrl(fromEnv) ? fromEnv : "", urlEnv })
     }
 
     return { sources, error: null }
@@ -78,4 +112,9 @@ export function parseSourceValues(data: unknown): ParsedSources {
 /** コミットされた一覧を、検証してから返す。 */
 export function getAiAppUsageSources(): ParsedSources {
     return parseSourceValues(configuredSources)
+}
+
+/** 画面へ返す形。環境変数で受け取った接続先はリポジトリに書けない値なので、変数名に置き換える。 */
+export function toPublicSources(sources: AiAppUsageSource[]): AiAppUsageSource[] {
+    return sources.map(({ app, url, urlEnv }) => ({ app, url: urlEnv ? `環境変数 ${urlEnv}` : url }))
 }
