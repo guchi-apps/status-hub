@@ -13,6 +13,7 @@ export const SECTION_ANCHORS = {
     aiUsage: "section-ai-usage",
     githubUsage: "section-github-usage",
     cloudflareUsage: "section-cloudflare-usage",
+    cloudflareStatus: "section-cloudflare-status",
     monitors: "section-monitors",
     aideJobs: "section-aide-jobs",
     aideConnectors: "section-aide-connectors",
