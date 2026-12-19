@@ -38,8 +38,11 @@ const ERROR_CACHE_SECONDS = 30
 /** アクセス解析の日数（今日を含む） */
 export const CLOUDFLARE_TRAFFIC_DAYS = 7
 
-/** 問い合わせるゾーンの上限。1回のGraphQLにまとめるため、増えすぎないよう抑える */
-const MAX_ZONES = 20
+/** 1回のGraphQLに載せるゾーン数。ゾーンが多いときはこの数ごとに分けて問い合わせる */
+const ZONES_PER_QUERY = 20
+/** 一覧APIの1ページの件数と、読むページ数の上限（無限ループの歯止め） */
+const PAGE_SIZE = 50
+const MAX_PAGES = 50
 
 const DAY_MS = 86_400_000
 
@@ -61,19 +64,52 @@ type FetchImpl = typeof fetchWithTimeout
 
 /** REST API（`{ success, errors, result }` の形）を読む */
 async function getRest(config: CloudflareConfig, path: string, fetchImpl: FetchImpl): Promise<unknown> {
+    return (await getRestPage(config, path, fetchImpl)).result
+}
+
+async function getRestPage(
+    config: CloudflareConfig,
+    path: string,
+    fetchImpl: FetchImpl
+): Promise<{ result: unknown; totalPages: number }> {
     const res = await fetchImpl(`${API_BASE}${path}`, {
         headers: { Authorization: `Bearer ${config.token}` },
     })
     if (!res.ok) throw new CloudflareStatusError(`HTTP ${res.status}`, isPermissionStatus(res.status))
 
-    const payload = (await res.json()) as { success?: unknown; result?: unknown; errors?: { message?: unknown }[] }
+    const payload = (await res.json()) as {
+        success?: unknown
+        result?: unknown
+        result_info?: { total_pages?: unknown }
+        errors?: { message?: unknown }[]
+    }
     if (payload.success !== true) {
         const detail = (payload.errors ?? []).map((error) => String(error.message)).join(" / ")
         // 上流の文面にはアカウントIDが混じりうるため、画面には出さずログにだけ残す
         console.warn(`[cloudflare-status] ${path.split("?")[0].replace(/[0-9a-f]{32}/g, "…")}: ${detail}`)
         throw new CloudflareStatusError("APIエラー", looksLikePermissionError(detail) || /authentication/i.test(detail))
     }
-    return payload.result
+    const totalPages = payload.result_info?.total_pages
+    return { result: payload.result, totalPages: typeof totalPages === "number" && totalPages > 0 ? totalPages : 1 }
+}
+
+/** 一覧APIを全ページ読んで結合する。途中のページが失敗したら全体を失敗にする（一部だけを成功として返さない） */
+async function getRestAllPages(config: CloudflareConfig, path: string, fetchImpl: FetchImpl): Promise<unknown[]> {
+    const all: unknown[] = []
+    const separator = path.includes("?") ? "&" : "?"
+    let totalPages = 1
+    for (let page = 1; page <= totalPages; page++) {
+        if (page > MAX_PAGES) throw new CloudflareStatusError("一覧のページ数が多すぎます", false)
+        const { result, totalPages: total } = await getRestPage(
+            config,
+            `${path}${separator}per_page=${PAGE_SIZE}&page=${page}`,
+            fetchImpl
+        )
+        if (!Array.isArray(result)) throw new CloudflareStatusError(SHAPE_ERROR, false)
+        all.push(...result)
+        totalPages = total
+    }
+    return all
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -140,8 +176,7 @@ export async function buildTunnelsSection(
     const account = encodeURIComponent(config.accountId)
     let list: Omit<CloudflareTunnel, "connectors">[]
     try {
-        const result = await getRest(config, `/accounts/${account}/cfd_tunnel?is_deleted=false&per_page=100`, fetchImpl)
-        if (!Array.isArray(result)) throw new CloudflareStatusError(SHAPE_ERROR, false)
+        const result = await getRestAllPages(config, `/accounts/${account}/cfd_tunnel?is_deleted=false`, fetchImpl)
         list = result.map(parseTunnel)
     } catch (error) {
         console.warn(`[cloudflare-status] トンネルを取得できません: ${describeError(error)}`)
@@ -239,6 +274,37 @@ function addTotals(target: CloudflareTrafficTotals, add: CloudflareTrafficTotals
     target.errors5xx += add.errors5xx
 }
 
+/** 1チャンクぶんのゾーンのGraphQLを実行し、`viewer`（`z<番号>` をキーにした連想配列）を返す */
+async function fetchTrafficChunk(
+    config: CloudflareConfig,
+    zones: Zone[],
+    from: string,
+    to: string,
+    fetchImpl: FetchImpl
+): Promise<Record<string, unknown>> {
+    const res = await fetchImpl(GRAPHQL_URL, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${config.token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ query: buildTrafficQuery(zones, from, to) }),
+    })
+    if (!res.ok) throw new CloudflareStatusError(`HTTP ${res.status}`, isPermissionStatus(res.status))
+
+    const payload = (await res.json()) as {
+        data?: { viewer?: Record<string, unknown> } | null
+        errors?: { message?: unknown }[] | null
+    }
+    if (payload.errors?.length) {
+        const detail = payload.errors.map((error) => String(error.message)).join(" / ")
+        console.warn(`[cloudflare-status] httpRequests1dGroups: ${detail}`)
+        const denied = looksLikePermissionError(detail) || /does not have access|authentication|authz/i.test(detail)
+        throw new CloudflareStatusError("APIエラー", denied)
+    }
+
+    const viewer = payload.data?.viewer
+    if (!isRecord(viewer)) throw new CloudflareStatusError(SHAPE_ERROR, false)
+    return viewer
+}
+
 export async function buildTrafficSection(
     config: CloudflareConfig | null,
     now: number = Date.now(),
@@ -249,9 +315,9 @@ export async function buildTrafficSection(
     const dates = trafficDates(now)
     let zones: Zone[]
     try {
-        const result = await getRest(
+        const result = await getRestAllPages(
             config,
-            `/zones?account.id=${encodeURIComponent(config.accountId)}&status=active&per_page=${MAX_ZONES}`,
+            `/zones?account.id=${encodeURIComponent(config.accountId)}&status=active`,
             fetchImpl
         )
         zones = parseZones(result)
@@ -265,26 +331,20 @@ export async function buildTrafficSection(
     if (zones.length === 0) return { status: "ok", zones: [], days: emptyDays() }
 
     try {
-        const res = await fetchImpl(GRAPHQL_URL, {
-            method: "POST",
-            headers: { Authorization: `Bearer ${config.token}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ query: buildTrafficQuery(zones, dates[0], dates[dates.length - 1]) }),
-        })
-        if (!res.ok) throw new CloudflareStatusError(`HTTP ${res.status}`, isPermissionStatus(res.status))
-
-        const payload = (await res.json()) as {
-            data?: { viewer?: Record<string, unknown> } | null
-            errors?: { message?: unknown }[] | null
+        // ゾーンが多いときはGraphQLを分け、全ゾーンぶんを `viewer` の形に束ね直す
+        const viewer: Record<string, unknown> = {}
+        for (let start = 0; start < zones.length; start += ZONES_PER_QUERY) {
+            const chunk = await fetchTrafficChunk(
+                config,
+                zones.slice(start, start + ZONES_PER_QUERY),
+                dates[0],
+                dates[dates.length - 1],
+                fetchImpl
+            )
+            for (const [key, value] of Object.entries(chunk)) {
+                viewer[`z${start + Number(key.slice(1))}`] = value
+            }
         }
-        if (payload.errors?.length) {
-            const detail = payload.errors.map((error) => String(error.message)).join(" / ")
-            console.warn(`[cloudflare-status] httpRequests1dGroups: ${detail}`)
-            const denied = looksLikePermissionError(detail) || /does not have access|authentication|authz/i.test(detail)
-            throw new CloudflareStatusError("APIエラー", denied)
-        }
-
-        const viewer = payload.data?.viewer
-        if (!isRecord(viewer)) throw new CloudflareStatusError(SHAPE_ERROR, false)
 
         const days = emptyDays()
         const dayIndex = new Map(dates.map((date, index) => [date, index]))

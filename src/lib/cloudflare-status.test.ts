@@ -191,6 +191,37 @@ test("GraphQLのエラーは取得不可にする", async () => {
     assert.equal(section.denied, undefined)
 })
 
+test("トンネルが複数ページにまたがっても全件を読む", async () => {
+    const page = (result: unknown[], total: number) => () =>
+        Response.json({ success: true, errors: [], result, result_info: { total_pages: total } })
+    const { impl, calls } = fakeFetch([
+        ["page=1", page([TUNNELS[2]], 2)],
+        ["page=2", page([TUNNELS[3]], 2)],
+    ])
+    const section = await buildTunnelsSection(CONFIG, impl)
+    assert.equal(section.status, "ok")
+    assert.deepEqual(section.tunnels.map((tunnel) => tunnel.name), ["macmini", "old"])
+    assert.equal(calls.length, 2)
+})
+
+test("ゾーンが複数ページ・20件超でも全ドメインを集計する", async () => {
+    const zoneId = (n: number) => n.toString(16).padStart(32, "0")
+    const zones = Array.from({ length: 25 }, (_, n) => ({ id: zoneId(n), name: `d${n}.example.com` }))
+    const page = (result: unknown[]) => () =>
+        Response.json({ success: true, errors: [], result, result_info: { total_pages: 2 } })
+    const rows = Object.fromEntries(zones.map((zone) => [zone.id, [day("2026-12-08", 10, 100, [[200, 10]])]]))
+    const { impl, calls } = fakeFetch([
+        ["page=1", page(zones.slice(0, 20))],
+        ["page=2", page(zones.slice(20))],
+        ["/graphql", graphqlRows(rows)],
+    ])
+    const section = await buildTrafficSection(CONFIG, NOW, impl)
+    assert.equal(section.status, "ok")
+    assert.equal(section.zones.length, 25)
+    assert.equal(section.days.at(-1)?.requests, 250)
+    assert.equal(calls.filter((url) => url.includes("/graphql")).length, 2)
+})
+
 test("日の区切りはUTC", () => {
     assert.equal(trafficDates(Date.parse("2026-12-07T23:59:59Z")).at(-1), "2026-12-07")
     assert.equal(trafficDates(NOW).at(-1), "2026-12-08")
