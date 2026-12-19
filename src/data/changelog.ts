@@ -14,6 +14,18 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.76.0",
+        date: "2026-12-19",
+        changes: [
+            "「アプリ別のAI利用」に Car Care（給油レシートの読み取りで使うClaude API）の使用量が加わり、他のアプリと並べて確認できるようになりました。",
+        ],
+        usage: [
+            "「AI」タブを開きます。",
+            "「アプリ別のAI利用」の一覧で「Car Care」の行を確認します。",
+            "行ごとにモデル別の使用量と概算金額を見られます。",
+        ],
+    },
+    {
         version: "0.75.0",
         date: "2026-12-19",
         changes: [
