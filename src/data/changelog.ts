@@ -14,6 +14,18 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.77.0",
+        date: "2026-12-19",
+        changes: [
+            "概要タブとホストタブで、Cloudflare Tunnelの状態（接続中・一部不調・停止など）と、サイトごとのアクセス解析を確認できるようになりました。あわせて、連携先の変更依頼でURLの記入を求めないようにしました。",
+        ],
+        usage: [
+            "概要タブを開き、Cloudflareの項目でTunnelの状態とアクセス解析を確認する",
+            "ホストタブを開き、各ホストのカードで対応するTunnelの状態を確認する",
+            "取得できない項目は「取得不可」と表示される",
+        ],
+    },
+    {
         version: "0.76.0",
         date: "2026-12-19",
         changes: [

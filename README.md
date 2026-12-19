@@ -668,7 +668,8 @@ IssueDeckには `GET $ISSUE_DECK_URL/api/api-credit/usage?since=<ISO 8601>`（Be
 
 接続先をリポジトリに書けないアプリ（quiz-live）は、`url` の代わりに `urlEnv`（`AI_APP_USAGE_URL_` で始まる環境変数名）を指定する
 （[#852](https://github.com/guchi-apps/status-hub/issues/852)）。値は https のURLそのもので、許可ホストへの追加は要らない。本番の値は
-`.github/secrets-manifest.tsv` の参照先から同期し、`deploy.yml` が配る。未設定ならその行は出ず、画面の「連携先」には変数名だけを出す。
+`.github/secrets-manifest.tsv` の参照先から同期し、`deploy.yml` が配る。未設定の連携先は、使用量の行にも画面の「連携先」の一覧にも出ない。
+設定されている場合、「連携先」にはURLの代わりに変数名を出す。
 
 連携先の応答の形（`src/lib/ai-app-usage/parse.ts` が検証する）:
 
@@ -866,6 +867,7 @@ GET /api/model-prices        モデル単価表（登録済みの単価と、未
 GET /api/github-usage        GitHubの制限
 GET /api/onepassword-usage   1Passwordのレート制限
 GET /api/cloudflare-usage    Cloudflareの無料枠の使用量
+GET /api/cloudflare-status   Cloudflare Tunnelの状態とドメイン別のアクセス解析
 
 Authorization: Bearer <OPS_API_TOKEN>
 ```
@@ -1077,6 +1079,30 @@ op --version
 Cloudflareの「My Profile → API Tokens → Create Custom Token」で **Account → Account Analytics → Read** だけを持つ
 トークンを発行し、`CLOUDFLARE_ANALYTICS_TOKEN` に設定する（本番の正は1Passwordの `apps/Cloudflare` の
 `analytics-token`）。`CLOUDFLARE_ACCOUNT_ID` はアカウントID。どちらかが未設定なら欄ごと出ない。
+
+## Cloudflare Tunnelとアクセス解析の表示
+
+「ホスト」タブの末尾の「Cloudflare」節と、「概要」タブの「Cloudflare」パネルの下段に出す（[issue #863](https://github.com/guchi-apps/status-hub/issues/863)）。
+
+- **Tunnel**: アカウントの全トンネルの状態（正常 `healthy`・一部接続 `degraded`・停止 `down`・未使用 `inactive`）と、
+  コネクタの数・接続先のデータセンター・cloudflaredの版。コネクタはトンネルごとの `/connections` から取る（一覧の `connections` は非推奨）
+- **ホストとの対応**: トンネル名がホストのID・表示名・ホスト名と一致したとき（大文字小文字・記号は無視した完全一致）だけ、
+  そのホストに「Tunnel」カード（ホストタブ）とバッジ（概要タブ）を出す。部分一致では結び付けない
+- **アクセス解析**: ゾーン（ドメイン）ごとの直近7日のリクエスト・転送量・5xxエラー率と、全ゾーンの日別の推移。
+  GraphQLの `httpRequests1dGroups`（日別）を使うため、日の区切りは**UTC**で、今日の分は集計の途中
+- トンネルとアクセス解析は別々に取得し、片方が失敗しても残りは出す。権限不足（「権限不足」）と通信の失敗（「取得不可」）は分けて出す
+- 停止はPush通知・未解消エラー件数には入れていない
+
+### 必要な権限
+
+無料枠の表示と同じ `CLOUDFLARE_ANALYTICS_TOKEN`・`CLOUDFLARE_ACCOUNT_ID` を使う。トークンに次の読み取り権限を足す
+（Cloudflareの「My Profile → API Tokens」でトークンを編集する。値は変わらないので、1Password・Secretsの更新は要らない）。
+
+| 権限 | 用途 |
+|---|---|
+| Account → Cloudflare Tunnel → Read | トンネルの一覧とコネクタ |
+| Zone → Zone → Read（対象: アカウントの全ゾーン） | ドメインの一覧 |
+| Zone → Analytics → Read（対象: アカウントの全ゾーン） | アクセス解析 |
 
 ## アプリアイコン
 

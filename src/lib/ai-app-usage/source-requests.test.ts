@@ -16,5 +16,15 @@ describe("buildSourceRequestUrl", () => {
 
         assert.equal(url.searchParams.get("title"), "アプリ別AI利用の連携先「A&B #1」を変更する")
         assert.match(url.searchParams.get("body") ?? "", /対象のアプリ: A&B #1/)
+        assert.match(url.searchParams.get("body") ?? "", /URL・名前の変更/)
+    })
+
+    it("接続先を環境変数で受け取る連携先は、URLの記入を求めない（#856）", () => {
+        const url = new URL(buildSourceRequestUrl("a", "AI_APP_USAGE_URL_EXAMPLE"))
+        const body = url.searchParams.get("body") ?? ""
+
+        assert.match(body, /接続先URLは公開できないため、ここには書かないでください/)
+        assert.match(body, /AI_APP_USAGE_URL_EXAMPLE/)
+        assert.doesNotMatch(body, /URL・名前の変更/)
     })
 })

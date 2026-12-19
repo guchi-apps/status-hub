@@ -114,7 +114,7 @@ export function getAiAppUsageSources(): ParsedSources {
     return parseSourceValues(configuredSources)
 }
 
-/** 画面へ返す形。環境変数で受け取った接続先はリポジトリに書けない値なので、変数名に置き換える。 */
+/** 画面へ返す形。環境変数で受け取った接続先はリポジトリに書けない値なので、変数名に置き換える。`urlEnv` は変更の依頼の文面を分けるために残す。 */
 export function toPublicSources(sources: AiAppUsageSource[]): AiAppUsageSource[] {
-    return sources.map(({ app, url, urlEnv }) => ({ app, url: urlEnv ? `環境変数 ${urlEnv}` : url }))
+    return sources.map(({ app, url, urlEnv }) => (urlEnv ? { app, url: `環境変数 ${urlEnv}`, urlEnv } : { app, url }))
 }

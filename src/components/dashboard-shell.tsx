@@ -10,6 +10,12 @@ import {
     CloudflareUsageCompact,
     CloudflareVerdictBadge,
 } from "@/components/cloudflare-usage"
+import {
+    CloudflareStatusSection,
+    CloudflareTrafficCompact,
+    TunnelProblemBadges,
+} from "@/components/cloudflare-status"
+import { findHostTunnel, isCloudflareStatusConfigured } from "@/lib/cloudflare-status-format"
 import { useDashboardData, type RefreshState } from "@/components/dashboard-data"
 import { GitHubUsage } from "@/components/github-usage"
 import { HeaderMenu } from "@/components/header-menu"
@@ -167,6 +173,7 @@ export function DashboardShell({
         aiUsage,
         githubUsage,
         cloudflareUsage,
+        cloudflareStatus,
         onepasswordUsage,
         uptimeKuma,
         uptimeRobot,
@@ -304,6 +311,11 @@ export function DashboardShell({
         cloudflareUsage?.status === "unconfigured" &&
         onepasswordUsage?.status === "unconfigured"
 
+    // Cloudflareのパネルは、無料枠・トンネル・アクセス解析のどれかが設定済みなら出す（#863）
+    const cloudflarePanelShown =
+        cloudflareUsage?.status !== "unconfigured" || isCloudflareStatusConfigured(cloudflareStatus)
+    const tunnels = cloudflareStatus?.tunnels.status === "ok" ? cloudflareStatus.tunnels.tunnels : []
+
     // 概要の割り付け（xlは12列）。ホストは2台以上なら3列、1台なら2列。
     // 3列で1台だけ次の行へ送られるとき（4台など）は、AIとアプリをその右に並べて行を埋める
     const hostSpan = hosts.length >= 2 ? "xl:col-span-4" : "xl:col-span-6"
@@ -400,6 +412,7 @@ export function DashboardShell({
                             <div key={host.id} className={hostSpan}>
                                 <HostCard
                                     host={host}
+                                    tunnel={findHostTunnel(tunnels, host)}
                                     onOpen={() => goToSection("hosts", hostAnchorId(host.id))}
                                 />
                             </div>
@@ -447,8 +460,7 @@ export function DashboardShell({
                         )}
 
                         {/* GitHubとCloudflare（アプリ）は1列に重ねる（#812）。両方未設定なら列ごと出さない */}
-                        {(githubUsage?.status !== "unconfigured" ||
-                            cloudflareUsage?.status !== "unconfigured") && (
+                        {(githubUsage?.status !== "unconfigured" || cloudflarePanelShown) && (
                             <div className={cn("flex min-w-0 flex-col gap-3", usageSpan)}>
                             {githubUsage?.status === "unconfigured" ? null : githubUsage ? (
                                 <Panel
@@ -474,20 +486,36 @@ export function DashboardShell({
                                 </Panel>
                             )}
 
-                            {cloudflareUsage?.status === "unconfigured" ? null : (
+                            {cloudflarePanelShown && (
                                 <Panel
                                     title="Cloudflare"
-                                    onOpen={() => goToSection("apps", SECTION_ANCHORS.cloudflareUsage)}
-                                    trailing={<CloudflareVerdictBadge snapshot={cloudflareUsage} />}
+                                    onOpen={() =>
+                                        cloudflareUsage?.status === "unconfigured"
+                                            ? goToSection("hosts", SECTION_ANCHORS.cloudflareStatus)
+                                            : goToSection("apps", SECTION_ANCHORS.cloudflareUsage)
+                                    }
+                                    trailing={
+                                        <span className="flex flex-wrap justify-end gap-1">
+                                            <TunnelProblemBadges snapshot={cloudflareStatus} />
+                                            <CloudflareVerdictBadge snapshot={cloudflareUsage} />
+                                        </span>
+                                    }
                                 >
-                                    {cloudflareUsage ? (
-                                        <CloudflareUsageCompact snapshot={cloudflareUsage} />
-                                    ) : (
-                                        <SkeletonGroup label="Cloudflareの使用量" className="space-y-3">
-                                            <SkeletonBar />
-                                            <SkeletonBar />
-                                        </SkeletonGroup>
-                                    )}
+                                    <div className="space-y-3">
+                                        {cloudflareUsage?.status === "unconfigured" ? null : cloudflareUsage ? (
+                                            <CloudflareUsageCompact snapshot={cloudflareUsage} />
+                                        ) : (
+                                            <SkeletonGroup label="Cloudflareの使用量" className="space-y-3">
+                                                <SkeletonBar />
+                                                <SkeletonBar />
+                                            </SkeletonGroup>
+                                        )}
+                                        {cloudflareStatus && cloudflareStatus.traffic.status !== "unconfigured" && (
+                                            <div className="border-t border-border pt-2.5">
+                                                <CloudflareTrafficCompact snapshot={cloudflareStatus} />
+                                            </div>
+                                        )}
+                                    </div>
                                 </Panel>
                             )}
                             </div>
@@ -559,6 +587,7 @@ export function DashboardShell({
                 {activeTab === "hosts" && (
                     <div className="space-y-5">
                         <HostStats isAdmin={isAdmin} />
+                        <CloudflareStatusSection />
                     </div>
                 )}
 
