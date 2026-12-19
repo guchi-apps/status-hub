@@ -62,11 +62,7 @@ const SHAPE_ERROR = "応答の形式が想定と異なります"
 
 type FetchImpl = typeof fetchWithTimeout
 
-/** REST API（`{ success, errors, result }` の形）を読む */
-async function getRest(config: CloudflareConfig, path: string, fetchImpl: FetchImpl): Promise<unknown> {
-    return (await getRestPage(config, path, fetchImpl)).result
-}
-
+/** REST API（`{ success, errors, result }` の形）を1ページ読む */
 async function getRestPage(
     config: CloudflareConfig,
     path: string,
@@ -191,7 +187,7 @@ export async function buildTunnelsSection(
                 return { ...tunnel, connectors: { count: 0, colos: [], versions: [] } }
             }
             try {
-                const result = await getRest(
+                const result = await getRestAllPages(
                     config,
                     `/accounts/${account}/cfd_tunnel/${encodeURIComponent(tunnel.id)}/connections`,
                     fetchImpl
