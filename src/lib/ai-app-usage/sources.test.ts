@@ -64,7 +64,7 @@ describe("parseSourceValues", () => {
             process.env[name] = "https://app.example.invalid/api/ai-usage"
             const { sources } = parseSourceValues(entries)
             assert.equal(sources[0]?.url, "https://app.example.invalid/api/ai-usage")
-            assert.deepEqual(toPublicSources(sources), [{ app: "a", url: `環境変数 ${name}` }])
+            assert.deepEqual(toPublicSources(sources), [{ app: "a", url: `環境変数 ${name}`, urlEnv: name }])
 
             process.env[name] = "http://app.example.invalid/api/ai-usage"
             assert.equal(parseSourceValues(entries).sources[0]?.url, "")
