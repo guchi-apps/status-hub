@@ -668,7 +668,8 @@ IssueDeckには `GET $ISSUE_DECK_URL/api/api-credit/usage?since=<ISO 8601>`（Be
 
 接続先をリポジトリに書けないアプリ（quiz-live）は、`url` の代わりに `urlEnv`（`AI_APP_USAGE_URL_` で始まる環境変数名）を指定する
 （[#852](https://github.com/guchi-apps/status-hub/issues/852)）。値は https のURLそのもので、許可ホストへの追加は要らない。本番の値は
-`.github/secrets-manifest.tsv` の参照先から同期し、`deploy.yml` が配る。未設定ならその行は出ず、画面の「連携先」には変数名だけを出す。
+`.github/secrets-manifest.tsv` の参照先から同期し、`deploy.yml` が配る。未設定の連携先は、使用量の行にも画面の「連携先」の一覧にも出ない。
+設定されている場合、「連携先」にはURLの代わりに変数名を出す。
 
 連携先の応答の形（`src/lib/ai-app-usage/parse.ts` が検証する）:
 
