@@ -4,5 +4,6 @@
   { "app": "YoteiFlow", "url": "https://dayspan.gucchii.com/api/internal/ai-usage" },
   { "app": "Asset Manager", "url": "https://asset.gucchii.com/api/ai-usage" },
   { "app": "issue-deck", "url": "https://issuedeck.gucchii.com/api/ai-usage" },
-  { "app": "quiz-live", "urlEnv": "AI_APP_USAGE_URL_QUIZ_LIVE" }
+  { "app": "quiz-live", "urlEnv": "AI_APP_USAGE_URL_QUIZ_LIVE" },
+  { "app": "Car Care", "url": "https://car.gucchii.com/api/ai-usage" }
 ]
