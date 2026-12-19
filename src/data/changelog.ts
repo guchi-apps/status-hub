@@ -14,6 +14,18 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.75.0",
+        date: "2026-12-19",
+        changes: [
+            "アプリ別のAI利用の集計に、新しい連携先「quiz-live」を追加しました。quiz-liveがどのモデルをどれだけ使ったかを、ほかのアプリと並べて確認できます。",
+        ],
+        usage: [
+            "ダッシュボードの「AI」タブを開きます。",
+            "「アプリ別のAI利用」を見ます。",
+            "一覧にquiz-liveの行が増えているので、使用量を確認します。",
+        ],
+    },
+    {
         version: "0.74.0",
         date: "2026-12-19",
         changes: [
