@@ -700,8 +700,8 @@ GPT-5.6系（aide-botがCodex CLI経由で使う）はChatGPTの定額枠で請�
 - **issue-deckは連携先に入っている**（#844。`/api/ai-usage` が Claude・OpenAI・DeepSeek・Jev をモデル別に返す）。
   連携先に `issue-deck` が無い間だけ、既存のTypeSafe連携（`TYPESAFE_USAGE_URL`）の取得結果を
   issue-deckの行（モデル `Jev`）として補う仕組みが残っている（Jevの分が二重に数えられないよう、連携先にあれば補わない）
-- **使用量APIを持たないアプリ**（#844で確認）: car-care（給油レシートの読み取り）は
-  Claude APIを直接呼んでいるが、使用量APIが無いためここには出ない。APIができたら `sources.json` へ足す
+- **car-careは連携先に入っている**（[#858](https://github.com/guchi-apps/status-hub/issues/858)。`/api/ai-usage` が
+  給油レシートの読み取りで使ったClaude APIの使用量を返す）
 - キャッシュは5分（失敗したアプリがあるときは30秒）。ヘッダーの更新ボタンからの取得（`?force=1`）は30秒の間隔を守る
 
 Gemini（Antigravity）は使用状況の確認手段がインタラクティブなTUI（`/usage`）だけで、
