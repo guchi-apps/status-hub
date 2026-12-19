@@ -17,6 +17,9 @@ export const TYPESAFE_APP_NAME = "issue-deck"
 const TYPESAFE_MODEL = "jev"
 
 async function fetchSource(source: AiAppUsageSource, token: string): Promise<AiAppUsageApp> {
+    if (!source.url) {
+        return { app: source.app, status: "error", message: "接続先の設定が不正です", features: [] }
+    }
     try {
         const response = await fetchWithTimeout(source.url, {
             headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
