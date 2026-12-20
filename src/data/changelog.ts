@@ -14,6 +14,13 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.77.1",
+        date: "2026-12-20",
+        changes: [
+            "表示する対象が無かったCloudflare Tunnelとアクセス解析の表示を、画面から外しました。",
+        ],
+    },
+    {
         version: "0.77.0",
         date: "2026-12-19",
         changes: [
