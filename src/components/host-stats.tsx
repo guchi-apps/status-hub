@@ -1,7 +1,6 @@
 "use client"
 
 import { useCallback, useState } from "react"
-import { HostTunnelMetricCard } from "@/components/cloudflare-status"
 import { useDashboardData } from "@/components/dashboard-data"
 import { HostDetailDialog } from "@/components/host-detail-dialog"
 import {
@@ -20,12 +19,10 @@ import {
 import { SkeletonBar, SkeletonGroup } from "@/components/skeleton"
 import { SectionHeading } from "@/components/section-heading"
 import { Sparkline } from "@/components/sparkline"
-import { findHostTunnel } from "@/lib/cloudflare-status-format"
 import { describeCpu, formatAge, formatBytes, formatUptime, swapDetail } from "@/lib/host-stats/format"
 import { pickSeries as pick, sumSeries } from "@/lib/host-stats/history"
 import { hostAnchorId } from "@/lib/section-anchors"
 import { cn } from "@/lib/utils"
-import type { CloudflareTunnel } from "@/types/cloudflare-status"
 import type { HostStatsHostView } from "@/types/host-stats"
 
 /** 温度グラフの縦軸の最小の幅（℃）。変動が小さいときに波形が暴れて見えないようにする */
@@ -61,16 +58,11 @@ function HostSection({
     offlineAfterSeconds,
     historyHours,
     isAdmin,
-    tunnel,
-    now,
 }: {
     host: HostStatsHostView
     offlineAfterSeconds: number
     historyHours: number
     isAdmin: boolean
-    /** 名前が一致したCloudflare Tunnel（#863）。無ければ null */
-    tunnel: CloudflareTunnel | null
-    now: number
 }) {
     // 開いている詳細。早期 return より前に置く（フックの呼び出し順を変えないため）
     const [open, setOpen] = useState<{ kind: HostDetailKind; trigger: HTMLElement } | null>(null)
@@ -317,7 +309,6 @@ function HostSection({
                     onOpen={openCard("systems")}
                     openLabel={labelFor("systems")}
                 />
-                {tunnel && <HostTunnelMetricCard tunnel={tunnel} now={now} />}
             </div>
 
             {open && (
@@ -335,8 +326,7 @@ function HostSection({
 }
 
 export function HostStats({ isAdmin = false }: { isAdmin?: boolean }) {
-    const { hostStats: view, cloudflareStatus, now } = useDashboardData()
-    const tunnels = cloudflareStatus?.tunnels.status === "ok" ? cloudflareStatus.tunnels.tunnels : []
+    const { hostStats: view } = useDashboardData()
 
     // 取得前は骨組みを出す。取得できて0台（エージェント未設置）ならセクションごと出さない
     if (!view) {
@@ -362,8 +352,6 @@ export function HostStats({ isAdmin = false }: { isAdmin?: boolean }) {
                     offlineAfterSeconds={view.offlineAfterSeconds}
                     historyHours={view.historyHours}
                     isAdmin={isAdmin}
-                    tunnel={findHostTunnel(tunnels, host)}
-                    now={now}
                 />
             ))}
         </>
