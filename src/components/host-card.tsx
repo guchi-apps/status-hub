@@ -1,6 +1,5 @@
 "use client"
 
-import { HostTunnelBadge } from "@/components/cloudflare-status"
 import { StatusBadge, StatusDot, type StatusTone } from "@/components/status-badge"
 import { getSwapColor } from "@/components/metric-card"
 import { UsageRing } from "@/components/usage-ring"
@@ -8,7 +7,6 @@ import { formatAge, formatUptime } from "@/lib/host-stats/format"
 import { describeTimer, evaluateTimers, type TimerState, type TimerStatus } from "@/lib/host-stats/timers"
 import { shouldJumpOnClick } from "@/lib/section-anchors"
 import { cn } from "@/lib/utils"
-import type { CloudflareTunnel } from "@/types/cloudflare-status"
 import type { HostSensorState, HostSensorsView, HostStatsHostView } from "@/types/host-stats"
 
 /** 定期ジョブの状態と色の対応。unknown は「壊れている」ではないので警告どまりにする */
@@ -108,11 +106,8 @@ function SensorList({ sensors }: { sensors: HostSensorsView | undefined }) {
 export function HostCard({
     host,
     onOpen,
-    tunnel,
 }: {
     host: HostStatsHostView
-    /** 名前が一致したCloudflare Tunnel（#863）。無ければ出さない */
-    tunnel?: CloudflareTunnel | null
     /** ホストタブの該当ホストへ移動する（#682）。カード全体と見出し右のボタンから呼ぶ */
     onOpen?: () => void
 }) {
@@ -154,7 +149,6 @@ export function HostCard({
                 >
                     {latest.hostname}
                 </span>
-                {tunnel && <HostTunnelBadge tunnel={tunnel} />}
                 {!online && (
                     <span className="shrink-0 whitespace-nowrap rounded border border-red-500/30 bg-red-500/10 px-1.5 py-0.5 font-mono text-[9px] font-bold text-red-400">
                         応答なし

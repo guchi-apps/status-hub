@@ -5,7 +5,6 @@ import { MIN_FORCE_REFRESH_MS } from "@/lib/usage-cache"
 import type { AiAppUsageSnapshot } from "@/types/ai-app-usage"
 import type { AiUsageSnapshot } from "@/types/ai-usage"
 import type { AideStatusSnapshot } from "@/types/aide-status"
-import type { CloudflareStatusSnapshot } from "@/types/cloudflare-status"
 import type { CloudflareUsageSnapshot } from "@/types/cloudflare-usage"
 import type { GitHubUsageSnapshot } from "@/types/github-usage"
 import type { HostStatsView } from "@/types/host-stats"
@@ -28,9 +27,6 @@ const AIDE_STATUS_INTERVAL_MS = 60_000
 
 /** AI・GitHub・1Password・Cloudflareの使用状況。サーバー側のキャッシュ（既定5分）に合わせる */
 const USAGE_INTERVAL_MS = 300_000
-
-/** Cloudflare Tunnelの状態（#863）。停止に早く気づけるよう、サーバー側のキャッシュ（60秒）に合わせる */
-const CLOUDFLARE_STATUS_INTERVAL_MS = 60_000
 
 /** リセットまでの残り時間や経過時間の表示を進めるための再描画間隔 */
 const CLOCK_INTERVAL_MS = 30_000
@@ -65,8 +61,6 @@ interface DashboardData extends DashboardInitialData {
     onepasswordUsage: OnePasswordUsageSnapshot | null
     /** Cloudflareの無料枠の使用量（#812）。未取得なら null */
     cloudflareUsage: CloudflareUsageSnapshot | null
-    /** Cloudflare Tunnelの状態とアクセス解析（#863）。未取得なら null */
-    cloudflareStatus: CloudflareStatusSnapshot | null
     /** AIDEの動作状況。未取得なら null */
     aideStatus: AideStatusSnapshot | null
     /** 残り時間の計算に使う現在時刻。各コンポーネントが個別にタイマーを持たなくて済むよう配る */
@@ -150,13 +144,6 @@ export function DashboardDataProvider({
         null,
         true
     )
-    const cloudflareStatus = usePolledJson<CloudflareStatusSnapshot | null>(
-        "/api/cloudflare-status",
-        CLOUDFLARE_STATUS_INTERVAL_MS,
-        selectAsIs,
-        null,
-        true
-    )
     const aideStatus = usePolledJson<AideStatusSnapshot | null>(
         "/api/aide-status",
         AIDE_STATUS_INTERVAL_MS,
@@ -188,7 +175,6 @@ export function DashboardDataProvider({
             githubUsage.refresh,
             onepasswordUsage.refresh,
             cloudflareUsage.refresh,
-            cloudflareStatus.refresh,
             aideStatus.refresh,
             uptimeKuma.refresh,
             uptimeRobot.refresh,
@@ -200,7 +186,6 @@ export function DashboardDataProvider({
             githubUsage.refresh,
             onepasswordUsage.refresh,
             cloudflareUsage.refresh,
-            cloudflareStatus.refresh,
             aideStatus.refresh,
             uptimeKuma.refresh,
             uptimeRobot.refresh,
@@ -237,7 +222,6 @@ export function DashboardDataProvider({
             githubUsage: githubUsage.value,
             onepasswordUsage: onepasswordUsage.value,
             cloudflareUsage: cloudflareUsage.value,
-            cloudflareStatus: cloudflareStatus.value,
             aideStatus: aideStatus.value,
             uptimeKuma: uptimeKuma.value,
             uptimeRobot: uptimeRobot.value,
@@ -249,7 +233,6 @@ export function DashboardDataProvider({
                 githubUsage.updatedAt,
                 onepasswordUsage.updatedAt,
                 cloudflareUsage.updatedAt,
-                cloudflareStatus.updatedAt,
                 aideStatus.updatedAt,
                 uptimeKuma.updatedAt,
                 uptimeRobot.updatedAt,
@@ -273,7 +256,6 @@ export function DashboardDataProvider({
             githubUsage,
             onepasswordUsage,
             cloudflareUsage,
-            cloudflareStatus,
             aideStatus,
             uptimeKuma,
             uptimeRobot,
