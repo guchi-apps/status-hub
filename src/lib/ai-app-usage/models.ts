@@ -48,6 +48,7 @@ export interface ModelInfo {
  * 「Standard pricing data」の短いコンテキストの列。キャッシュ書き込みは30分の列）で2026-12-18に確かめた値**（#844）。
  * Claude系の追加分（Fable 5.2・Sonnet 5.5・Haiku 5.5 など）も同日に https://platform.claude.com/docs/en/about-claude/pricing.md で確かめた。
  * issue-deck（#844で連携先に追加）が返すモデルに合わせて足している。
+ * Opus 5.6・Sonnet 5.6 は同じページで2026-12-22に確かめた（#875。キャッシュ書き込みは5分の列）。
  *
  * DeepSeek は https://api-docs.deepseek.com/quick_start/pricing の**オフピーク単価**（ピーク時間帯は2倍）。
  * issue-deck側の換算もオフピーク単価なので揃えている。キャッシュ書き込みの料金は無いため、入力（キャッシュミス）と同額にしている。
@@ -196,6 +197,20 @@ const MODELS: ModelInfo[] = [
         family: "haiku",
         note: "10万トークン超のプロンプトは5倍（区別できないため通常単価で換算）",
         price: { input: 0.1, output: 0.5, cacheWrite: 0.125, cacheRead: 0.01 },
+    },
+    {
+        id: "claude-opus-5-6",
+        label: "Opus 5.6",
+        provider: "Anthropic",
+        family: "opus",
+        price: { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
+    },
+    {
+        id: "claude-sonnet-5-6",
+        label: "Sonnet 5.6",
+        provider: "Anthropic",
+        family: "sonnet",
+        price: { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.1 },
     },
     {
         id: "gpt-6.3-astra",
