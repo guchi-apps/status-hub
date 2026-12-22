@@ -88,6 +88,23 @@ describe("estimateCostUsd", () => {
         assert.ok(Math.abs(cost - (4 + 2 + 0.4 + 2)) < 1e-9)
     })
 
+    it("Opus 5.6・Sonnet 5.6は旧世代への前方一致ではなく自分の単価で計算する（#875）", () => {
+        // 単価の列がそれぞれ分かるよう、種類ごとに100万トークンで確かめる
+        const only = (key: "inputTokens" | "outputTokens" | "cacheReadTokens" | "cacheWriteTokens") =>
+            ({ inputTokens: 0, outputTokens: 0, ...NONE, [key]: 1_000_000 })
+        for (const [id, label, input, output, cacheWrite, cacheRead] of [
+            ["claude-opus-5-6", "Opus 5.6", 4, 20, 5, 0.2],
+            ["claude-sonnet-5-6", "Sonnet 5.6", 2, 10, 2.5, 0.1],
+        ] as const) {
+            assert.equal(modelLabel(id), label)
+            assert.equal(findModel(`${id}-20261201`)?.id, id)
+            assert.equal(estimateCostUsd(id, only("inputTokens")), input)
+            assert.equal(estimateCostUsd(id, only("outputTokens")), output)
+            assert.equal(estimateCostUsd(id, only("cacheWriteTokens")), cacheWrite)
+            assert.equal(estimateCostUsd(id, only("cacheReadTokens")), cacheRead)
+        }
+    })
+
     it("単価に無いモデルは推測せず null", () => {
         assert.equal(estimateCostUsd("gpt-9", { inputTokens: 10, outputTokens: 10, ...NONE }), null)
     })
