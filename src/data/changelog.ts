@@ -14,6 +14,13 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.77.2",
+        date: "2026-12-23",
+        changes: [
+            "アプリ別のAI利用で、Claude Opus 5.6・Sonnet 5.6のモデル名と金額が正しく表示されるようになりました。",
+        ],
+    },
+    {
         version: "0.77.1",
         date: "2026-12-20",
         changes: [
