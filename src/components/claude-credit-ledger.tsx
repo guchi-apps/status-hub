@@ -147,7 +147,7 @@ export function ClaudeCreditLedger({
                     aria-expanded={open}
                 >
                     {open ? <X aria-hidden /> : <Pencil aria-hidden />}
-                    {open ? "閉じる" : "購入・残高を記録"}
+                    {open ? "閉じる" : "購入と残高を記録"}
                 </Button>
             </div>
 

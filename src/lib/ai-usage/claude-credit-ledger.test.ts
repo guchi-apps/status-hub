@@ -367,7 +367,7 @@ describe("applyClaudeCreditLedger", () => {
         const applied = result.providers[0].credit
 
         assert.equal(applied?.valueText, "残り $90.00")
-        assert.equal(applied?.detailText, "上限 $200.00 · 購入 $50.00（有効分）")
+        assert.equal(applied?.detailText, "上限 $200.00\n購入 $50.00（有効分）")
         assert.equal(applied?.reservedPercent, 45)
         assert.equal(snapshot.providers[0].credit, credit)
         assert.equal(credit.valueText, "使用 $60.00")

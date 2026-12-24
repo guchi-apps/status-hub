@@ -1,5 +1,6 @@
 "use client"
 
+import { MetaList } from "@/components/meta-list"
 import { useCallback, useState } from "react"
 import { useDashboardData } from "@/components/dashboard-data"
 import { HostDetailDialog } from "@/components/host-detail-dialog"
@@ -47,7 +48,7 @@ function OfflineBanner({
             <p className="font-semibold">応答がありません</p>
             <p className="mt-1 text-red-200/80">
                 最終受信が{formatAge(ageSeconds)}で、しきい値（{Math.round(offlineAfterSeconds / 60)}分）を超えています。
-                表示しているのはその時点の値です。電源・回線・エージェントのどれが原因かは区別できません。
+                表示しているのはその時点の値です。電源・回線・送信プログラムのどれが原因かは区別できません。
             </p>
         </div>
     )
@@ -111,7 +112,8 @@ function HostSection({
         systems.tmux > 0 ? `tmux ${systems.tmux}` : null,
     ]
         .filter((part): part is string => part !== null)
-        .join(" / ")
+
+    const cpuDetail = describeCpu(latest.cpuModel, latest.cpuThreads)
 
     const openCard = (kind: HostDetailKind) => (trigger: HTMLElement) => setOpen({ kind, trigger })
     const labelFor = (kind: HostDetailKind) => `${host.label} の ${HOST_DETAIL_TITLES[kind]} の詳細を開く`
@@ -143,7 +145,8 @@ function HostSection({
                             onClick={(event) => openCard("uptime")(event.currentTarget)}
                             className="text-xs font-mono text-muted-foreground whitespace-nowrap hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
                         >
-                            稼働 {formatUptime(latest.uptimeSeconds)} · 受信 {formatAge(host.ageSeconds)}
+                            <span className="mr-3">稼働 {formatUptime(latest.uptimeSeconds)}</span>
+                                <span>受信 {formatAge(host.ageSeconds)}</span>
                         </button>
                     </>
                 }
@@ -157,7 +160,7 @@ function HostSection({
                 <MetricCard
                     label="CPU"
                     value={`${latest.cpuPercent}%`}
-                    detail={describeCpu(latest.cpuModel, latest.cpuThreads)}
+                    detail={cpuDetail && <MetaList items={cpuDetail} className="justify-center gap-x-2" />}
                     valueClassName={getUsageColor(latest.cpuPercent)}
                     dimmed={dimmed}
                     onOpen={openCard("cpu")}
@@ -223,7 +226,12 @@ function HostSection({
                 <MetricCard
                     label="Load Avg"
                     value={latest.loadAverage[0].toFixed(2)}
-                    detail={`1m / 5m / 15m: ${latest.loadAverage.map((value) => value.toFixed(2)).join(" / ")}`}
+                    detail={
+                        <MetaList
+                            className="justify-center gap-x-2"
+                            items={latest.loadAverage.map((value, index) => `${["1分", "5分", "15分"][index]} ${value.toFixed(2)}`)}
+                        />
+                    }
                     dimmed={dimmed}
                     onOpen={openCard("load")}
                     openLabel={labelFor("load")}
@@ -303,7 +311,7 @@ function HostSection({
                                 ? "text-status-ok"
                                 : undefined
                     }
-                    detail={systemsDetail || undefined}
+                    detail={systemsDetail.length > 0 ? <MetaList items={systemsDetail} className="justify-center" /> : undefined}
                     alert={systemsTone}
                     dimmed={dimmed}
                     onOpen={openCard("systems")}
@@ -313,7 +321,7 @@ function HostSection({
 
             {open && (
                 <HostDetailDialog
-                    title={`${host.label} · ${HOST_DETAIL_TITLES[open.kind]}`}
+                    title={`${host.label} の ${HOST_DETAIL_TITLES[open.kind]}`}
                     subtitle={`最終受信 ${formatAge(host.ageSeconds)}${online ? "" : "（古い値）"}`}
                     returnFocusTo={open.trigger}
                     onClose={closeDetail}

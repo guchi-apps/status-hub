@@ -1,5 +1,6 @@
 "use client"
 
+import { MetaList } from "@/components/meta-list"
 import { AppDiskBreakdown, AppMemoryBreakdown, DiskWatchBreakdown } from "@/components/app-resources"
 import { DiskCleanup } from "@/components/disk-cleanup"
 import { SENSOR_TONES } from "@/components/host-card"
@@ -84,7 +85,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
     )
 }
 
-function Facts({ rows }: { rows: { label: string; value: string }[] }) {
+function Facts({ rows }: { rows: { label: string; value: React.ReactNode }[] }) {
     return (
         <dl className="divide-y divide-border/60 text-xs">
             {rows.map((row) => (
@@ -97,7 +98,7 @@ function Facts({ rows }: { rows: { label: string; value: string }[] }) {
     )
 }
 
-function BigValue({ value, className, caption }: { value: string; className?: string; caption?: string }) {
+function BigValue({ value, className, caption }: { value: string; className?: string; caption?: React.ReactNode }) {
     return (
         <div>
             <div className={cn("font-mono text-3xl font-bold", className)}>{value}</div>
@@ -119,7 +120,7 @@ function ProcessList({
         <Section title={title}>
             {!processes || processes.length === 0 ? (
                 <p className="text-xs text-muted-foreground">
-                    {processes ? "対象のプロセスはありません。" : "未取得です（このホストのエージェントはプロセスの一覧を送っていません）。"}
+                    {processes ? "対象のプロセスはありません。" : "未取得です。"}
                 </p>
             ) : (
                 <Facts rows={processes.map((process, index) => ({ label: `${index + 1}. ${process.name}`, value: format(process) }))} />
@@ -151,14 +152,14 @@ function tmuxAgeSeconds(createdAt?: string): number | undefined {
     return Math.max(0, Math.floor((Date.now() - created) / 1000))
 }
 
-function formatTmuxDetail(session: HostStatsTmuxSession, withUser: boolean): string {
+function formatTmuxDetail(session: HostStatsTmuxSession, withUser: boolean): string[] {
     const parts = [`${session.windows}窓`]
 
     const age = tmuxAgeSeconds(session.createdAt)
     if (age !== undefined) parts.push(formatUptime(age))
     if (withUser && session.user) parts.push(session.user)
 
-    return parts.join(" · ")
+    return parts
 }
 
 export interface SystemsSummary {
@@ -243,7 +244,7 @@ function SystemsPanel({ host, isAdmin }: { host: HostStatsHostView; isAdmin: boo
             <Section title="定期ジョブ">
                 {timerStatuses.length === 0 ? (
                     <p className="text-xs text-muted-foreground">
-                        {latest.timers ? "監視対象の定期ジョブはありません。" : "未設定です（このホストは定期ジョブを送っていません）。"}
+                        {latest.timers ? "監視対象の定期ジョブはありません。" : "未設定です。"}
                     </p>
                 ) : (
                     <ul className="space-y-1.5">
@@ -251,9 +252,7 @@ function SystemsPanel({ host, isAdmin }: { host: HostStatsHostView; isAdmin: boo
                             <li key={status.timer.name} className="flex items-start gap-2 text-xs">
                                 <StatusDot tone={TIMER_TONES[status.state]} className="mt-1.5" />
                                 <span className="shrink-0 font-mono">{status.timer.name}</span>
-                                <span className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">
-                                    {describeTimer(status)}
-                                </span>
+                                <MetaList items={describeTimer(status)} className="min-w-0 text-muted-foreground" />
                             </li>
                         ))}
                     </ul>
@@ -264,7 +263,7 @@ function SystemsPanel({ host, isAdmin }: { host: HostStatsHostView; isAdmin: boo
                 <Section title="センサー">
                     {!host.sensors.available && (
                         <p className="mb-1.5 text-xs text-muted-foreground">
-                            取得状況を読めません。取得スクリプトがまだ状態ファイルを書いていないか、エージェントから読めません。
+                            取得状況を読めません。取得側がまだ記録していない可能性があります。
                         </p>
                     )}
                     {host.sensors.items.length > 0 && (
@@ -280,16 +279,13 @@ function SystemsPanel({ host, isAdmin }: { host: HostStatsHostView; isAdmin: boo
                             ))}
                         </ul>
                     )}
-                    <p className="mt-1.5 text-[10px] text-muted-foreground">
-                        最後の成功から{Math.round(host.sensors.staleAfterSeconds / 60)}分を超えたら取得停止として扱います。
-                    </p>
                 </Section>
             )}
 
             <Section title="tmux">
                 {tmuxSessions.length === 0 ? (
                     <p className="text-xs text-muted-foreground">
-                        {latest.tmuxSessions ? "セッションはありません。" : "未取得です（tmux が無いホスト、または対応前のエージェントです）。"}
+                        {latest.tmuxSessions ? "セッションはありません。" : "未取得です。tmux が無いか、ホスト側が未対応です。"}
                     </p>
                 ) : (
                     <div className="flex flex-wrap gap-2">
@@ -300,7 +296,7 @@ function SystemsPanel({ host, isAdmin }: { host: HostStatsHostView; isAdmin: boo
                                 withDot={session.attached}
                             >
                                 {session.name}
-                                <span className="opacity-70">{formatTmuxDetail(session, tmuxUserCount > 1)}</span>
+                                <MetaList items={formatTmuxDetail(session, tmuxUserCount > 1)} className="gap-x-2 opacity-70" />
                             </StatusBadge>
                         ))}
                         {tmuxUntracked > 0 && (
@@ -361,6 +357,8 @@ export function HostDetailBody({
     const worstDisk = latest.disks.reduce((worst, disk) => (disk.usedPercent > worst.usedPercent ? disk : worst))
     const otherDisks = latest.disks.filter((disk) => disk.path !== worstDisk.path)
 
+    const cpuDetail = describeCpu(latest.cpuModel, latest.cpuThreads)
+
     let body: React.ReactNode = null
 
     if (kind === "cpu") {
@@ -369,7 +367,7 @@ export function HostDetailBody({
                 <BigValue
                     value={`${latest.cpuPercent}%`}
                     className={getUsageColor(latest.cpuPercent)}
-                    caption={describeCpu(latest.cpuModel, latest.cpuThreads)}
+                    caption={cpuDetail && <MetaList items={cpuDetail} />}
                 />
                 <History
                     values={pickSeries(history, "cpu")}
@@ -382,12 +380,6 @@ export function HostDetailBody({
                     processes={latest.topProcesses}
                     format={(process) => `${process.cpuPercent}%`}
                 />
-                <Section title="アプリ別CPU">
-                    {/* エージェントはアプリ別のCPUを送っていない。0%と書かず、取得していないと示す */}
-                    <p className="text-xs text-muted-foreground">
-                        取得していません（アプリ別に集計しているのはメモリとディスクのみです）。
-                    </p>
-                </Section>
             </>
         )
     } else if (kind === "memory") {
@@ -424,8 +416,7 @@ export function HostDetailBody({
                 />
                 {latest.memoryPressure && (
                     <p className="text-xs text-muted-foreground">
-                        macOSのSwapは必要に応じて自動で増えるため、使用率が高くても上限ではありません。
-                        色はメモリ圧迫レベルで決めています。
+                        macOSのSwapは自動で増えるため、色はメモリ圧迫の度合いで決めています。
                     </p>
                 )}
                 <History
@@ -460,7 +451,12 @@ export function HostDetailBody({
                         <Facts
                             rows={otherDisks.map((disk) => ({
                                 label: disk.path,
-                                value: `${disk.usedPercent}% · ${formatBytes(disk.usedBytes)} / ${formatBytes(disk.totalBytes)}`,
+                                value: (
+                                    <MetaList
+                                        className="justify-end"
+                                        items={[`${disk.usedPercent}%`, `${formatBytes(disk.usedBytes)} / ${formatBytes(disk.totalBytes)}`]}
+                                    />
+                                ),
                             }))}
                         />
                     )}

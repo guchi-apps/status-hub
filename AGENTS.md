@@ -347,7 +347,7 @@ socket の `deleteMonitor` を送る。**稼働履歴ごと消え、元に戻せ
 
 代わりに `src/lib/ai-usage/claude-credit-ledger.ts` の**手入力の台帳**（`.data/claude-credit-ledger.json`）で出している。
 
-- 購入（日付・金額）と「ある時点の残高（補正値）」を画面の「購入・残高を記録」から登録する
+- 購入（日付・金額）と「ある時点の残高（補正値）」を画面の「購入と残高を記録」から登録する
   （`POST/DELETE /api/ai-usage/claude-credits`。`/api/ai-usage` 配下はproxyの認証対象外なので、
   ルート側でセッションを確かめている）
 - 推定残高 = 補正値 ＋ 補正日より後の購入 − 補正後の使用額。使用額は `extra_usage.used_credits` を

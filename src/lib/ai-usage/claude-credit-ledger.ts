@@ -306,7 +306,7 @@ function withLedger(
     return {
         ...credit,
         valueText: ledger.balanceText ? `残り ${ledger.balanceText}` : credit.valueText,
-        detailText: [credit.detailText, purchasedText].filter(Boolean).join(" · ") || null,
+        detailText: [credit.detailText, purchasedText].filter(Boolean).join("\n") || null,
         ledger,
         reservedPercent: getReservedPercent(credit, ledger.balanceMinor),
     }

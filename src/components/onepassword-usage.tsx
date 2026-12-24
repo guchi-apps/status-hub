@@ -134,7 +134,7 @@ export function OnePasswordUsage() {
                         <LimitCard
                             title="サービスアカウント"
                             badge="1時間あたり"
-                            description="デプロイやCIがシークレットを読むたびに消費する。このトークン単位で数える"
+                            description="デプロイやCIがシークレットを読むたびに使います"
                             limits={tokenLimits}
                             now={now}
                         />
@@ -143,7 +143,7 @@ export function OnePasswordUsage() {
                         <LimitCard
                             title="アカウント全体"
                             badge="24時間あたり"
-                            description="全サービスアカウントの合計。ここを使い切ると、どのアプリのデプロイも通らなくなる"
+                            description="全アカウントの合計。使い切るとデプロイが止まります"
                             limits={accountLimits}
                             now={now}
                         />

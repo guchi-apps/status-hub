@@ -1,5 +1,6 @@
 "use client"
 
+import { MetaList } from "@/components/meta-list"
 import { RefreshCw } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react"
 import { AideStatus } from "@/components/aide-status"
@@ -499,9 +500,9 @@ export function DashboardShell({
                                             稼働 {tmuxSummary.running}
                                         </StatusBadge>
                                         <span className="ml-auto font-mono text-[10px] text-muted-foreground">
-                                            入力待ち {tmuxSummary.waiting} · 待機{" "}
-                                            {tmuxSummary.idle + tmuxSummary.stale} · 全
-                                            {tmuxSummary.total}件
+                                            <span className="mr-2">入力待ち {tmuxSummary.waiting}</span>
+                                            <span className="mr-2">待機 {tmuxSummary.idle + tmuxSummary.stale}</span>
+                                            全{tmuxSummary.total}件
                                             {/* 上限で届かなかった分は一覧に出せないので、内訳が合わない理由を書いておく */}
                                             {tmuxSummary.untracked > 0 &&
                                                 `（うち ${tmuxSummary.untracked}件 未取得）`}
@@ -574,8 +575,10 @@ export function DashboardShell({
                                         積み上がっていることに気づけない
                                     */}
                                     <span className="ml-auto font-mono text-[10px] text-muted-foreground">
-                                        入力待ち {tmuxSummary.waiting} · 待機 {tmuxSummary.idle} · 放置{" "}
-                                        {tmuxSummary.stale} · 全{tmuxSummary.total}件
+                                        <span className="mr-2">入力待ち {tmuxSummary.waiting}</span>
+                                        <span className="mr-2">待機 {tmuxSummary.idle}</span>
+                                        <span className="mr-2">放置 {tmuxSummary.stale}</span>
+                                        全{tmuxSummary.total}件
                                         {tmuxSummary.untracked > 0 &&
                                             `（うち ${tmuxSummary.untracked}件 未取得）`}
                                     </span>
@@ -609,7 +612,7 @@ export function DashboardShell({
                         {/* 3つとも未設定だと各区画が隠れて空のタブになるため、理由を出す */}
                         {appsUnconfigured && (
                             <p className="rounded-xl border border-border bg-card px-4 py-5 text-center text-xs text-muted-foreground">
-                                GitHub・Cloudflare・1Passwordの連携が設定されていません。
+                                GitHub、Cloudflare、1Passwordの連携が設定されていません。
                             </p>
                         )}
                     </div>
@@ -668,9 +671,7 @@ function TmuxBreakdown({
                             <span className="font-mono">
                                 {forHost.length === 0
                                     ? "セッションなし"
-                                    : `稼働 ${running} · 入力待ち ${waiting} · 待機 ${
-                                          forHost.length - running - waiting
-                                      }`}
+                                    : <MetaList className="justify-end" items={[`稼働 ${running}`, `入力待ち ${waiting}`, `待機 ${forHost.length - running - waiting}`]} />}
                             </span>
                         </div>
                     )

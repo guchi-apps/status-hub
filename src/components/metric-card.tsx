@@ -37,7 +37,7 @@ export const NEUTRAL_METRIC_COLORS = {
 interface MetricCardProps {
     label: string
     value: string
-    detail?: string
+    detail?: React.ReactNode
     valueClassName?: string
     /** 値の下に敷く推移グラフなど */
     chart?: React.ReactNode

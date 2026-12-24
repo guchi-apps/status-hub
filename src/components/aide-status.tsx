@@ -1,5 +1,6 @@
 "use client"
 
+import { MetaList } from "@/components/meta-list"
 import { CSRF_HEADERS } from "@/lib/csrf-headers"
 import { CircleX, TriangleAlert } from "lucide-react"
 import { Fragment, useCallback, useState } from "react"
@@ -172,7 +173,7 @@ function RowItem({
 }: {
     name: React.ReactNode
     badge: React.ReactNode
-    sub: string
+    sub: React.ReactNode
     detail?: string
     /** 渡すと行が押せるようになる（クリック・Enter・Space） */
     onSelect?: () => void
@@ -321,7 +322,7 @@ function JobsPanel({ jobs }: { jobs: AideJob[] }) {
             trailing={
                 <>
                     <SeverityBadge severity={worst(jobs.map((job) => job.severity))} />
-                    <Meta>worker · DeskMini／Mac mini</Meta>
+                    <Meta>実行するホスト: DeskMini、Mac mini</Meta>
                 </>
             }
         >
@@ -351,7 +352,7 @@ function JobsPanel({ jobs }: { jobs: AideJob[] }) {
                         badge={badge(job)}
                         sub={
                             job.lastRun
-                                ? `${job.interval} · ${formatAideDateTime(job.lastRun.at)}（${formatAideDuration(job.lastRun.ageMinutes)}前）`
+                                ? <MetaList items={[job.interval, `${formatAideDateTime(job.lastRun.at)}（${formatAideDuration(job.lastRun.ageMinutes)}前）`]} />
                                 : job.interval
                         }
                         onSelect={() => setSelectedName(job.name)}
@@ -365,7 +366,7 @@ function JobsPanel({ jobs }: { jobs: AideJob[] }) {
                 </p>
             ))}
             <Note>
-                worker が実行のたびに残す記録を読んでいます。まだ一度も動いていないジョブは「記録なし」になります。ジョブを押すと実行記録を開きます。
+                ジョブを押すと実行記録を開きます。
             </Note>
             {selectedJob && <JobHistoryModal job={selectedJob} onClose={closeModal} />}
         </Panel>
@@ -394,7 +395,7 @@ function ServerPanel({ health }: { health: AideHealth }) {
                     ["起動", <span key="started" className="font-mono">{formatAideDateTime(server.startedAt)}</span>],
                     ["バージョン", <span key="version" className="font-mono">{server.version || "不明"}</span>],
                     ["Node", <span key="node" className="font-mono">{server.nodeVersion}</span>],
-                    ["認証", server.authEnabled ? "有効" : "無効（AIDE_AUTH_DISABLED=1）"],
+                    ["認証", server.authEnabled ? "有効" : "無効"],
                     ["MCP接続先", <span key="mcp" className="font-mono">{server.mcpUrl}</span>],
                 ]}
             />
@@ -425,7 +426,7 @@ function AccessPanel({ access, now }: { access: AideMcpAccess; now: number }) {
                 trailing={<SeverityBadge severity="unknown" />}
             >
                 <p className="text-[11px] text-muted-foreground">
-                    まだ記録がありません。ClaudeアプリがMCPへ接続すると、ここに1件ずつ残ります。
+                    まだ記録がありません。
                 </p>
             </Panel>
         )
@@ -460,7 +461,7 @@ function AccessPanel({ access, now }: { access: AideMcpAccess; now: number }) {
                             "ツール呼び出し",
                             `${access.toolCalls} 件${access.failures > 0 ? `（失敗 ${access.failures} 件）` : ""}`,
                         ],
-                        ["接続クライアント", access.clients.length === 0 ? "不明" : access.clients.join(" ／ ")],
+                        ["接続クライアント", access.clients.length === 0 ? "不明" : access.clients.join("、")],
                         // 0件のときは行ごと出さない。常時0が並ぶと、実際に弾いたときの1が目に入らない
                         ...(access.authFailures > 0
                             ? ([["認証で拒否", `${access.authFailures} 件`]] as [string, string][])
@@ -482,7 +483,7 @@ function AccessPanel({ access, now }: { access: AideMcpAccess; now: number }) {
                 </label>
                 {entries.length === 0 ? (
                     <p className="text-[11px] text-muted-foreground">
-                        直近の記録は接続開始・接続確認などだけで、ツールは呼ばれていません。上のチェックを入れると表示します。
+                        直近はツールの呼び出しがありません。上のチェックで他の記録を表示できます。
                     </p>
                 ) : (
                     <>
@@ -517,7 +518,7 @@ function AccessPanel({ access, now }: { access: AideMcpAccess; now: number }) {
                                     key={`${entry.at}-${index}`}
                                     name={<Operation entry={entry} />}
                                     badge={resultBadge(entry)}
-                                    sub={`${formatAideLogTime(entry.at, now)} · ${entry.client ?? "不明"} · ${entry.ms.toLocaleString("ja-JP")}ms`}
+                                    sub={<MetaList items={[formatAideLogTime(entry.at, now), entry.client ?? "不明", `${entry.ms.toLocaleString("ja-JP")}ms`]} />}
                                     detail={!entry.ok && entry.detail ? entry.detail : undefined}
                                 />
                             ))}
@@ -525,9 +526,6 @@ function AccessPanel({ access, now }: { access: AideMcpAccess; now: number }) {
                     </>
                 )}
             </div>
-            <Note>
-                呼ばれた事実だけを残しています（引数・応答の中身・アクセス元は記録しません）。古いものから順に消えます。
-            </Note>
         </Panel>
     )
 }
@@ -588,13 +586,12 @@ function CachePanel({ cache }: { cache: AideCache }) {
             trailing={
                 <>
                     <SeverityBadge severity={cache.severity} />
-                    <Meta>{cache.key}</Meta>
                 </>
             }
         >
             {cache.empty ? (
                 <p className="text-[11px] text-muted-foreground">
-                    まだ一度も巡回していません。zaim-sync が成功すると値が入ります。
+                    まだ取得していません。
                 </p>
             ) : (
                 <>
@@ -608,10 +605,10 @@ function CachePanel({ cache }: { cache: AideCache }) {
                                     {cache.stale ? "期限切れ" : "期限内"}
                                 </StatusBadge>,
                             ],
-                            ["件数", `残高 ${cache.balances} 件 ／ 保有銘柄 ${cache.holdings} 件`],
+                            ["件数", <MetaList key="count" className="justify-end" items={[`残高 ${cache.balances}件`, `保有銘柄 ${cache.holdings}件`]} />],
                             [
                                 "当日未更新の口座",
-                                cache.staleAccounts.length === 0 ? "なし" : cache.staleAccounts.join("・"),
+                                cache.staleAccounts.length === 0 ? "なし" : cache.staleAccounts.join("、"),
                             ],
                         ]}
                     />
@@ -677,7 +674,7 @@ function ConnectorsPanel({ connectors, now }: { connectors: AideConnector[]; now
     const settingBadge = (connector: AideConnector) =>
         // worker 側（DeskMini／Mac mini）の設定はAIDEのサーバーから判定できない。未設定と出すと常に未設定に見える
         connector.configured === null ? (
-            <StatusBadge tone="neutral">worker側</StatusBadge>
+            <StatusBadge tone="neutral">ホスト側</StatusBadge>
         ) : connector.configured ? (
             <StatusBadge tone="ok">設定済み</StatusBadge>
         ) : (
@@ -721,7 +718,7 @@ function ConnectorsPanel({ connectors, now }: { connectors: AideConnector[]; now
                 )}
             </div>
             <Note>
-                押したときだけAIDEが外部へ問い合わせます。worker（DeskMini／Mac mini）側の設定はAIDEからは判定できないため、動いているかは定期ジョブの記録で確認してください。
+                押したときだけ外部へ問い合わせます。DeskMiniとMac mini側の動きは、定期ジョブの記録で確認してください。
             </Note>
         </Panel>
     )
@@ -799,9 +796,6 @@ export function AideStatusView({
                     </>
                 )}
             </div>
-            {health && (
-                <p className="text-[11px] text-muted-foreground">シークレットの値・残高の金額は表示しません。</p>
-            )}
         </div>
     )
 }

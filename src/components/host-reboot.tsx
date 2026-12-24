@@ -1,5 +1,6 @@
 "use client"
 
+import { MetaList } from "@/components/meta-list"
 import { useState } from "react"
 import { useDashboardData } from "@/components/dashboard-data"
 import { CSRF_HEADERS } from "@/lib/csrf-headers"
@@ -43,7 +44,7 @@ function LastRun({ run, now }: { run: HostStatsRebootRun; now: number }) {
         <p className={cn("text-[11px] [overflow-wrap:anywhere]", failed ? "text-red-400" : "text-status-ok")}>
             {failed ? "✕ " : "✓ "}
             {text}
-            {age && ` · ${age}`}
+            {age && <span className="ml-3">{age}</span>}
         </p>
     )
 }
@@ -133,7 +134,7 @@ export function HostReboot({ host, isAdmin }: { host: HostStatsHostView; isAdmin
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                 <div className="min-w-0">
                     <p className="text-[13px] font-semibold">{heading}</p>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">{notes.filter(Boolean).join(" · ")}</p>
+                    <MetaList items={notes} className="mt-0.5 text-[11px] text-muted-foreground" />
                 </div>
                 {rebooting || queuedNow || sending ? (
                     <span className="inline-flex items-center gap-1.5 text-[11px] text-sky-300" role="status">
@@ -181,7 +182,7 @@ export function HostReboot({ host, isAdmin }: { host: HostStatsHostView; isAdmin
                         {host.label}を今すぐ再起動します。
                         <strong>この上で動くアプリ・データベース・Webサーバーが数分止まり</strong>
                         {conditions.logins > 0 &&
-                            `、ログイン中の${conditions.logins}件${users.length > 0 ? `（${users.join("・")}）` : ""}は切断されます`}
+                            `、ログイン中の${conditions.logins}件${users.length > 0 ? `（${users.join("、")}）` : ""}は切断されます`}
                         {conditions.tmuxBusy ? (
                             <>
                                 。<strong>tmuxで作業中の{conditions.tmuxBusy}セッションは打ち切られます</strong>
@@ -218,9 +219,9 @@ export function HostReboot({ host, isAdmin }: { host: HostStatsHostView; isAdmin
                         label="ログイン中のユーザー"
                         ok={conditions.logins === 0}
                         okText="なし"
-                        ngText={`${conditions.logins}件${users.length > 0 ? `（${users.join("・")}）` : ""}`}
+                        ngText={`${conditions.logins}件${users.length > 0 ? `（${users.join("、")}）` : ""}`}
                     />
-                    <Condition label="システム更新・dpkg" ok={!conditions.aptBusy} okText="動いていない" ngText="実行中" />
+                    <Condition label="システム更新" ok={!conditions.aptBusy} okText="動いていない" ngText="実行中" />
                     {conditions.tmuxBusy !== undefined && (
                         <Condition
                             label="作業中のtmuxセッション"
@@ -234,7 +235,7 @@ export function HostReboot({ host, isAdmin }: { host: HostStatsHostView; isAdmin
 
             {(reserved || rebooting) && (
                 <p className="text-[11px] text-muted-foreground">
-                    画面を閉じても続きます。再起動するとホストの「再起動」通知が届きます。
+                    再起動すると通知が届きます。
                 </p>
             )}
 

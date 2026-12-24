@@ -140,12 +140,12 @@ export function evaluateTimers(
 }
 
 /**
- * 「失敗 exit-code（exit 1） · 実行 3時間前 · 次 20分後」のような、画面に出す1行。
+ * 「失敗 exit-code（exit 1）」「実行 3時間前」「次 20分後」のような、画面に並べて出す項目。
  *
  * 現在時刻を読むのはこの関数の中だけにしている。React のコンポーネントの中で直接
  * `Date.now()` を呼ぶと純粋性の規則（react-hooks/purity）に触れるため。
  */
-export function describeTimer(status: TimerStatus, now: number = Date.now()): string {
+export function describeTimer(status: TimerStatus, now: number = Date.now()): string[] {
     const { timer } = status
     const lastRun = toEpochMs(timer.lastFinishedAt ?? timer.lastTriggerAt)
     const nextElapse = toEpochMs(timer.nextElapseAt)
@@ -156,7 +156,6 @@ export function describeTimer(status: TimerStatus, now: number = Date.now()): st
         nextElapse === undefined ? null : `次 ${formatEta(Math.round((nextElapse - now) / 1000))}`,
     ]
         .filter((part): part is string => Boolean(part))
-        .join(" · ")
 }
 
 export interface TimerSummary {

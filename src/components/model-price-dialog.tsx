@@ -1,5 +1,6 @@
 "use client"
 
+import { Disclosure } from "@/components/disclosure"
 import { ChevronRight, Eye, EyeOff, RefreshCw, Table2, X } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
@@ -15,7 +16,7 @@ import { cn } from "@/lib/utils"
 /**
  * ヘッダーメニューの「モデル単価表」の行と、押すと開く全画面のモーダル（#561）。
  *
- * 表は概算金額の計算に使う単価（100万トークンあたり・USD）をそのまま出す。「更新」は公式の料金ページを
+ * 表は概算金額の計算に使う単価（100万トークンあたり（USD））をそのまま出す。「更新」は公式の料金ページを
  * 今すぐ確認し、新モデル・価格変更を候補として出す。単価表自体は自動では書き換えない（docs/model-price-watch.md）。
  * 表は連携先の取得結果に依存しないため、結果の取得に失敗しても表は出す。
  */
@@ -161,7 +162,7 @@ function ModelPriceDialog({ onClose }: { onClose: () => void }) {
             >
                 <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-4 py-3">
                     <h2 className="text-sm font-bold">モデル単価表</h2>
-                    <span className="text-[11px] text-muted-foreground">100万トークンあたり・USD</span>
+                    <span className="text-[11px] text-muted-foreground">100万トークンあたり（USD）</span>
                     <div className="ml-auto flex items-center gap-2">
                         <Button type="button" size="sm" onClick={() => void refresh()} disabled={refreshing}>
                             <RefreshCw className={cn(refreshing && "animate-spin")} aria-hidden />
@@ -282,11 +283,12 @@ function ModelPriceDialog({ onClose }: { onClose: () => void }) {
                         </table>
                     </div>
 
-                    <p className="text-[11px] text-muted-foreground">
-                        単価表に無いモデルの金額は「—」で、近いモデルの単価では推測しません。
-                        「出典未確認」は公式の単価を確かめられていないモデルです。
-                        「非表示」は表から隠すだけで、使用量の概算金額の計算には使い続けます。
-                    </p>
+                    <Disclosure label="表の見方">
+                        <p className="pt-2 text-[11px] text-muted-foreground">
+                            単価表に無いモデルの金額は「—」です。「出典未確認」は公式の単価を確かめられていないモデルです。
+                            「非表示」は表から隠すだけで、金額の計算には使い続けます。
+                        </p>
+                    </Disclosure>
                 </div>
             </div>
         </div>,

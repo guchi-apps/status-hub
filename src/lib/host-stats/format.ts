@@ -65,7 +65,7 @@ export function formatEta(seconds: number): string {
 }
 
 /** CPUカードの補足行。機種を送っていないホストでは undefined（今までどおり何も出さない） */
-export function describeCpu(model: string | undefined, threads: number | undefined): string | undefined {
+export function describeCpu(model: string | undefined, threads: number | undefined): string[] | undefined {
     // 狭いカードで折り返さないよう、機種の識別に要らない部分を削る（商標記号・内蔵GPU名・定格クロック）
     const name = model
         ?.replace(/\((R|TM|tm|r)\)/g, "")
@@ -74,8 +74,8 @@ export function describeCpu(model: string | undefined, threads: number | undefin
         .replace(/\s+/g, " ")
         .trim()
     const count = threads && threads > 0 ? `${threads}スレッド` : undefined
-    if (name && count) return `${name} · ${count}`
-    return name || count
+    const parts = [name, count].filter((part): part is string => Boolean(part))
+    return parts.length > 0 ? parts : undefined
 }
 
 /**

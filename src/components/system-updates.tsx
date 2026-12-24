@@ -1,5 +1,6 @@
 "use client"
 
+import { MetaList } from "@/components/meta-list"
 import { useState } from "react"
 import { useDashboardData } from "@/components/dashboard-data"
 import { CSRF_HEADERS } from "@/lib/csrf-headers"
@@ -32,7 +33,7 @@ function LastRun({ run, now }: { run: HostStatsAptRun; now: number }) {
         <p className={cn("text-[11px] [overflow-wrap:anywhere]", failed ? "text-red-400" : "text-status-ok")}>
             {failed ? "✕ " : "✓ "}
             {text}
-            {age && ` · ${age}`}
+            {age && <span className="ml-3">{age}</span>}
         </p>
     )
 }
@@ -103,7 +104,7 @@ export function SystemUpdates({ host, isAdmin }: { host: HostStatsHostView; isAd
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                 <div className="min-w-0">
                     <p className="text-[13px] font-semibold">{heading}</p>
-                    {notes.length > 0 && <p className="mt-0.5 text-[11px] text-muted-foreground">{notes.join(" · ")}</p>}
+                    {notes.length > 0 && <MetaList items={notes} className="mt-0.5 text-[11px] text-muted-foreground" />}
                 </div>
                 {busy ? (
                     <span className="inline-flex items-center gap-1.5 text-[11px] text-sky-300" role="status">
@@ -153,7 +154,7 @@ export function SystemUpdates({ host, isAdmin }: { host: HostStatsHostView; isAd
             )}
 
             {busy && !sending && (
-                <p className="text-[11px] text-muted-foreground">画面を閉じても続きます。終わると結果がここに出ます。</p>
+                <p className="text-[11px] text-muted-foreground">終わると結果がここに出ます。</p>
             )}
 
             {shown.length > 0 && (
@@ -194,7 +195,7 @@ export function SystemUpdates({ host, isAdmin }: { host: HostStatsHostView; isAd
                         ))}
                     </ul>
                     <p className="text-[11px] text-muted-foreground">
-                        画面からは適用できません。{host.label}の「ソフトウェアアップデート」で適用してください。
+                        {host.label}の「ソフトウェアアップデート」で適用してください。
                     </p>
                 </div>
             )}

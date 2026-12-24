@@ -1,5 +1,6 @@
 "use client"
 
+import { MetaList } from "@/components/meta-list"
 import { useCallback, useState } from "react"
 import { RefreshCw } from "lucide-react"
 import { AiReloginDialog } from "@/components/ai-relogin-dialog"
@@ -112,7 +113,7 @@ function CreditRow({ credit, now }: { credit: AiProviderCredit; now: number }) {
                 <span className="font-mono text-sm sm:text-base font-bold">{credit.valueText}</span>
             </div>
             {credit.detailText && (
-                <p className="text-[10px] sm:text-xs text-muted-foreground">{credit.detailText}</p>
+                <p className="whitespace-pre-line text-[10px] sm:text-xs text-muted-foreground">{credit.detailText}</p>
             )}
         </div>
     )
@@ -162,18 +163,22 @@ function MeteredUsage({ usage }: { usage: AiProviderMeteredUsage }) {
                     <p className="text-[10px] sm:text-xs text-muted-foreground">概算金額（24時間）</p>
                 </div>
             </div>
-            <p className="border-t border-border pt-2 text-[10px] sm:text-xs text-muted-foreground">
-                {usage.last24h.calls.toLocaleString("ja-JP")} 回 · 直近7日 {formatTokens(usage.last7d.inputTokens)} トークン
-                {" · "}
-                {formatUsd(usage.last7d.estimatedCostUsd)}
-            </p>
+            <MetaList
+                className="border-t border-border pt-2 text-[10px] sm:text-xs text-muted-foreground"
+                items={[
+                    `24時間 ${usage.last24h.calls.toLocaleString("ja-JP")}回`,
+                    `直近7日 ${formatTokens(usage.last7d.inputTokens)} トークン`,
+                    `直近7日 ${formatUsd(usage.last7d.estimatedCostUsd)}`,
+                ]}
+            />
             {usage.features.length > 0 && (
                 <ul className="space-y-1 border-t border-border pt-2 text-[10px] sm:text-xs text-muted-foreground">
                     {usage.features.map((feature) => (
                         <li key={feature.label} className="flex items-baseline justify-between gap-2">
                             <span className="min-w-0 truncate">{feature.label}</span>
                             <span className="shrink-0 font-mono">
-                                {formatTokens(feature.last24h.inputTokens)} · {formatUsd(feature.last24h.estimatedCostUsd)}
+                                <span className="mr-3">{formatTokens(feature.last24h.inputTokens)}</span>
+                                {formatUsd(feature.last24h.estimatedCostUsd)}
                             </span>
                         </li>
                     ))}
@@ -198,7 +203,7 @@ function ProviderCard({ provider, now, isAdmin }: { provider: AiProviderUsage; n
     const hasQuietRelogin = canRelogin && !urgent
     const hasDetails = hasHistory || hasCredit || hasQuietRelogin
     const detailsLabel =
-        [hasHistory && "枠の使い切り", hasCredit && "クレジット"].filter(Boolean).join("・") || "再ログイン"
+        [hasHistory && "枠の使い切り", hasCredit && "クレジット"].filter(Boolean).join("と") || "再ログイン"
 
     // クレジット枠は、上限の無いTypeSafeでは主な情報なので畳まず、使用量のほうを畳む（#843）
     const creditOpen = provider.id === "typesafe"

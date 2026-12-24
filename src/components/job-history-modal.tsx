@@ -72,13 +72,13 @@ export function JobHistoryModal({ job, onClose }: { job: AideJob; onClose: () =>
 
                 {runs.length === 0 ? (
                     <p className="px-4 py-6 text-center text-xs text-muted-foreground">
-                        実行記録がありません。AIDE側が履歴を返すようになると、ここに直近30件が並びます。
+                        実行記録がありません。
                     </p>
                 ) : (
                     <>
                         <div className="shrink-0 border-b border-border px-4 py-2.5 text-[11px] text-muted-foreground">
-                            直近 <b className="font-mono text-foreground">{runs.length}</b> 件 ·{" "}
-                            <b className="font-mono text-foreground">{runs.length - failures}</b> 成功 /{" "}
+                            <span className="mr-3">直近 <b className="font-mono text-foreground">{runs.length}</b> 件</span>
+                            <span className="mr-3"><b className="font-mono text-foreground">{runs.length - failures}</b> 成功</span>
                             <b className="font-mono text-foreground">{failures}</b> 失敗
                         </div>
                         <ul className="min-h-0 flex-1 overflow-y-auto">
@@ -102,7 +102,8 @@ export function JobHistoryModal({ job, onClose }: { job: AideJob; onClose: () =>
                                                 {run.ok ? "成功" : "失敗"}
                                             </span>
                                             <span className="ml-auto whitespace-nowrap font-mono text-[10px] text-muted-foreground">
-                                                {run.seconds.toFixed(1)}s · {run.host}
+                                                <span className="mr-2">{run.seconds.toFixed(1)}s</span>
+                                                {run.host}
                                             </span>
                                         </div>
                                         {run.message && (

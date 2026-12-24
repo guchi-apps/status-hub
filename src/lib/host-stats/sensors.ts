@@ -75,7 +75,7 @@ export function evaluateSensors(
                 ...base,
                 state: "retrying",
                 abnormal: false,
-                label: `直近は失敗（${sensor.lastResult}）· 最終成功 ${formatAge(successAgeSeconds)}`,
+                label: `直近は失敗（${sensor.lastResult}）、最終成功 ${formatAge(successAgeSeconds)}`,
             }
         }
 
