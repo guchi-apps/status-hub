@@ -95,7 +95,7 @@ function RepositoryBreakdown({ actions }: { actions: GitHubActionsUsage }) {
             ) : (
                 <>
                     <p className="text-[10px] sm:text-xs text-muted-foreground">
-                        公開リポジトリのActionsは無制限に無料。無料枠を消費するのは非公開だった期間の分だけ
+                        無料枠を使うのは、非公開だった期間の分だけです
                     </p>
                     <RepositoryLegend />
                     <ul className="space-y-1 text-[10px] sm:text-xs">
@@ -201,7 +201,7 @@ function RateLimitCard({ rateLimit, now }: { rateLimit: GitHubRateLimit; now: nu
 
     return (
         <DashboardCard className="h-full flex flex-col gap-3 px-3 py-3 sm:px-4 sm:py-4">
-            <CardHeader title="API レート制限（PAT・個人の枠）" badge={`${formatNumber(rateLimit.limit)} req/時`} />
+            <CardHeader title="API レート制限（個人の枠）" badge={`${formatNumber(rateLimit.limit)} req/時`} />
 
             <UsageBar
                 label="1時間あたり"

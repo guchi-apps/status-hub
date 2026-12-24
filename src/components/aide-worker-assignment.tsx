@@ -284,10 +284,7 @@ export function AideWorkerAssignmentPanel({
                             固定中です
                             {assignment.modeChangedAt && `（${formatAideDateTime(assignment.modeChangedAt)} から）`}。
                         </b>
-                        解除するまで自動では切り替わりません。
-                        <span className="mt-0.5 block text-[11px] text-muted-foreground">
-                            作業が終わったら「自動」に戻してください。
-                        </span>
+                        「自動」に戻すまで切り替わりません。
                     </div>
                 </div>
             )}

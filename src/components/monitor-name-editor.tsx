@@ -260,7 +260,7 @@ function NameDialog({
                                 className="h-9 w-full rounded-md border bg-background px-3 text-base outline-none sm:text-sm transition-colors focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] disabled:opacity-50"
                             />
                             <p className="text-[11px] text-muted-foreground">
-                                このダッシュボードの表示だけが変わります。空にして保存すると元の名前に戻ります。
+                                変わるのはこの画面の表示名だけです。空で保存すると元に戻ります。
                             </p>
                         </div>
                         {error && (

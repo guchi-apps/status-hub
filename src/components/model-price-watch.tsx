@@ -1,5 +1,7 @@
 "use client"
 
+import { MetaList } from "@/components/meta-list"
+import { Disclosure } from "@/components/disclosure"
 import type { ModelPrice } from "@/lib/ai-app-usage/models"
 import type { PriceWatchView } from "@/lib/ai-app-usage/price-watch/run"
 import type { CandidateKind, CheckOutcome, PriceCandidate } from "@/lib/ai-app-usage/price-watch/types"
@@ -47,9 +49,9 @@ const formatDateTime = (iso: string) =>
     })
 
 /** 候補の単価の見せ方。価格変更は変わった項目の前後、追加・出典確認は4項目をそのまま出す */
-function describePrices(candidate: PriceCandidate): string {
-    if (candidate.kind === "delisted") return "公式の料金表に載っていません"
-    if (!candidate.after) return "通常価格なし（条件付き価格のみ）"
+function describePrices(candidate: PriceCandidate): string[] {
+    if (candidate.kind === "delisted") return ["公式の料金表に載っていません"]
+    if (!candidate.after) return ["通常価格なし（条件付き価格のみ）"]
 
     const fields = candidate.kind === "change" ? candidate.changedFields : FIELD_ORDER
     return fields
@@ -59,7 +61,6 @@ function describePrices(candidate: PriceCandidate): string {
                 ? `${FIELD_LABEL[field]} ${price(candidate.before[field])}→${after}`
                 : `${FIELD_LABEL[field]} ${after}`
         })
-        .join(" / ")
 }
 
 /** 候補を単価表へ反映できるか。IDが未確定・通常価格が無い・掲載終了の候補は、取り違えを避けて反映させない */
@@ -87,17 +88,14 @@ function CandidateItem({ candidate, busy, onAdd, onHide }: CandidateActions & { 
                 <span className="font-mono text-[10px] text-muted-foreground">{candidate.id ?? "ID未確定"}</span>
                 <span className="text-[10px] text-muted-foreground">{candidate.provider}</span>
             </p>
-            <p className="font-mono tabular-nums">{describePrices(candidate)}</p>
-            <p className="text-[11px] text-muted-foreground">
-                {candidate.basis}
-                {candidate.note ? `・${candidate.note}` : ""}
-            </p>
+            <MetaList items={describePrices(candidate)} className="font-mono tabular-nums" />
+            <MetaList items={[candidate.basis, candidate.note]} className="text-[11px] text-muted-foreground" />
             <p className="text-[11px] text-muted-foreground">
                 出典{" "}
                 <a href={candidate.sourceUrl} target="_blank" rel="noreferrer" className="underline">
                     {candidate.sourceUrl}
                 </a>{" "}
-                ・確認 {formatDateTime(candidate.checkedAt)}
+                <span className="ml-2">確認 {formatDateTime(candidate.checkedAt)}</span>
             </p>
             <p className="flex flex-wrap items-center gap-2 pt-1">
                 <Button type="button" size="sm" disabled={busy || addBlockedReason(candidate) !== null} onClick={() => onAdd(candidate)}>
@@ -176,12 +174,12 @@ export function ModelPriceWatch({
                     if (note.length === 0) return null
                     return (
                         <p key={entry.provider} className={cn("text-[11px]", entry.status === "failed" ? "text-red-400" : "text-muted-foreground")}>
-                            {entry.provider}: {note.join(" / ")}
+                            {entry.provider}: {note.join("。")}
                         </p>
                     )
                 })}
                 {problems.length > 0 && (
-                    <p className="text-[11px] text-muted-foreground">取得に失敗した提供元は前回の結果を表示しています（「変更なし」ではありません）。</p>
+                    <p className="text-[11px] text-muted-foreground">取得に失敗した提供元は、前回の結果を表示しています。</p>
                 )}
             </div>
 
@@ -208,15 +206,18 @@ export function ModelPriceWatch({
                 </details>
             )}
             {delisted.length > 0 && (
-                <p className="text-[11px] text-muted-foreground">
-                    公式の料金表に載っていない登録済みモデル: {delisted.map((entry) => entry.name).join("・")}（過去の金額の換算に使うため残しています）
-                </p>
+                <div className="text-[11px] text-muted-foreground">
+                    <p>公式の料金表に載っていない登録済みモデル（過去の金額の換算には使います）</p>
+                    <MetaList items={delisted.map((entry) => entry.name)} />
+                </div>
             )}
 
-            <p className="text-[11px] text-muted-foreground">
-                単価表は自動では書き換わりません。候補を確かめて「追加・反映」すると、使用量の概算金額は過去の期間も新しい単価で
-                計算し直されます（概算であり請求額ではありません）。「非表示」にした候補は、価格が変わると再び出ます。TypeSafeと、ChatGPT・Codex内だけのモデルは公開API単価が無いため対象外です。追加したモデルは、ほかのアプリも読み取りAPI（/api/model-prices）で取得できます。
-            </p>
+            <Disclosure label="単価表の扱い">
+                <p className="pt-2 text-[11px] text-muted-foreground">
+                    単価表は自動では書き換わりません。「追加・反映」すると、過去の期間の概算金額も新しい単価で計算し直します。
+                    「非表示」にした候補は、価格が変わると再び出ます。公開API単価の無いモデル（TypeSafeなど）は対象外です。
+                </p>
+            </Disclosure>
         </div>
     )
 }

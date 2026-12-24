@@ -157,7 +157,7 @@ function JobsOverview({
                             </span>
                             <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
                                 {job.interval}
-                                {job.lastRun && ` · ${formatAideDuration(job.lastRun.ageMinutes)}前`}
+                                {job.lastRun && <span className="ml-2">{formatAideDuration(job.lastRun.ageMinutes)}前</span>}
                             </span>
                             <StatusBadge tone={AIDE_SEVERITY_TONE[job.severity]}>{jobLabel(job)}</StatusBadge>
                         </Row>
@@ -215,7 +215,7 @@ function ConnectorsOverview({
                             </span>
                             {/* worker側の設定はAIDEのサーバーから判定できない（未設定と出すと常に未設定に見える） */}
                             {connector.configured === null ? (
-                                <StatusBadge tone="neutral">worker側</StatusBadge>
+                                <StatusBadge tone="neutral">ホスト側</StatusBadge>
                             ) : connector.configured ? (
                                 <StatusBadge tone="ok">設定済み</StatusBadge>
                             ) : (

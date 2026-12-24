@@ -106,7 +106,7 @@ function SettingsForm({ settings }: { settings?: AiApiCreditSettings }) {
                 </div>
                 <div className={field}>
                     <label htmlFor={balanceId} className={labelClass}>
-                        いまの残高（任意・補正）
+                        いまの残高（任意）
                     </label>
                     <input
                         id={balanceId}
@@ -125,7 +125,7 @@ function SettingsForm({ settings }: { settings?: AiApiCreditSettings }) {
                 </Button>
             </div>
             <p className="text-[10px] sm:text-xs text-muted-foreground">
-                Consoleの Billing に出る値を入れます。以降は毎月同じ日に次のサイクルへ進みます。
+                ConsoleのBillingの値を入力します。以降は毎月同じ日に更新されます。
             </p>
             {result && (
                 <p role="status" className={`text-xs ${result.ok ? "text-status-ok" : "text-destructive"}`}>

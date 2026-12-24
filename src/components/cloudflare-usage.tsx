@@ -217,7 +217,8 @@ function HistoryCard({ snapshot, summary }: { snapshot: CloudflareUsageSnapshot;
             {summary.max && summary.max.percent > 0 && (
                 <div className="flex items-baseline justify-between gap-2">
                     <span className="min-w-0 text-xs sm:text-sm">
-                        最も使った日 {formatCloudflareDate(summary.max.date)} · {summary.max.label}
+                        <span className="mr-3">最も使った日 {formatCloudflareDate(summary.max.date)}</span>
+                        {summary.max.label}
                     </span>
                     <span className="whitespace-nowrap font-mono text-sm sm:text-base font-bold">
                         最大 {formatCloudflarePercent(summary.max.percent)}
@@ -236,7 +237,7 @@ function HistoryCard({ snapshot, summary }: { snapshot: CloudflareUsageSnapshot;
             <WorkerBreakdown snapshot={snapshot} />
 
             <p className="mt-auto border-t border-border pt-2 text-[10px] sm:text-xs text-muted-foreground">
-                超過した項目は、翌日のリセットまでエラーになります。値はCloudflareの分析APIの概算です。
+                超過した項目はリセットまでエラーになります。値は概算です。
             </p>
         </DashboardCard>
     )
@@ -319,7 +320,7 @@ export function CloudflareUsageCompact({ snapshot }: { snapshot: CloudflareUsage
         {
             label: `${snapshot.days.length}日の最大`,
             peak: max,
-            note: max ? `${formatCloudflareDate(max.date)} · ${max.label}` : undefined,
+            note: max ? `${formatCloudflareDate(max.date)}（${max.label}）` : undefined,
         },
     ]
 

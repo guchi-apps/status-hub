@@ -160,7 +160,7 @@ export function UsageBar({
 
             <div className="flex flex-wrap items-center justify-between gap-x-2 text-[10px] sm:text-xs text-muted-foreground">
                 <span className="flex flex-wrap items-baseline gap-x-1.5">
-                    <span className="whitespace-nowrap">{usedText ?? `使用 ${usedPercent}%`}</span>
+                    <span className="whitespace-pre">{usedText ?? `使用 ${usedPercent}%`}</span>
                     {elapsedPercent !== null && (
                         <span className="whitespace-nowrap">経過 {elapsedPercent}%</span>
                     )}
