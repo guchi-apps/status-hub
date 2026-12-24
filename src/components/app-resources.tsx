@@ -91,7 +91,7 @@ function ResourceBlock({
     return (
         <div className="min-w-0 space-y-3">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                <span className="text-[10px] font-semibold text-muted-foreground">
                     {label}
                 </span>
                 <span className="font-mono text-base font-bold tabular-nums">{formatBytes(appsBytes)}</span>
@@ -198,7 +198,7 @@ function ResourceBlock({
 function EmptyBreakdown({ label, message }: { label: string; message: string }) {
     return (
         <div className="space-y-1">
-            <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{label}</div>
+            <div className="text-[10px] font-semibold text-muted-foreground">{label}</div>
             <p className="text-xs text-muted-foreground">{message}</p>
         </div>
     )

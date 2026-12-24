@@ -1,5 +1,6 @@
 "use client"
 
+import { CircleX, TriangleAlert } from "lucide-react"
 import { useState } from "react"
 import { Panel } from "@/components/panel"
 import { StatusBadge, StatusDot } from "@/components/status-badge"
@@ -267,23 +268,27 @@ export function AideWorkerAssignmentPanel({
             }
         >
             {snapshot.status === "error" && (
-                <p className="mb-2 rounded-lg border-l-[3px] border-l-red-500 bg-red-500/10 px-2.5 py-1.5 text-xs">
-                    {snapshot.message}（直前に取得できた状態を表示しています）
+                <p className="mb-2 flex gap-2 rounded-lg bg-red-500/10 px-2.5 py-1.5 text-xs">
+                    <CircleX className="size-4 shrink-0 text-red-400" aria-label="異常" />
+                    <span className="min-w-0">{snapshot.message}（直前に取得できた状態を表示しています）</span>
                 </p>
             )}
             <p className="text-lg font-bold leading-snug md:text-xl">
                 {WORKER_HOST_LABEL[assignment.owner]} が担当中
             </p>
             {fixed && (
-                <div className="my-2 rounded-lg border-l-[3px] border-l-amber-500 bg-amber-500/10 px-2.5 py-2 text-[13px]">
-                    <b>
-                        固定中です
-                        {assignment.modeChangedAt && `（${formatAideDateTime(assignment.modeChangedAt)} から）`}。
-                    </b>
-                    解除するまで自動では切り替わりません。
-                    <span className="mt-0.5 block text-[11px] text-muted-foreground">
-                        作業が終わったら「自動」に戻してください。
-                    </span>
+                <div className="my-2 flex gap-2 rounded-lg bg-amber-500/10 px-2.5 py-2 text-[13px]">
+                    <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-400" aria-label="注意" />
+                    <div className="min-w-0">
+                        <b>
+                            固定中です
+                            {assignment.modeChangedAt && `（${formatAideDateTime(assignment.modeChangedAt)} から）`}。
+                        </b>
+                        解除するまで自動では切り替わりません。
+                        <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                            作業が終わったら「自動」に戻してください。
+                        </span>
+                    </div>
                 </div>
             )}
             <p className="font-mono text-[11px] text-muted-foreground">

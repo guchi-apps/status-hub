@@ -80,7 +80,7 @@ export function MetricCard({
                     ›
                 </span>
             )}
-            <span className="text-[10px] sm:text-xs opacity-70 uppercase tracking-widest mb-0.5 sm:mb-1">
+            <span className="text-[10px] sm:text-xs opacity-70 mb-0.5 sm:mb-1">
                 {label}
             </span>
             <div className={cn("text-xl sm:text-2xl font-bold font-mono break-all", valueClassName)}>
