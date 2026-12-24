@@ -9,7 +9,6 @@ interface SectionHeadingProps {
 export function SectionHeading({ title, trailing, className }: SectionHeadingProps) {
     return (
         <div className={cn("flex items-center gap-4", className)}>
-            <div className="h-8 w-1 shrink-0 bg-highlight rounded-full" />
             <h2 className="shrink-0 whitespace-nowrap text-xl md:text-2xl font-bold text-foreground tracking-tight">
                 {title}
             </h2>

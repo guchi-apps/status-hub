@@ -1,6 +1,7 @@
 "use client"
 
 import { CSRF_HEADERS } from "@/lib/csrf-headers"
+import { CircleX, TriangleAlert } from "lucide-react"
 import { Fragment, useCallback, useState } from "react"
 import { useDashboardData } from "@/components/dashboard-data"
 import { AideWorkerAssignmentPanel, type WorkerSwitchAvailability } from "@/components/aide-worker-assignment"
@@ -246,18 +247,23 @@ function OverviewPanel({ health }: { health: AideHealth }) {
                             <li
                                 key={index}
                                 className={cn(
-                                    "rounded-lg border-l-[3px] px-2.5 py-2 text-[13px]",
-                                    item.severity === "danger"
-                                        ? "border-l-red-500 bg-red-500/10"
-                                        : "border-l-amber-500 bg-amber-500/10"
+                                    "flex gap-2 rounded-lg px-2.5 py-2 text-[13px]",
+                                    item.severity === "danger" ? "bg-red-500/10" : "bg-amber-500/10"
                                 )}
                             >
-                                {item.message}
-                                {item.action && (
-                                    <span className="mt-0.5 block text-xs text-muted-foreground">
-                                        対応: {item.action}
-                                    </span>
+                                {item.severity === "danger" ? (
+                                    <CircleX className="mt-0.5 size-4 shrink-0 text-red-400" aria-label="異常" />
+                                ) : (
+                                    <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-400" aria-label="注意" />
                                 )}
+                                <div className="min-w-0">
+                                    {item.message}
+                                    {item.action && (
+                                        <span className="mt-0.5 block text-xs text-muted-foreground">
+                                            対応: {item.action}
+                                        </span>
+                                    )}
+                                </div>
                             </li>
                         ))}
                     </ul>
@@ -272,10 +278,7 @@ function ErrorPanel({ snapshot, now }: { snapshot: AideStatusSnapshot; now: numb
     return (
         <Panel
             title="AIDE の動作状況"
-            className={cn(
-                "border-l-[3px] md:col-span-2 xl:col-span-12",
-                snapshot.denied ? "border-l-amber-500" : "border-l-red-500"
-            )}
+            className="md:col-span-2 xl:col-span-12"
             trailing={
                 <>
                     <StatusBadge tone={snapshot.denied ? "warn" : "danger"} withDot>

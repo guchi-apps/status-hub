@@ -317,13 +317,8 @@ export function DashboardShell({
                 ドロップダウン（z-50）より低くし、重なり順を崩さない */}
             <div className="sticky top-0 z-30 -mx-3 bg-background px-3 pt-3 sm:-mx-5 sm:px-5 sm:pt-4">
                 <header className="mb-2.5 flex items-center gap-2 sm:gap-3">
-                    <span className="h-5 w-1 shrink-0 rounded-full bg-highlight" aria-hidden />
                     <h1 className="shrink-0 text-base font-bold sm:text-lg">StatusHub</h1>
                     <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
-                        <span className="hidden items-center gap-1.5 text-[9px] font-bold tracking-[0.16em] text-status-ok sm:inline-flex">
-                            <span className="size-1.5 rounded-full bg-status-ok" aria-hidden />
-                            LIVE
-                        </span>
                         <RefreshControl
                             updatedAt={updatedAt}
                             state={refreshState}
@@ -684,7 +679,7 @@ function TmuxBreakdown({
 
             {commandCounts.size > 0 && (
                 <div className="border-t border-border pt-2.5">
-                    <div className="mb-1.5 text-[9px] uppercase tracking-[0.14em] text-muted-foreground">
+                    <div className="mb-1.5 text-[9px] text-muted-foreground">
                         実行中コマンド
                     </div>
                     <div className="space-y-1">
@@ -705,7 +700,7 @@ function TmuxBreakdown({
             )}
 
             <div className="border-t border-border pt-2.5">
-                <div className="mb-1.5 text-[9px] uppercase tracking-[0.14em] text-muted-foreground">
+                <div className="mb-1.5 text-[9px] text-muted-foreground">
                     放置しているセッション
                 </div>
                 {stale.length === 0 ? (

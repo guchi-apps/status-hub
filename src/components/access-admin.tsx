@@ -116,7 +116,6 @@ export function AccessAdmin({ currentEmail, initial }: { currentEmail: string; i
     return (
         <div className="mx-auto w-full max-w-[1200px] px-3 pb-6 pt-3 sm:px-5 sm:pt-4">
             <header className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="h-5 w-1 shrink-0 rounded-full bg-highlight" aria-hidden />
                 <h1 className="text-base font-bold sm:text-lg">アクセス管理</h1>
                 {state && (
                     <StatusBadge tone={state.environment === "production" ? "info" : "neutral"}>

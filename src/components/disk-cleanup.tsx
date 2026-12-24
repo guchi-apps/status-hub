@@ -227,7 +227,7 @@ function DiskCleanupBody({ host }: { host: HostStatsHostView }) {
     return (
         <div className="space-y-3 border-t border-border pt-4">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">掃除</span>
+                <span className="text-[10px] font-semibold text-muted-foreground">掃除</span>
                 {reclaimable > 0 && (
                     <span className="text-[11px] text-muted-foreground">消せる見込み 約 {formatBytes(reclaimable)}</span>
                 )}

@@ -35,7 +35,7 @@ function TimerList({ statuses }: { statuses: TimerStatus[] }) {
 
     return (
         <div className="mt-2 flex flex-col gap-1">
-            <div className="text-[9px] uppercase tracking-[0.12em] text-muted-foreground">定期ジョブ</div>
+            <div className="text-[9px] text-muted-foreground">定期ジョブ</div>
             {abnormal.map((status) => {
                 const detail = describeTimer(status)
 
@@ -76,7 +76,7 @@ function SensorList({ sensors }: { sensors: HostSensorsView | undefined }) {
 
     return (
         <div className="mt-2 flex flex-col gap-1">
-            <div className="text-[9px] uppercase tracking-[0.12em] text-muted-foreground">センサー</div>
+            <div className="text-[9px] text-muted-foreground">センサー</div>
             {!sensors.available && (
                 <div className="flex min-w-0 items-center gap-1.5 text-[10px]">
                     <StatusDot tone="warn" />

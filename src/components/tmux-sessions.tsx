@@ -348,7 +348,7 @@ export function TmuxSessionList({
                     <div key={sessionKey(session)}>
                         {showGroup && (
                             <div className="mb-1 mt-2 flex items-center gap-2 first:mt-0">
-                                <span className="text-[9px] uppercase tracking-[0.14em] text-muted-foreground">
+                                <span className="text-[9px] text-muted-foreground">
                                     {TMUX_STATE_LABELS[session.state]}
                                 </span>
                                 <span className="h-px flex-1 bg-border" />
@@ -405,7 +405,7 @@ export function TmuxSessionTable({ sessions }: { sessions: TmuxSessionView[] }) 
         <>
             <table className="hidden w-full border-collapse text-xs md:table">
                 <thead>
-                    <tr className="text-left text-[9px] uppercase tracking-[0.13em] text-muted-foreground">
+                    <tr className="text-left text-[9px] text-muted-foreground">
                         <th className="whitespace-nowrap px-2 pb-2 font-semibold">状態</th>
                         <th className="whitespace-nowrap px-2 pb-2 font-semibold">セッション</th>
                         <th className="whitespace-nowrap px-2 pb-2 font-semibold">実行中</th>

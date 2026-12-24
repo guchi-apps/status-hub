@@ -78,7 +78,7 @@ function History({
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
     return (
         <section className="space-y-2">
-            <h3 className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{title}</h3>
+            <h3 className="text-[10px] font-semibold text-muted-foreground">{title}</h3>
             {children}
         </section>
     )
