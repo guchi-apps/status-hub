@@ -33,14 +33,6 @@ export const TEXT_TONES: Record<StatusTone, string> = {
     neutral: "text-muted-foreground",
 }
 
-export const BORDER_TONES: Record<StatusTone, string> = {
-    ok: "border-l-status-ok",
-    info: "border-l-highlight",
-    warn: "border-l-amber-500",
-    danger: "border-l-red-500",
-    neutral: "border-l-muted-foreground/40",
-}
-
 export function StatusDot({ tone, className }: { tone: StatusTone; className?: string }) {
     return <span className={cn("size-1.5 shrink-0 rounded-full", DOT_TONES[tone], className)} aria-hidden />
 }

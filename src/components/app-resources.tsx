@@ -35,7 +35,7 @@ function measuredAgeSeconds(measuredAt?: string): number | undefined {
 function measuredStamp(age: number | undefined): { stamp?: string; stale: boolean } {
     if (age === undefined) return { stale: false }
     const stale = isDiskMeasurementStale(age)
-    return { stamp: `計測 ${formatAge(age)}（1時間ごと${stale ? "・停止中" : ""}）`, stale }
+    return { stamp: `計測 ${formatAge(age)}${stale ? "（停止中）" : ""}`, stale }
 }
 
 /** 計測が止まっているときに内訳の上へ出す注意書き */
@@ -91,7 +91,7 @@ function ResourceBlock({
     return (
         <div className="min-w-0 space-y-3">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                <span className="text-[10px] font-semibold text-muted-foreground">
                     {label}
                 </span>
                 <span className="font-mono text-base font-bold tabular-nums">{formatBytes(appsBytes)}</span>
@@ -154,7 +154,7 @@ function ResourceBlock({
                     return (
                         <li
                             key={row.name}
-                            title={`${row.name}: ${formatBytes(row.bytes)}（${totalLabel}の${percent.toFixed(1)}%）${row.note ? ` · ${row.note}` : ""}`}
+                            title={`${row.name}: ${formatBytes(row.bytes)}（${totalLabel}の${percent.toFixed(1)}%）${row.note ? `（${row.note}）` : ""}`}
                             className={cn(
                                 // 狭い画面では「名前・値・％」の1行目の下に棒を敷き、広い画面では1行に並べる
                                 "grid grid-cols-[minmax(0,1fr)_4.5rem_2.75rem] items-center gap-x-2 gap-y-1 rounded-md px-1 py-0.5 text-xs hover:bg-muted sm:grid-cols-[minmax(6rem,9.5rem)_minmax(0,1fr)_5rem_3rem] sm:gap-x-3",
@@ -198,7 +198,7 @@ function ResourceBlock({
 function EmptyBreakdown({ label, message }: { label: string; message: string }) {
     return (
         <div className="space-y-1">
-            <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{label}</div>
+            <div className="text-[10px] font-semibold text-muted-foreground">{label}</div>
             <p className="text-xs text-muted-foreground">{message}</p>
         </div>
     )
@@ -216,8 +216,8 @@ export function AppMemoryBreakdown({ apps, memory }: { apps?: HostStatsApps; mem
     if (!apps) {
         return (
             <EmptyBreakdown
-                label="Memory · アプリ別"
-                message="アプリ別の内訳は未取得です（このホストはアプリの置き場を設定していないか、対応前のエージェントです）。"
+                label="アプリ別メモリ"
+                message="未取得です。アプリの置き場が未設定か、ホスト側が未対応です。"
             />
         )
     }
@@ -228,13 +228,13 @@ export function AppMemoryBreakdown({ apps, memory }: { apps?: HostStatsApps; mem
         .sort((a, b) => b.bytes - a.bytes)
 
     if (rows.length === 0) {
-        return <EmptyBreakdown label="Memory · アプリ別" message="メモリを使っているアプリはありません。" />
+        return <EmptyBreakdown label="アプリ別メモリ" message="メモリを使っているアプリはありません。" />
     }
 
     return (
         <div className="space-y-3">
             <ResourceBlock
-                label="Memory · アプリ別"
+                label="アプリ別メモリ"
                 totalLabel="メモリ総量"
                 rows={rows}
                 usage={memory}
@@ -252,8 +252,8 @@ export function AppDiskBreakdown({ apps }: { apps?: HostStatsApps }) {
     if (!apps) {
         return (
             <EmptyBreakdown
-                label="Disk · アプリ別"
-                message="アプリ別の内訳は未取得です（このホストはアプリの置き場を設定していないか、対応前のエージェントです）。"
+                label="アプリ別ディスク"
+                message="未取得です。アプリの置き場が未設定か、ホスト側が未対応です。"
             />
         )
     }
@@ -265,8 +265,8 @@ export function AppDiskBreakdown({ apps }: { apps?: HostStatsApps }) {
     if (!apps.disk || rows.length === 0) {
         return (
             <EmptyBreakdown
-                label="Disk · アプリ別"
-                message="ディスク使用量の計測値がありません（1時間ごとに計測します。続く場合はエージェントが計測結果を書き込めていない可能性があります）。"
+                label="アプリ別ディスク"
+                message="まだ計測値がありません。1時間ごとに計測します。"
             />
         )
     }
@@ -278,7 +278,7 @@ export function AppDiskBreakdown({ apps }: { apps?: HostStatsApps }) {
         <div className="space-y-3">
             {stale && measuredAge !== undefined && <StaleNotice age={measuredAge} />}
             <ResourceBlock
-                label="Disk · アプリ別"
+                label="アプリ別ディスク"
                 totalLabel="ディスク容量"
                 rows={rows}
                 usage={apps.disk}
@@ -287,7 +287,7 @@ export function AppDiskBreakdown({ apps }: { apps?: HostStatsApps }) {
                 barClassName="bg-teal-400"
             />
             <p className={FOOTNOTE_CLASS}>
-                各アプリのディレクトリの使用量（node_modules・ビルド成果物を含む）。{apps.root} 配下をアプリ単位で集計。
+                {apps.root} 配下のアプリごとの使用量（ビルド成果物などを含む）。
             </p>
         </div>
     )
@@ -303,7 +303,7 @@ export function AppDiskBreakdown({ apps }: { apps?: HostStatsApps }) {
 export function DiskWatchBreakdown({ diskWatch }: { diskWatch?: HostStatsDiskWatch }) {
     if (!diskWatch) return null
 
-    const label = "Disk · 場所別"
+    const label = "場所別ディスク"
     const rows: ResourceRow[] = diskWatch.items
         .flatMap((item) => (item.bytes === null ? [] : [{ name: item.path, bytes: item.bytes }]))
         .sort((a, b) => b.bytes - a.bytes)
@@ -343,7 +343,7 @@ export function DiskWatchBreakdown({ diskWatch }: { diskWatch?: HostStatsDiskWat
                 </ul>
             )}
             <p className={FOOTNOTE_CLASS}>
-                エージェントの設定（HOST_STATS_DISK_WATCH_PATHS）で指定した場所ごとの使用量。場所が入れ子になっていると重ねて数える。
+                指定した場所ごとの使用量。入れ子の場所は重ねて数えます。
                 「—」は存在しないか、時間内に測り終わらなかった場所。
             </p>
         </div>

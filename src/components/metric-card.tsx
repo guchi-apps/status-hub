@@ -37,7 +37,7 @@ export const NEUTRAL_METRIC_COLORS = {
 interface MetricCardProps {
     label: string
     value: string
-    detail?: string
+    detail?: React.ReactNode
     valueClassName?: string
     /** 値の下に敷く推移グラフなど */
     chart?: React.ReactNode
@@ -80,7 +80,7 @@ export function MetricCard({
                     ›
                 </span>
             )}
-            <span className="text-[10px] sm:text-xs opacity-70 uppercase tracking-widest mb-0.5 sm:mb-1">
+            <span className="text-[10px] sm:text-xs opacity-70 mb-0.5 sm:mb-1">
                 {label}
             </span>
             <div className={cn("text-xl sm:text-2xl font-bold font-mono break-all", valueClassName)}>

@@ -1,5 +1,7 @@
 "use client"
 
+import { MetaList } from "@/components/meta-list"
+import { Disclosure } from "@/components/disclosure"
 import { useState } from "react"
 import { useDashboardData } from "@/components/dashboard-data"
 import { CSRF_HEADERS } from "@/lib/csrf-headers"
@@ -49,17 +51,18 @@ function elapsedSeconds(iso: string | undefined, now: number): number | undefine
 }
 
 /** 前回の結果の1行。実行中・依頼中は状態の列で出すため、ここでは終わったものだけ */
-function lastRunText(run: HostStatsCleanupRun | undefined, now: number): { text: string; failed: boolean } | null {
+function lastRunText(run: HostStatsCleanupRun | undefined, now: number): { parts: string[]; failed: boolean } | null {
     if (!run || run.status === "running") return null
     const age = elapsedSeconds(run.finishedAt, now)
-    const when = age === undefined ? "" : ` · ${formatAge(age)}`
+    const when = age === undefined ? [] : [formatAge(age)]
 
     if (run.status === "failed") {
-        return { text: `前回は失敗${run.message ? `（${run.message}）` : ""}${when}`, failed: true }
+        return { parts: [`前回は失敗${run.message ? `（${run.message}）` : ""}`, ...when], failed: true }
     }
     const parts = [run.freedBytes !== undefined ? `${formatBytes(run.freedBytes)} 解放` : "完了"]
     if (run.count !== undefined) parts.push(`${run.count.toLocaleString("ja-JP")}件`)
-    return { text: `前回 ${parts.join(" · ")}${when}`, failed: false }
+    parts[0] = `前回 ${parts[0]}`
+    return { parts: [...parts, ...when], failed: false }
 }
 
 function stateOf(
@@ -89,7 +92,7 @@ function stateOf(
         // 完了の通知は無いので、放置セッションが一覧から消えたことで判断する（tmux 一覧と同じ）
         if (local && staleCount > 0) {
             if (now - local.at > TMUX_CLOSE_TIMEOUT_MS) {
-                return { kind: "failed", message: "閉じられませんでした。ホストのエージェントが止まっている可能性があります" }
+                return { kind: "failed", message: "閉じられませんでした。ホストが応答していない可能性があります" }
             }
             return { kind: "running" }
         }
@@ -167,7 +170,7 @@ function DiskCleanupBody({ host }: { host: HostStatsHostView }) {
                     target,
                     size: {
                         value: `${staleCount}件`,
-                        note: hiddenCount > 0 ? `放置 · 一覧外に${hiddenCount}件` : "放置",
+                        note: hiddenCount > 0 ? `放置（一覧外に${hiddenCount}件）` : "放置",
                     },
                     empty: staleCount === 0 && hiddenCount === 0,
                 },
@@ -227,7 +230,7 @@ function DiskCleanupBody({ host }: { host: HostStatsHostView }) {
     return (
         <div className="space-y-3 border-t border-border pt-4">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">掃除</span>
+                <span className="text-[10px] font-semibold text-muted-foreground">掃除</span>
                 {reclaimable > 0 && (
                     <span className="text-[11px] text-muted-foreground">消せる見込み 約 {formatBytes(reclaimable)}</span>
                 )}
@@ -262,7 +265,7 @@ function DiskCleanupBody({ host }: { host: HostStatsHostView }) {
                                 {last && (
                                     <p className={cn("mt-0.5 text-[11px]", last.failed ? "text-red-400" : "text-status-ok")}>
                                         {last.failed ? "✕ " : "✓ "}
-                                        {last.text}
+                                        <MetaList items={last.parts} />
                                     </p>
                                 )}
                             </div>
@@ -312,9 +315,13 @@ function DiskCleanupBody({ host }: { host: HostStatsHostView }) {
                 })}
             </ul>
             <p className="border-t border-border pt-2.5 text-[10px] text-muted-foreground sm:text-[11px]">
-                容量は{measuredAge === undefined ? "" : `${formatAge(measuredAge)}の`}計測値（1時間ごと）。実行はホストのエージェントが次の送信（約1分以内）で受け取り、終わると結果がこの欄に出ます。
-                対象と消し方はエージェント側で固定してあり、画面からパスは指定できません。
+                容量は{measuredAge === undefined ? "" : `${formatAge(measuredAge)}の`}計測値です。
             </p>
+            <Disclosure label="掃除のしくみ">
+                <p className="pt-2 text-[10px] text-muted-foreground sm:text-[11px]">
+                    実行はホストが約1分以内に受け取り、終わると結果がこの欄に出ます。消す対象は固定で、画面から場所は指定できません。
+                </p>
+            </Disclosure>
         </div>
     )
 }

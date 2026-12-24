@@ -1,5 +1,6 @@
 "use client"
 
+import { MetaList } from "@/components/meta-list"
 import { AccessDenied } from "@/components/skeleton"
 import { UsageBar } from "@/components/usage-bar"
 import {
@@ -40,12 +41,18 @@ function formatUsd(value: number): string {
 
 function MeteredUsageCompact({ usage }: { usage: AiProviderMeteredUsage }) {
     return (
-        <p className="text-[10px] text-muted-foreground">
-            <span className="font-mono text-foreground">{formatTokens(usage.last24h.inputTokens)}</span> トークン ·{" "}
-            <span className="font-mono text-foreground">{formatUsd(usage.last24h.estimatedCostUsd)}</span>（24時間）
-            <br />
-            {usage.last24h.calls.toLocaleString("ja-JP")} 回 · 直近7日 {formatUsd(usage.last7d.estimatedCostUsd)}
-        </p>
+        <div className="text-[10px] text-muted-foreground">
+            <MetaList
+                items={[
+                    <>
+                        <span className="font-mono text-foreground">{formatTokens(usage.last24h.inputTokens)}</span> トークン
+                    </>,
+                    <span key="cost" className="font-mono text-foreground">{formatUsd(usage.last24h.estimatedCostUsd)}</span>,
+                    `${usage.last24h.calls.toLocaleString("ja-JP")}回`,
+                ]}
+            />
+            <p>直近7日 {formatUsd(usage.last7d.estimatedCostUsd)}（上は24時間）</p>
+        </div>
     )
 }
 
@@ -127,7 +134,7 @@ export function GitHubUsageCompact({
             {actions && (
                 <UsageBar
                     label="Actions"
-                    note="今月・private"
+                    note="今月の非公開分"
                     usedPercent={getActionsUsedPercent(actions)}
                     elapsedPercent={getElapsedPercent(
                         new Date(actions.periodStartsAt).getTime(),
@@ -142,7 +149,7 @@ export function GitHubUsageCompact({
             {rateLimit && (
                 <UsageBar
                     label="API レート"
-                    note="PAT・REST"
+                    note="個人の枠"
                     usedPercent={getRateLimitUsedPercent(rateLimit)}
                     elapsedPercent={getElapsedPercent(
                         new Date(rateLimit.resetsAt).getTime() - RATE_LIMIT_WINDOW_MS,
@@ -166,7 +173,7 @@ export function GitHubUsageCompact({
                         <UsageBar
                             key={`${installation.accountLogin}:${resource.key}`}
                             label={resource.label}
-                            note={`${installation.accountLogin}・App`}
+                            note={`${installation.accountLogin}（App）`}
                             usedPercent={getRateLimitUsedPercent(resource)}
                             elapsedPercent={getElapsedPercent(resetsAtMs - RATE_LIMIT_WINDOW_MS, resetsAtMs, now)}
                             usedText={`${resource.used.toLocaleString("ja-JP")} / ${resource.limit.toLocaleString("ja-JP")}`}

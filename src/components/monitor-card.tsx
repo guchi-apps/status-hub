@@ -76,7 +76,7 @@ export function MonitorCard({
                     <BoldLinkLabel label={label} className="text-xs sm:text-sm" />
                 ) : (
                     <span
-                        className="text-[10px] sm:text-xs opacity-70 uppercase tracking-widest truncate w-full"
+                        className="text-[10px] sm:text-xs opacity-70 truncate w-full"
                         title={label}
                     >
                         {label}

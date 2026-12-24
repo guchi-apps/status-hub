@@ -1,5 +1,6 @@
 "use client"
 
+import { MetaList } from "@/components/meta-list"
 import { StatusBadge, StatusDot, type StatusTone } from "@/components/status-badge"
 import { getSwapColor } from "@/components/metric-card"
 import { UsageRing } from "@/components/usage-ring"
@@ -35,7 +36,7 @@ function TimerList({ statuses }: { statuses: TimerStatus[] }) {
 
     return (
         <div className="mt-2 flex flex-col gap-1">
-            <div className="text-[9px] uppercase tracking-[0.12em] text-muted-foreground">定期ジョブ</div>
+            <div className="text-[9px] text-muted-foreground">定期ジョブ</div>
             {abnormal.map((status) => {
                 const detail = describeTimer(status)
 
@@ -46,9 +47,7 @@ function TimerList({ statuses }: { statuses: TimerStatus[] }) {
                     >
                         <StatusDot tone={TIMER_TONES[status.state]} />
                         <span className="shrink-0 font-mono">{status.timer.name}</span>
-                        <span className="truncate text-muted-foreground" title={detail}>
-                            {detail}
-                        </span>
+                        <MetaList items={detail} className="min-w-0 gap-x-2 text-muted-foreground" />
                     </div>
                 )
             })}
@@ -76,7 +75,7 @@ function SensorList({ sensors }: { sensors: HostSensorsView | undefined }) {
 
     return (
         <div className="mt-2 flex flex-col gap-1">
-            <div className="text-[9px] uppercase tracking-[0.12em] text-muted-foreground">センサー</div>
+            <div className="text-[9px] text-muted-foreground">センサー</div>
             {!sensors.available && (
                 <div className="flex min-w-0 items-center gap-1.5 text-[10px]">
                     <StatusDot tone="warn" />
@@ -155,7 +154,8 @@ export function HostCard({
                     </span>
                 )}
                 <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-muted-foreground">
-                    稼働 {formatUptime(latest.uptimeSeconds)} · 受信 {formatAge(host.ageSeconds)}
+                    <span className="mr-2">稼働 {formatUptime(latest.uptimeSeconds)}</span>
+                        <span>受信 {formatAge(host.ageSeconds)}</span>
                 </span>
             </div>
 

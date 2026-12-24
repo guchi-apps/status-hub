@@ -63,7 +63,7 @@ function AiAppUsageSourcesModal({ onClose }: { onClose: () => void }) {
                 <div className="flex shrink-0 items-start gap-3 border-b border-border px-4 pb-3 pt-3.5">
                     <div className="min-w-0 flex-1">
                         <h2 className="text-sm font-bold">連携先</h2>
-                        <p className="mt-0.5 text-[11px] text-muted-foreground">追加・変更はGitHubのIssueで依頼します。反映は次の本番デプロイ後です。</p>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">追加と変更はGitHubのIssueで依頼します。次の本番反映で有効になります。</p>
                     </div>
                     <button ref={closeRef} type="button" onClick={onClose} aria-label="閉じる" className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"><X aria-hidden /></button>
                 </div>

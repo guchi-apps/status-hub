@@ -33,9 +33,9 @@ function describeRecord(record: AiUsageWindowRecord): string {
         minute: "2-digit",
     })
 
-    if (record.resetEarlyAt) return `${resetsAt} に途中でリセット・使用 ${record.usedPercent}%`
-    if (record.inProgress) return `${resetsAt} にリセット（集計中）・使用 ${record.usedPercent}%`
-    return `${resetsAt} リセット・使用 ${record.usedPercent}%${
+    if (record.resetEarlyAt) return `${resetsAt} に途中でリセット、使用 ${record.usedPercent}%`
+    if (record.inProgress) return `${resetsAt} にリセット（集計中）、使用 ${record.usedPercent}%`
+    return `${resetsAt} リセット、使用 ${record.usedPercent}%${
         record.undersampled ? "（観測が足りず低い可能性）" : ""
     }`
 }
@@ -84,8 +84,8 @@ function HistoryRow({ history, now }: { history: AiUsageWindowHistory; now: numb
                             平均{" "}
                             <span className="text-[11px] sm:text-xs font-bold text-foreground">
                                 {averagePercent}%
-                            </span>{" "}
-                            ・ 使い切り{" "}
+                            </span>
+                            <span className="ml-3">使い切り </span>
                             <span className="text-[11px] sm:text-xs font-bold text-foreground">
                                 {fullCount}
                             </span>

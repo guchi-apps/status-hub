@@ -1,5 +1,6 @@
 "use client"
 
+import { MetaList } from "@/components/meta-list"
 import { RefreshCw } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react"
 import { AideStatus } from "@/components/aide-status"
@@ -317,13 +318,8 @@ export function DashboardShell({
                 ドロップダウン（z-50）より低くし、重なり順を崩さない */}
             <div className="sticky top-0 z-30 -mx-3 bg-background px-3 pt-3 sm:-mx-5 sm:px-5 sm:pt-4">
                 <header className="mb-2.5 flex items-center gap-2 sm:gap-3">
-                    <span className="h-5 w-1 shrink-0 rounded-full bg-highlight" aria-hidden />
                     <h1 className="shrink-0 text-base font-bold sm:text-lg">StatusHub</h1>
                     <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
-                        <span className="hidden items-center gap-1.5 text-[9px] font-bold tracking-[0.16em] text-status-ok sm:inline-flex">
-                            <span className="size-1.5 rounded-full bg-status-ok" aria-hidden />
-                            LIVE
-                        </span>
                         <RefreshControl
                             updatedAt={updatedAt}
                             state={refreshState}
@@ -504,9 +500,9 @@ export function DashboardShell({
                                             稼働 {tmuxSummary.running}
                                         </StatusBadge>
                                         <span className="ml-auto font-mono text-[10px] text-muted-foreground">
-                                            入力待ち {tmuxSummary.waiting} · 待機{" "}
-                                            {tmuxSummary.idle + tmuxSummary.stale} · 全
-                                            {tmuxSummary.total}件
+                                            <span className="mr-2">入力待ち {tmuxSummary.waiting}</span>
+                                            <span className="mr-2">待機 {tmuxSummary.idle + tmuxSummary.stale}</span>
+                                            全{tmuxSummary.total}件
                                             {/* 上限で届かなかった分は一覧に出せないので、内訳が合わない理由を書いておく */}
                                             {tmuxSummary.untracked > 0 &&
                                                 `（うち ${tmuxSummary.untracked}件 未取得）`}
@@ -579,8 +575,10 @@ export function DashboardShell({
                                         積み上がっていることに気づけない
                                     */}
                                     <span className="ml-auto font-mono text-[10px] text-muted-foreground">
-                                        入力待ち {tmuxSummary.waiting} · 待機 {tmuxSummary.idle} · 放置{" "}
-                                        {tmuxSummary.stale} · 全{tmuxSummary.total}件
+                                        <span className="mr-2">入力待ち {tmuxSummary.waiting}</span>
+                                        <span className="mr-2">待機 {tmuxSummary.idle}</span>
+                                        <span className="mr-2">放置 {tmuxSummary.stale}</span>
+                                        全{tmuxSummary.total}件
                                         {tmuxSummary.untracked > 0 &&
                                             `（うち ${tmuxSummary.untracked}件 未取得）`}
                                     </span>
@@ -614,7 +612,7 @@ export function DashboardShell({
                         {/* 3つとも未設定だと各区画が隠れて空のタブになるため、理由を出す */}
                         {appsUnconfigured && (
                             <p className="rounded-xl border border-border bg-card px-4 py-5 text-center text-xs text-muted-foreground">
-                                GitHub・Cloudflare・1Passwordの連携が設定されていません。
+                                GitHub、Cloudflare、1Passwordの連携が設定されていません。
                             </p>
                         )}
                     </div>
@@ -673,9 +671,7 @@ function TmuxBreakdown({
                             <span className="font-mono">
                                 {forHost.length === 0
                                     ? "セッションなし"
-                                    : `稼働 ${running} · 入力待ち ${waiting} · 待機 ${
-                                          forHost.length - running - waiting
-                                      }`}
+                                    : <MetaList className="justify-end" items={[`稼働 ${running}`, `入力待ち ${waiting}`, `待機 ${forHost.length - running - waiting}`]} />}
                             </span>
                         </div>
                     )
@@ -684,7 +680,7 @@ function TmuxBreakdown({
 
             {commandCounts.size > 0 && (
                 <div className="border-t border-border pt-2.5">
-                    <div className="mb-1.5 text-[9px] uppercase tracking-[0.14em] text-muted-foreground">
+                    <div className="mb-1.5 text-[9px] text-muted-foreground">
                         実行中コマンド
                     </div>
                     <div className="space-y-1">
@@ -705,7 +701,7 @@ function TmuxBreakdown({
             )}
 
             <div className="border-t border-border pt-2.5">
-                <div className="mb-1.5 text-[9px] uppercase tracking-[0.14em] text-muted-foreground">
+                <div className="mb-1.5 text-[9px] text-muted-foreground">
                     放置しているセッション
                 </div>
                 {stale.length === 0 ? (

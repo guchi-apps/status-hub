@@ -1,5 +1,6 @@
 "use client"
 
+import { MetaList } from "@/components/meta-list"
 import { useState, type ReactNode } from "react"
 import { ChevronRight } from "lucide-react"
 import { SectionHeading } from "@/components/section-heading"
@@ -135,7 +136,7 @@ function Summary({ apps, modelCount }: { apps: AiAppUsageApp[]; modelCount: numb
                 recent={recentTokens === null ? "—" : formatTokens(recentTokens)}
                 notes={tokenNotes}
             />
-            <Stat value={`${modelCount} 種`} label={`モデル · ${apps.length} アプリ`} className="hidden sm:block" />
+            <Stat value={`${modelCount} 種`} label={`モデル（${apps.length}アプリ）`} className="hidden sm:block" />
         </div>
     )
 }
@@ -205,7 +206,7 @@ function FeatureRows({ features, period }: { features: AiAppFeatureUsage[]; peri
                             {totals.calls.toLocaleString("ja-JP")}
                         </span>
                         <span data-area="tok" className="font-mono tabular-nums md:text-right">
-                            <span className="md:hidden">{totals.calls.toLocaleString("ja-JP")}回 · </span>
+                            <span className="mr-2 md:hidden">{totals.calls.toLocaleString("ja-JP")}回</span>
                             {totals.inputTokens === null ? "—" : formatTokens(totals.inputTokens)} /{" "}
                             {totals.outputTokens === null ? "—" : formatTokens(totals.outputTokens)}
                         </span>
@@ -433,7 +434,7 @@ function ComparisonChart({ summaries, period }: { summaries: AppSummary[]; perio
             </ul>
             {(unknownRows.length > 0 || partialRows.length > 0) && (
                 <p className="border-t border-border px-3.5 py-1.5 text-[11px] text-amber-400 sm:px-4">
-                    {unknownRows.length > 0 && <>棒を出せないアプリ（{metric === "tokens" ? "トークン未集計" : "単価不明"}）: {unknownRows.map((row) => row.app.app).join("・")}。 </>}
+                    {unknownRows.length > 0 && <>棒を出せないアプリ（{metric === "tokens" ? "トークン未集計" : "単価不明"}）: {unknownRows.map((row) => row.app.app).join("、")}。 </>}
                     {partialRows.length > 0 && <>「+」は不明な分を除いた部分集計です。</>}
                 </p>
             )}
@@ -479,12 +480,14 @@ function ModelPanel({ models, period, apps }: { models: ModelSummary[]; period: 
                             <b className="min-w-0 truncate text-[13px] font-semibold">{modelLabel(entry.model)}</b>
                             {info && <span className="text-[11px] text-muted-foreground">{info.provider}</span>}
                             <span className="ml-auto shrink-0 font-mono text-xs tabular-nums">
-                                {formatCalls(entry.calls)} · {total === null ? "—" : formatUsd(total)}
+                                <span className="mr-3">{formatCalls(entry.calls)}</span>
+                                {total === null ? "—" : formatUsd(total)}
                             </span>
                         </div>
-                        <p className="text-[11px] text-muted-foreground">
-                            使用アプリ: <span className="font-medium text-foreground">{entry.apps.join("・")}</span>
-                        </p>
+                        <div className="flex gap-2 text-[11px] text-muted-foreground">
+                            <span className="shrink-0">使用アプリ</span>
+                            <MetaList items={entry.apps} className="font-medium text-foreground" />
+                        </div>
                     </li>
                 )
             })}
@@ -541,16 +544,17 @@ export function AiAppUsageView({
 
             <ComparisonChart summaries={summaries} period={PERIOD} />
 
-            <Disclosure title="使用中のモデル（どのアプリが使っているか）" summary={`${models.length} 種`}>
+            <Disclosure title="使用中のモデル" summary={`${models.length} 種`}>
                 <ModelPanel models={models} period={PERIOD} apps={snapshot.apps} />
             </Disclosure>
 
-            <p className="text-[11px] text-muted-foreground">
-                概算金額は、各アプリが数えたトークン数と単価表からの推計で、請求額そのものではありません。
-                GPT-5.6系（Codex経由）はChatGPTの定額枠で動くため請求は発生せず、公開API単価での換算の目安です。
-                使用トークンは入力（キャッシュ読出・書込を含む）と出力の合計です。各アプリの下の割合と棒は、選んだ指標でのモデルごとの内訳です。
-                アプリ名の行を押すと機能ごとの内訳を開閉します。
-            </p>
+            <Disclosure title="金額の数え方">
+                <p className="px-3.5 py-2.5 text-[11px] text-muted-foreground sm:px-4">
+                    概算金額は、各アプリが数えたトークン数と単価表からの推計で、請求額ではありません。
+                    定額枠で動くモデル（Codex経由のGPT-5.6系）は、公開API単価で換算した目安です。
+                    使用トークンは、入力（キャッシュの読み書きを含む）と出力の合計です。
+                </p>
+            </Disclosure>
         </section>
     )
 }

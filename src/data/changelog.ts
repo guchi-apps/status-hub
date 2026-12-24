@@ -14,6 +14,13 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.77.3",
+        date: "2026-12-24",
+        changes: [
+            "画面の装飾を統一し、区切り記号や補足文を減らして、表示の言葉を分かりやすく整理しました。",
+        ],
+    },
+    {
         version: "0.77.2",
         date: "2026-12-23",
         changes: [

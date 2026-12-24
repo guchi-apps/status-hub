@@ -1,5 +1,6 @@
 "use client"
 
+import { MetaList } from "@/components/meta-list"
 import { CSRF_HEADERS } from "@/lib/csrf-headers"
 import { Fragment, useEffect, useState } from "react"
 import { StatusDot, TEXT_TONES, type StatusTone } from "@/components/status-badge"
@@ -97,7 +98,7 @@ function useTmuxClose() {
         if (entry === undefined) return { kind: confirmKey === key ? "confirming" : "idle" }
         if (entry.at === 0) return { kind: "sending" }
         if (now - entry.at > CLOSE_TIMEOUT_MS) {
-            return { kind: "failed", message: "閉じられませんでした。ホストのエージェントが止まっている可能性があります" }
+            return { kind: "failed", message: "閉じられませんでした。ホストが応答していない可能性があります" }
         }
         return confirmKey === key ? { kind: "confirming" } : { kind: "pending" }
     }
@@ -199,7 +200,7 @@ function CloseConfirm({ session, close }: { session: TmuxSessionView; close: Tmu
     }
     if (state.kind !== "confirming") return null
 
-    const running = session.commands?.length ? session.commands.join("・") : null
+    const running = session.commands?.length ? session.commands.join("、") : null
 
     return (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-red-400/40 bg-red-400/[0.08] px-3 py-2.5">
@@ -308,19 +309,19 @@ function SessionNote({ session }: { session: TmuxSessionView }) {
         <div className="mt-0.5 text-[10px] leading-snug text-muted-foreground">
             <span className="opacity-70">残す理由: </span>
             {session.holdReason}
-            {notes.length > 0 && <span className="opacity-70">（{notes.join(" · ")}）</span>}
+            {notes.length > 0 && <MetaList items={notes} className="opacity-70" />}
         </div>
     )
 }
 
 /** セッションの経過と最終活動。作成時刻を読めないホストでは出せる分だけ出す */
-function timeSummary(session: TmuxSessionView): string {
+function timeSummary(session: TmuxSessionView): string[] {
     const parts = [
         session.ageSeconds !== undefined ? formatUptime(session.ageSeconds) : null,
         session.inactiveSeconds !== undefined ? formatAge(session.inactiveSeconds) : null,
     ].filter((part): part is string => part !== null)
 
-    return parts.join(" · ")
+    return parts
 }
 
 /**
@@ -348,7 +349,7 @@ export function TmuxSessionList({
                     <div key={sessionKey(session)}>
                         {showGroup && (
                             <div className="mb-1 mt-2 flex items-center gap-2 first:mt-0">
-                                <span className="text-[9px] uppercase tracking-[0.14em] text-muted-foreground">
+                                <span className="text-[9px] text-muted-foreground">
                                     {TMUX_STATE_LABELS[session.state]}
                                 </span>
                                 <span className="h-px flex-1 bg-border" />
@@ -405,7 +406,7 @@ export function TmuxSessionTable({ sessions }: { sessions: TmuxSessionView[] }) 
         <>
             <table className="hidden w-full border-collapse text-xs md:table">
                 <thead>
-                    <tr className="text-left text-[9px] uppercase tracking-[0.13em] text-muted-foreground">
+                    <tr className="text-left text-[9px] text-muted-foreground">
                         <th className="whitespace-nowrap px-2 pb-2 font-semibold">状態</th>
                         <th className="whitespace-nowrap px-2 pb-2 font-semibold">セッション</th>
                         <th className="whitespace-nowrap px-2 pb-2 font-semibold">実行中</th>
@@ -514,22 +515,21 @@ export function TmuxSessionTable({ sessions }: { sessions: TmuxSessionView[] }) 
                                     session.state === "stale" && TEXT_TONES.warn
                                 )}
                             >
-                                {timeSummary(session)}
+                                <MetaList items={timeSummary(session)} className="gap-x-2" />
                             </span>
                         </div>
                         <div className="mt-1 truncate text-[13px]">
                             <SessionName session={session} />
                         </div>
-                        <div className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground">
-                            {[
+                        <MetaList
+                            className="mt-0.5 font-mono text-[10px] text-muted-foreground"
+                            items={[
                                 session.path,
                                 session.hostLabel,
                                 `${session.windows}窓`,
                                 session.attached ? "アタッチ中" : "デタッチ",
-                            ]
-                                .filter(Boolean)
-                                .join(" · ")}
-                        </div>
+                            ]}
+                        />
                         <SessionNote session={session} />
                         <div className="mt-2 flex flex-col gap-2">
                             <div className="flex justify-end">

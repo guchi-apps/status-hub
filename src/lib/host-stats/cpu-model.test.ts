@@ -15,18 +15,18 @@ const BASE = {
 }
 
 describe("CPU機種名", () => {
-    it("機種名とスレッド数を1行にまとめる", () => {
-        assert.equal(describeCpu("AMD  Athlon 200GE", 4), "AMD Athlon 200GE · 4スレッド")
+    it("機種名とスレッド数を項目に分ける", () => {
+        assert.deepEqual(describeCpu("AMD  Athlon 200GE", 4), ["AMD Athlon 200GE", "4スレッド"])
     })
 
     it("内蔵GPU名・商標記号・定格クロックを削る", () => {
-        assert.equal(describeCpu("AMD Ryzen 5 PRO 4650G with Radeon Graphics", 12), "AMD Ryzen 5 PRO 4650G · 12スレッド")
-        assert.equal(describeCpu("Intel(R) Core(TM) i7-8700 CPU @ 3.20GHz", 12), "Intel Core i7-8700 · 12スレッド")
+        assert.deepEqual(describeCpu("AMD Ryzen 5 PRO 4650G with Radeon Graphics", 12), ["AMD Ryzen 5 PRO 4650G", "12スレッド"])
+        assert.deepEqual(describeCpu("Intel(R) Core(TM) i7-8700 CPU @ 3.20GHz", 12), ["Intel Core i7-8700", "12スレッド"])
     })
 
     it("片方だけでも出し、どちらも無ければ undefined", () => {
-        assert.equal(describeCpu("Apple M4", undefined), "Apple M4")
-        assert.equal(describeCpu(undefined, 10), "10スレッド")
+        assert.deepEqual(describeCpu("Apple M4", undefined), ["Apple M4"])
+        assert.deepEqual(describeCpu(undefined, 10), ["10スレッド"])
         assert.equal(describeCpu(undefined, undefined), undefined)
     })
 

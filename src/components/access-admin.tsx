@@ -116,7 +116,6 @@ export function AccessAdmin({ currentEmail, initial }: { currentEmail: string; i
     return (
         <div className="mx-auto w-full max-w-[1200px] px-3 pb-6 pt-3 sm:px-5 sm:pt-4">
             <header className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="h-5 w-1 shrink-0 rounded-full bg-highlight" aria-hidden />
                 <h1 className="text-base font-bold sm:text-lg">アクセス管理</h1>
                 {state && (
                     <StatusBadge tone={state.environment === "production" ? "info" : "neutral"}>
@@ -184,7 +183,7 @@ export function AccessAdmin({ currentEmail, initial }: { currentEmail: string; i
                                         ) : (
                                             Object.entries(user.grants).map(([appId, permissions]) => (
                                                 <span key={appId} className="rounded border border-border px-1.5 text-[11px]">
-                                                    {appName(appId)}: {permissions.join(" / ")}
+                                                    {appName(appId)}: {permissions.join("、")}
                                                 </span>
                                             ))
                                         )}
@@ -213,7 +212,7 @@ export function AccessAdmin({ currentEmail, initial }: { currentEmail: string; i
                     }
                 >
                     <p className="mb-2 text-[11px] text-muted-foreground">
-                        反映状況は、各アプリが確認のたびに申告する版からStatusHubが推定した値です。保存に成功しただけでは「反映済み」になりません。
+                        「反映済み」は、各アプリが確認のたびに知らせる版から推定しています。
                     </p>
                     <ul className="divide-y divide-border">
                         {state.apps.map((app) => {
@@ -229,11 +228,12 @@ export function AccessAdmin({ currentEmail, initial }: { currentEmail: string; i
                                             </StatusBadge>
                                         </div>
                                         <div className="mt-1 text-[11px] text-muted-foreground tabular-nums">
-                                            保存 v{app.version} ・ 確認済み {app.sync.appliedVersion === null ? "—" : `v${app.sync.appliedVersion}`} ・ 最終確認{" "}
-                                            {formatTime(app.sync.lastSeenAt)}
-                                            {app.sync.detail && <span className="text-red-300"> ・ {app.sync.detail}</span>}
+                                            <span className="mr-3">保存 v{app.version}</span>
+                                            <span className="mr-3">確認済み {app.sync.appliedVersion === null ? "—" : `v${app.sync.appliedVersion}`}</span>
+                                            最終確認 {formatTime(app.sync.lastSeenAt)}
+                                            {app.sync.detail && <span className="ml-3 text-red-300">{app.sync.detail}</span>}
                                         </div>
-                                        <div className="mt-1 text-[11px] text-muted-foreground">権限: {app.permissions.join(" / ")}</div>
+                                        <div className="mt-1 text-[11px] text-muted-foreground">権限: {app.permissions.join("、")}</div>
                                     </div>
                                     {app.id !== STATUS_HUB && (
                                         <div className="flex gap-2">
@@ -261,10 +261,11 @@ export function AccessAdmin({ currentEmail, initial }: { currentEmail: string; i
                             <li key={entry.id} className="py-2.5 text-sm">
                                 <div className="[overflow-wrap:anywhere]">
                                     <span className="font-bold">{ACTION_LABEL[entry.action] ?? entry.action}</span>
-                                    <span className="text-muted-foreground"> ・ {entry.target}</span>
+                                    <span className="ml-3 text-muted-foreground">{entry.target}</span>
                                 </div>
                                 <div className="text-[11px] text-muted-foreground tabular-nums [overflow-wrap:anywhere]">
-                                    {formatTime(entry.at)} ・ 変更者 {entry.actor}
+                                    <span className="mr-3">{formatTime(entry.at)}</span>
+                                    変更者 {entry.actor}
                                 </div>
                                 {(entry.before !== null || entry.after !== null) && (
                                     <details className="mt-1 text-[11px] text-muted-foreground">
@@ -284,7 +285,7 @@ export function AccessAdmin({ currentEmail, initial }: { currentEmail: string; i
             {state && tab === "logins" && (
                 <Panel title="ログイン履歴">
                     <p className="mb-2 text-[11px] text-muted-foreground">
-                        直近{state.logins.length}件（最大200件）。「新しい接続元」は、そのメールで初めて見る接続元IPです。通知は、ヘッダーの通知メニューで端末ごとに設定します。
+                        直近{state.logins.length}件（最大200件）。「新しい接続元」は、そのメールで初めて見る接続元IPです。
                     </p>
                     <ul className="divide-y divide-border">
                         {state.logins.map((login) => (
@@ -299,7 +300,8 @@ export function AccessAdmin({ currentEmail, initial }: { currentEmail: string; i
                                     </div>
                                 </div>
                                 <span className="text-[11px] text-muted-foreground tabular-nums">
-                                    {formatTime(login.at)} ・ {login.ip ?? "IP不明"}
+                                    <span className="mr-3">{formatTime(login.at)}</span>
+                                    {login.ip ?? "IP不明"}
                                 </span>
                             </li>
                         ))}
@@ -639,8 +641,8 @@ function TokenDialog({ app, onClose }: { app: AppState; onClose: () => void }) {
     return (
         <Dialog title={`${app.name}の読み取りトークン`} onClose={onClose} onSubmit={onClose}>
             <p className="text-xs text-muted-foreground">
-                このアプリが判定API（POST /api/access/v1/decision）を呼ぶためのトークンです。このアプリの判定だけを読め、設定の変更や他アプリの取得には使えません。
-                DBにはハッシュだけを保存するため、平文は発行した直後の1回しか表示できません。
+                このアプリがログインの許可を確認するためのトークンです。このアプリの分だけ読めます。
+                表示できるのは発行直後の1回だけです。
             </p>
             {token ? (
                 <div className="space-y-1.5">
@@ -658,7 +660,7 @@ function TokenDialog({ app, onClose }: { app: AppState; onClose: () => void }) {
                     </Button>
                     {shared?.written ? (
                         <p className="text-[11px] text-muted-foreground">
-                            issue-deckの共有トークン <code className="font-mono">{shared.name}</code> へ書き込みました。アプリ側は共有トークンから読めば、最大10分で新しい値になります。
+                            issue-deckの共有トークン <code className="font-mono">{shared.name}</code> へ書き込みました。アプリには最大10分で反映されます。
                         </p>
                     ) : (
                         <p className="text-[11px] text-amber-400">
@@ -672,7 +674,7 @@ function TokenDialog({ app, onClose }: { app: AppState; onClose: () => void }) {
                 <>
                     <p className="text-sm">{hasToken ? "発行済みです。再発行すると古いトークンはすぐ使えなくなります。" : "まだ発行されていません。"}</p>
                     {!hasToken && (
-                        <p className="text-[11px] text-muted-foreground">失効してもissue-deckの共有トークンの値は消えません（削除APIが無いため）。失効済みの値では判定に通りません。不要なら設定画面から削除してください。</p>
+                        <p className="text-[11px] text-muted-foreground">失効してもissue-deckの共有トークンの値は残ります。不要なら設定画面から削除してください。</p>
                     )}
                 </>
             )}

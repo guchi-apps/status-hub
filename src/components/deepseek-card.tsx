@@ -1,3 +1,4 @@
+import { MetaList } from "@/components/meta-list"
 import { DashboardCard } from "@/components/dashboard-card"
 import { Disclosure } from "@/components/disclosure"
 import { UsageTrendChart } from "@/components/usage-trend-chart"
@@ -32,8 +33,8 @@ function Row({ label, value }: { label: string; value: string }) {
     )
 }
 
-function balanceBreakdown(balance: AiDeepSeekBalance): string {
-    return `チャージ ${formatMoney(balance.toppedUp, balance.currency)} · 付与 ${formatMoney(balance.granted, balance.currency)}`
+function balanceBreakdown(balance: AiDeepSeekBalance): string[] {
+    return [`チャージ ${formatMoney(balance.toppedUp, balance.currency)}`, `付与 ${formatMoney(balance.granted, balance.currency)}`]
 }
 
 function Spent({ usage }: { usage: AiDeepSeekUsage }) {
@@ -49,10 +50,10 @@ function Spent({ usage }: { usage: AiDeepSeekUsage }) {
     return (
         <div className="space-y-1">
             <Row label="今月の使用額" value={formatUsd(spentUsd)} />
-            <p className={NOTE_CLASS}>
-                {calls.toLocaleString("ja-JP")} 回 · IssueDeckの記録からの概算
-                {asOf && `（${formatTime(asOf)} 時点）`}
-            </p>
+            <MetaList
+                className={NOTE_CLASS}
+                items={[`${calls.toLocaleString("ja-JP")}回`, "IssueDeckの記録からの概算", asOf && `${formatTime(asOf)} 時点`]}
+            />
             {notes.length > 0 && <p className="text-[10px] sm:text-xs text-amber-400">{notes.join("。")}</p>}
         </div>
     )
@@ -107,7 +108,7 @@ export function DeepSeekCard({ usage, now }: { usage: AiDeepSeekUsage; now: numb
                         <Disclosure label="使用量の推移">
                             {balances.map((balance) => (
                                 <p key={balance.currency} className={NOTE_CLASS}>
-                                    {balanceBreakdown(balance)}
+                                    <MetaList items={balanceBreakdown(balance)} />
                                 </p>
                             ))}
                             <Spent usage={usage} />

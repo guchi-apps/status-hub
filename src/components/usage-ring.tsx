@@ -64,7 +64,7 @@ export function UsageRing({
                     )}
                 </text>
             </svg>
-            <div className="mt-0.5 text-[9px] uppercase tracking-[0.12em] text-muted-foreground">{label}</div>
+            <div className="mt-0.5 text-[9px] text-muted-foreground">{label}</div>
             {caption && <div className="truncate text-[9px] text-muted-foreground">{caption}</div>}
         </div>
     )

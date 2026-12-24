@@ -101,7 +101,7 @@ export interface AiProviderCredit {
     valueText: string
     /** 使用率（0-100）。上限が無く割合を出せない場合は null（バーを出さない） */
     usedPercent: number | null
-    /** 左下に出す内訳（例: "購入 $131.82 / 上限 $200.00"）。無ければ null */
+    /** 左下に出す内訳（例: "使用 $1.00 / 上限 $200.00"）。項目が複数なら改行で区切る。無ければ null */
     detailText: string | null
     /** 枠がリセットされる時刻（ISO 8601）。期限が無ければ null */
     resetsAt: string | null
