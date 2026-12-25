@@ -263,9 +263,9 @@ function DiskCleanupBody({ host }: { host: HostStatsHostView }) {
                                     <p className="truncate font-mono text-[10.5px] text-muted-foreground/85">{row.info.location}</p>
                                 )}
                                 {last && (
-                                    <p className={cn("mt-0.5 text-[11px]", last.failed ? "text-red-400" : "text-status-ok")}>
-                                        {last.failed ? "✕ " : "✓ "}
-                                        <MetaList items={last.parts} />
+                                    <p className={cn("mt-0.5 flex items-baseline gap-1 text-[11px]", last.failed ? "text-red-400" : "text-status-ok")}>
+                                        <span className="shrink-0">{last.failed ? "✕" : "✓"}</span>
+                                        <MetaList items={last.parts} className="min-w-0" />
                                     </p>
                                 )}
                             </div>
