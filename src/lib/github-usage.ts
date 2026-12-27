@@ -257,7 +257,7 @@ async function fetchActionsUsage(org: string, token: string, now: Date): Promise
     const visibility = await trackRepositoryVisibility(repoVisibility, now)
     const items = (report.usageItems ?? []).filter((item) => item.product === "actions")
 
-    const minutesByRepo = new Map<string, { minutes: number; allowanceMinutes: number }>()
+    const minutesByRepo = new Map<string, Omit<GitHubActionsRepoUsage, "name" | "isPrivate">>()
     let allowanceMinutes = 0
     const totals: ActionsTotals = {
         minutes: 0,
@@ -286,10 +286,11 @@ async function fetchActionsUsage(org: string, token: string, now: Date): Promise
         totals.minutes += item.quantity
         allowanceMinutes += consumed
 
-        const current = minutesByRepo.get(repoName) ?? { minutes: 0, allowanceMinutes: 0 }
+        const current = minutesByRepo.get(repoName) ?? { minutes: 0, allowanceMinutes: 0, publicMinutes: 0 }
         minutesByRepo.set(repoName, {
             minutes: current.minutes + item.quantity,
             allowanceMinutes: current.allowanceMinutes + consumed,
+            publicMinutes: current.publicMinutes + (wasPrivate ? 0 : item.quantity),
         })
     }
 
@@ -299,6 +300,7 @@ async function fetchActionsUsage(org: string, token: string, now: Date): Promise
             minutes: Math.round(value.minutes),
             isPrivate: visibility.isPrivateNow(name),
             allowanceMinutes: Math.round(value.allowanceMinutes),
+            publicMinutes: Math.round(value.publicMinutes),
         }))
         .sort((a, b) => b.minutes - a.minutes)
 
