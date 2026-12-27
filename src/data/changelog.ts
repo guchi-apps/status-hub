@@ -14,6 +14,19 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.78.0",
+        date: "2026-12-27",
+        changes: [
+            "iOSアプリがiPadに対応し、横向きでも全画面で表示されるようになりました。",
+            "GitHub Actionsのカードで、無料枠を使ったリポジトリが最初にすべて表示されるようになりました。",
+        ],
+        usage: [
+            "iPadでStatusHubのiOSアプリを開くと、画面いっぱいに表示されます。",
+            "iPadを横向きにしても、全画面のまま表示されます。",
+            "ダッシュボードのGitHub Actionsカードを開くと、無料枠を使ったリポジトリが最初にすべて並びます。",
+        ],
+    },
+    {
         version: "0.77.4",
         date: "2026-12-26",
         changes: [
