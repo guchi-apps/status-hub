@@ -20,6 +20,8 @@ export interface GitHubActionsRepoUsage {
      * 月の途中で公開へ切り替えたリポジトリは `isPrivate` が false でもここが 0 にならない。
      */
     allowanceMinutes: number
+    /** 公開だった期間の実行時間（分）。無料枠の対象外の分 */
+    publicMinutes: number
 }
 
 export interface GitHubActionsUsage {

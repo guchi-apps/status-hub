@@ -84,6 +84,23 @@ export function checkConsistency() {
   }
   if (!pbxproj.includes("INFOPLIST_KEY_CFBundleDisplayName = StatusHub;")) problems.push("表示名が StatusHub ではありません");
 
+  // iPad対応（#890）: アプリと拡張の Debug・Release が iPhone・iPad 向けで、iPad は4方向（ウィンドウのサイズ変更の条件）
+  if ((pbxproj.match(/TARGETED_DEVICE_FAMILY = "1,2";/g) ?? []).length !== 4) {
+    problems.push("アプリとウィジェットの Debug・Release が TARGETED_DEVICE_FAMILY = \"1,2\" ではありません");
+  }
+  const ipadOrientations = [...pbxproj.matchAll(/INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "([^"]+)";/g)];
+  if (ipadOrientations.length !== 2 || ipadOrientations.some(([, value]) => new Set(value.split(" ")).size !== 4)) {
+    problems.push("Debug・Release の iPad の向きが4方向ではありません");
+  }
+  // 複数ウィンドウは無効。通知のハンドラ（PushCenter）がウィンドウ1つを前提にしている
+  const infoPlist = read("ios/Config/StatusHub-Info.plist");
+  if (
+    !/<key>UIApplicationSupportsMultipleScenes<\/key>\s*<false\/>/.test(infoPlist) ||
+    pbxproj.includes("INFOPLIST_KEY_UIApplicationSceneManifest_Generation")
+  ) {
+    problems.push("複数ウィンドウが無効になっていません（UIApplicationSupportsMultipleScenes = false）");
+  }
+
   // ネイティブ通知（APNs。#763）: メッセージハンドラ名・前面復帰の合図・宛先の接頭辞・送信先のトピック
   const swiftHandler = pushCenter.match(/messageHandlerName = "([^"]+)"/)?.[1];
   const tsHandler = nativePush.match(/NATIVE_PUSH_HANDLER = "([^"]+)"/)?.[1];

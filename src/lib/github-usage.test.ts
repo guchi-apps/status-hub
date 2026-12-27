@@ -52,3 +52,49 @@ test("課金レポートだけ30秒待ち、ほかのGitHub APIは共通の10秒
     assert.equal(timeoutByPath.get("/orgs/test-org"), 10_000)
     assert.equal(timeoutByPath.get("/rate_limit"), 10_000)
 })
+
+test("公開へ切り替えたリポジトリは、非公開だった期間と公開の期間の分を分けて持つ", async (t) => {
+    redirectStateFile(t, "GH_USAGE_VISIBILITY_PATH")
+
+    const previous = { ...process.env }
+    process.env.GH_USAGE_TOKEN = "test-token"
+    process.env.GH_USAGE_ORG = "test-org"
+    process.env.GH_USAGE_PRIVATE_UNTIL = "sample-repo:2030-01-10"
+    t.after(() => {
+        process.env = previous
+    })
+    // 前のテストが残したキャッシュを期限切れにする
+    t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2030-01-20T00:00:00Z") })
+
+    const item = (date: string, quantity: number) => ({
+        date,
+        product: "actions",
+        sku: "Actions Linux",
+        quantity,
+        unitType: "Minutes",
+        repositoryName: "sample-repo",
+        grossAmount: 0,
+        discountAmount: 0,
+        netAmount: 0,
+    })
+    t.mock.method(globalThis, "fetch", (input: string | URL | Request) => {
+        const { pathname } = new URL(String(input))
+
+        if (pathname.endsWith("/settings/billing/usage")) {
+            return Promise.resolve(
+                Response.json({ usageItems: [item("2030-01-05T00:00:00Z", 30), item("2030-01-15T00:00:00Z", 70)] })
+            )
+        }
+        if (pathname.endsWith("/repos")) {
+            return Promise.resolve(Response.json([{ name: "sample-repo", private: false }]))
+        }
+        if (pathname === "/orgs/test-org") return Promise.resolve(Response.json({ plan: { name: "free" } }))
+        return Promise.resolve(Response.json({ resources: { core: { limit: 5_000, remaining: 4_999 } } }))
+    })
+
+    const snapshot = await getGitHubUsageSnapshot()
+
+    assert.deepEqual(snapshot.actions?.repositories, [
+        { name: "sample-repo", minutes: 100, isPrivate: false, allowanceMinutes: 30, publicMinutes: 70 },
+    ])
+})

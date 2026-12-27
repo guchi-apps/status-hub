@@ -19,9 +19,6 @@ import type { GitHubActionsUsage, GitHubAppRateLimits, GitHubRateLimit } from "@
 /** レート制限の枠の長さ（1時間）。経過位置の目印を出すのに使う */
 const RATE_LIMIT_WINDOW_MS = 3_600_000
 
-/** 内訳を並べるリポジトリ数の初期表示件数。これを超えた分は「他N件」ボタンを押すと開く */
-const MAX_LISTED_REPOSITORIES = 6
-
 function formatNumber(value: number): string {
     return value.toLocaleString("ja-JP")
 }
@@ -39,26 +36,6 @@ function CardHeader({ title, badge }: { title: string; badge?: string }) {
     )
 }
 
-/** 緑＝上の「無料枠」バーと同じ、無料枠を消費した分。控えめな色＝公開リポジトリの分（カウントしない） */
-function RepositoryLegend() {
-    return (
-        <div className="flex flex-wrap gap-x-3 text-[9px] leading-relaxed text-muted-foreground sm:text-[10px]">
-            <span className="inline-flex items-center gap-1">
-                <span className="size-2 rounded-[2px] bg-status-ok" aria-hidden />
-                無料枠
-            </span>
-            <span className="inline-flex items-center gap-1">
-                <span className="size-2 rounded-[2px] bg-border" aria-hidden />
-                公開リポジトリはカウントしない
-            </span>
-            <span className="inline-flex items-center gap-1">
-                <Lock className="size-2.5" aria-hidden />
-                非公開
-            </span>
-        </div>
-    )
-}
-
 function CardFooter({ rows }: { rows: { label: string; value: string }[] }) {
     return (
         <div className="mt-auto space-y-0.5 border-t border-border pt-2 text-[10px] sm:text-xs text-muted-foreground">
@@ -72,12 +49,60 @@ function CardFooter({ rows }: { rows: { label: string; value: string }[] }) {
     )
 }
 
+/** リポジトリ1件ずつの時間とバー。バーは一覧の中の最大値に対する割合 */
+function RepositoryList({
+    rows,
+    barClassName,
+}: {
+    rows: { name: string; isPrivate: boolean; minutes: number }[]
+    barClassName: string
+}) {
+    // rows は時間の多い順なので先頭が最大値
+    const largestMinutes = rows[0]?.minutes ?? 0
+
+    return (
+        <ul className="space-y-1 text-[10px] sm:text-xs">
+            {rows.map((repo) => (
+                <li key={repo.name} className="flex items-center gap-2">
+                    <span
+                        className="inline-flex min-w-0 flex-1 items-center gap-1 truncate"
+                        aria-label={repo.isPrivate ? `${repo.name}（非公開）` : repo.name}
+                    >
+                        {repo.isPrivate && (
+                            <Lock className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+                        )}
+                        <span className="truncate">{repo.name}</span>
+                    </span>
+                    <span className="flex h-1.5 w-12 shrink-0 overflow-hidden rounded-full bg-muted sm:w-16">
+                        <span
+                            className={`block h-full ${barClassName}`}
+                            style={{
+                                width: `${largestMinutes > 0 ? (repo.minutes / largestMinutes) * 100 : 0}%`,
+                            }}
+                        />
+                    </span>
+                    <span className="w-14 shrink-0 whitespace-nowrap text-right font-mono sm:w-16">
+                        {formatNumber(repo.minutes)}分
+                    </span>
+                </li>
+            ))}
+        </ul>
+    )
+}
+
+/**
+ * 最初は無料枠を消費したリポジトリを全件出し、公開リポジトリの分はボタンで足す（#892）。
+ * 月の途中で公開へ切り替えたリポジトリは、期間ごとの分が両方の一覧に出る
+ */
 function RepositoryBreakdown({ actions }: { actions: GitHubActionsUsage }) {
     const [expanded, setExpanded] = useState(false)
-    const listed = expanded ? actions.repositories : actions.repositories.slice(0, MAX_LISTED_REPOSITORIES)
-    const hiddenCount = actions.repositories.length - Math.min(actions.repositories.length, MAX_LISTED_REPOSITORIES)
-    // repositories は実行時間の多い順（src/lib/github-usage.ts）なので先頭が最大値
-    const largestMinutes = actions.repositories[0]?.minutes ?? 0
+    const rowsBy = (key: "allowanceMinutes" | "publicMinutes") =>
+        actions.repositories
+            .filter((repo) => repo[key] > 0)
+            .map((repo) => ({ name: repo.name, isPrivate: repo.isPrivate, minutes: repo[key] }))
+            .sort((a, b) => b.minutes - a.minutes)
+    const allowanceRows = rowsBy("allowanceMinutes")
+    const publicRows = rowsBy("publicMinutes")
 
     return (
         <div className="space-y-1.5">
@@ -95,52 +120,27 @@ function RepositoryBreakdown({ actions }: { actions: GitHubActionsUsage }) {
             ) : (
                 <>
                     <p className="text-[10px] sm:text-xs text-muted-foreground">
-                        無料枠を使うのは、非公開だった期間の分だけです
+                        {allowanceRows.length > 0
+                            ? "無料枠を使ったリポジトリ（非公開だった期間の分）"
+                            : "今月は無料枠を使ったリポジトリはありません"}
                     </p>
-                    <RepositoryLegend />
-                    <ul className="space-y-1 text-[10px] sm:text-xs">
-                        {listed.map((repo) => (
-                            <li key={repo.name} className="flex items-center gap-2">
-                                <span
-                                    className="inline-flex min-w-0 flex-1 items-center gap-1 truncate"
-                                    aria-label={repo.isPrivate ? `${repo.name}（非公開）` : repo.name}
-                                >
-                                    {repo.isPrivate && (
-                                        <Lock className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-                                    )}
-                                    <span className="truncate">{repo.name}</span>
-                                </span>
-                                <span className="flex h-1.5 w-12 shrink-0 overflow-hidden rounded-full bg-muted sm:w-16">
-                                    <span
-                                        className="block h-full bg-status-ok"
-                                        style={{
-                                            width: `${largestMinutes > 0 ? (repo.allowanceMinutes / largestMinutes) * 100 : 0}%`,
-                                        }}
-                                    />
-                                    <span
-                                        className="block h-full bg-border"
-                                        style={{
-                                            width: `${
-                                                largestMinutes > 0
-                                                    ? ((repo.minutes - repo.allowanceMinutes) / largestMinutes) * 100
-                                                    : 0
-                                            }%`,
-                                        }}
-                                    />
-                                </span>
-                                <span className="w-14 shrink-0 whitespace-nowrap text-right font-mono sm:w-16">
-                                    {formatNumber(repo.minutes)}分
-                                </span>
-                            </li>
-                        ))}
-                    </ul>
-                    {hiddenCount > 0 && (
+                    <RepositoryList rows={allowanceRows} barClassName="bg-status-ok" />
+                    {expanded && publicRows.length > 0 && (
+                        <>
+                            <p className="border-t border-border pt-1.5 text-[10px] font-semibold text-muted-foreground sm:text-xs">
+                                公開リポジトリ（無料枠の対象外）
+                            </p>
+                            <RepositoryList rows={publicRows} barClassName="bg-border" />
+                        </>
+                    )}
+                    {publicRows.length > 0 && (
                         <button
                             type="button"
+                            aria-expanded={expanded}
                             onClick={() => setExpanded((value) => !value)}
                             className="rounded-full border border-border px-3 py-0.5 text-[11px] text-muted-foreground hover:bg-muted"
                         >
-                            {expanded ? "閉じる" : `他 ${hiddenCount} リポジトリを表示`}
+                            {expanded ? "公開リポジトリを閉じる" : "公開リポジトリも表示"}
                         </button>
                     )}
                 </>

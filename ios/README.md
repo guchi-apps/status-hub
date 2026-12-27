@@ -1,6 +1,6 @@
 # StatusHub iOSアプリ
 
-本番StatusHub（`https://admin.gucchii.com/`）をiPhoneの独立したアプリとして開くための、SwiftUI + WKWebView の薄い殻です（#760）。
+本番StatusHub（`https://admin.gucchii.com/`）をiPhone・iPadの独立したアプリとして開くための、SwiftUI + WKWebView の薄い殻です（#760）。
 **画面・機能はすべてWeb版（既存サーバー）が正本**で、ここには「Web版を開く・Googleログインを認証シートで往復させる・通信できないときに再試行させる」ことしか書いていません。方式・署名・配布手順は Morrow・YoteiFlow の `ios/` と同じ構成です。
 
 | 項目 | 値 |
@@ -8,7 +8,7 @@
 | 表示名 | StatusHub |
 | Bundle ID | `com.gucchii.statushub` |
 | 署名 | Automatic（Apple Developer Program のチーム `6AA3WFTR94`。Morrow・YoteiFlow と同じチーム） |
-| 対応 | iPhone・縦向き・iOS 18以上 |
+| 対応 | iPhone（縦向き）・iPad（全方向。#890）・iOS 18以上。複数ウィンドウは無効（通知のハンドラがウィンドウ1つ前提） |
 | Xcode scheme | `StatusHub`（共有スキーム。`xcshareddata/xcschemes`） |
 | 認証シートの戻り先 | `statushub://auth-callback` |
 | Push Notifications | 使う（APNs。#763。`ios/Config/StatusHub.entitlements` の `aps-environment`） |
@@ -163,3 +163,4 @@ Actionsの配布と混ぜると番号の大小が逆転しうる（Actionsの値
 | 外部リンクがSafariで開く | 未確認 |
 | 機内モードで「インターネットに接続できません」→ 解除で自動再読み込み | 未確認 |
 | メニューの「通知」行が「非対応」とPWAへの案内を出す | 未確認 |
+| iPadの横向き・縦向きで全画面に表示され、ウィンドウ表示でも左上の操作ボタンがヘッダーに重ならない | 未確認 |
