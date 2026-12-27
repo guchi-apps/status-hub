@@ -121,7 +121,7 @@ function RepositoryBreakdown({ actions }: { actions: GitHubActionsUsage }) {
                 <>
                     <p className="text-[10px] sm:text-xs text-muted-foreground">
                         {allowanceRows.length > 0
-                            ? "無料枠を使ったリポジトリ（非公開だった期間の分）"
+                            ? "無料枠を使ったリポジトリ（非公開だった期間の分。分数はWindowsを2倍、macOSを10倍にした消費量）"
                             : "今月は無料枠を使ったリポジトリはありません"}
                     </p>
                     <RepositoryList rows={allowanceRows} barClassName="bg-status-ok" />
