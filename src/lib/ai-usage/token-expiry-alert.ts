@@ -38,7 +38,7 @@ type AlertState = Partial<Record<TokenProvider, AlertEntry>>
 function getAlertStatePath(): string {
     return (
         process.env.AI_TOKEN_EXPIRY_ALERTS_PATH ||
-        path.join(process.cwd(), ".data", "ai-token-expiry-alerts.json")
+        path.join(process.cwd(), ".data", "ai-token-expiry-push-alerts.json")
     )
 }
 

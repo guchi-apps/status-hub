@@ -24,7 +24,11 @@ import type { HostStatsTimer } from "@/types/host-stats"
  * ここはデプロイの削除対象に入らないため、ダッシュボードを再デプロイしても再送しない。
  */
 
-const STATE_FILE = "timer-alerts.json"
+/**
+ * Discordへ送っていた頃の記録（`timer-alerts.json`）は引き継がない。引き継ぐと、切り替え時点で
+ * 続いている異常が「通知済み」扱いになり、プッシュで一度も届かない（#906）
+ */
+const STATE_FILE = "timer-push-alerts.json"
 
 /** 通知済みの状態。`ok` は「復旧まで通知し終えている」ことを表す */
 type NotifiedState = TimerState | "ok"

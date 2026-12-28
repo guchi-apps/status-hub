@@ -583,7 +583,7 @@ timer 経由では読めないユニットでも手では読めてしまう（tm
 
 **通知は状態が変わったときだけ送る。** 毎時のジョブが1日壊れれば24回失敗し、エージェントは毎分
 同じ状態を送ってくる。そのまま流すと通知が無視されるようになるため、最後に通知した状態を
-`.data/host-stats/<識別子>/timer-alerts.json` に持ち、異常になったときに1回・復旧したときに1回だけ
+`.data/host-stats/<識別子>/timer-push-alerts.json` に持ち、異常になったときに1回だけ（復旧は送らない）
 鳴らす。この置き場はデプロイの削除対象に入らないので、再デプロイで鳴り直すことはない。
 
 `HOST_STATS_TIMER_FAILURE_THRESHOLD` を上げると、その回数だけ続けて失敗するまで通知を待つ。
@@ -790,7 +790,7 @@ OAuthのリフレッシュトークンは使うたびにローテーションす
 
 - 残り7日を切るとClaudeのカードに「あとN日で失効します」と注記を出す
 - 残り7日・1日・期限切れの各段階で1回ずつ、管理者の端末（「ホスト・監視の障害通知」がオン）へプッシュ通知する（`src/instrumentation.ts` の
-  1時間おきの判定。送った段階は `.data/ai-token-expiry-alerts.json`。`AI_TOKEN_EXPIRY_ALERTS_PATH` で変更可）
+  1時間おきの判定。送った段階は `.data/ai-token-expiry-push-alerts.json`。`AI_TOKEN_EXPIRY_ALERTS_PATH` で変更可）
 
 応答に期限が無い間は、注記も通知も出ない（従来どおり失効してから気付く）。
 
