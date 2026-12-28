@@ -14,6 +14,13 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.78.1",
+        date: "2026-12-28",
+        changes: [
+            "GitHub Actionsの無料枠の一覧で、表示している分数がWindowsを2倍、macOSを10倍にした消費量であることが分かるように、説明文を追記しました。",
+        ],
+    },
+    {
         version: "0.78.0",
         date: "2026-12-27",
         changes: [
