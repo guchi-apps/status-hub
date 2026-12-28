@@ -26,7 +26,7 @@ import type { BadgeMode } from "@/lib/incidents/badge-mode"
  */
 const DEFAULT_SUBJECT = "https://github.com/guchi-apps/status-hub"
 
-/** 端末がオフラインのときにプッシュサービスが保持する時間。枠の通知は数時間で意味を失う */
+/** 端末がオフラインのときにプッシュサービスが保持する時間の既定。枠の通知は数時間で意味を失う */
 const PUSH_TTL_SECONDS = 60 * 60
 
 /**
@@ -51,6 +51,8 @@ export interface PushMessage {
      */
     badge?: number
     seq?: number
+    /** 端末がオフラインのときにプッシュサービスが保持する秒数（Web Push・APNs共通）。省略時は1時間 */
+    ttlSeconds?: number
 }
 
 /** 送信1回ぶんの結果 */
@@ -317,7 +319,8 @@ async function sendWebPush(subscriptions: PushSubscription[], message: PushMessa
     const vapidDetails = getVapidDetails()
     if (!vapidDetails || subscriptions.length === 0) return { delivered: 0, removed: 0, failures: [] }
 
-    const payload = JSON.stringify(message)
+    const { ttlSeconds = PUSH_TTL_SECONDS, ...content } = message
+    const payload = JSON.stringify(content)
     const gone: string[] = []
     const failures: PushSendResult["failures"] = []
 
@@ -326,7 +329,7 @@ async function sendWebPush(subscriptions: PushSubscription[], message: PushMessa
             try {
                 await webpush.sendNotification(subscription, payload, {
                     vapidDetails,
-                    TTL: PUSH_TTL_SECONDS,
+                    TTL: ttlSeconds,
                     urgency: PUSH_URGENCY,
                     timeout: PUSH_TIMEOUT_MS,
                 })

@@ -120,6 +120,8 @@ export interface ApnsMessage {
     url?: string
     /** アイコンのバッジ（未解消エラー件数。#495）。無ければバッジは変えない */
     badge?: number
+    /** オフラインの端末向けにAPNsが保持する秒数。省略時は1時間 */
+    ttlSeconds?: number
 }
 
 /** 本文。`url` は殻が通知を押されたときに開くパスとして読む（`PushMessage.url` と同じ意味） */
@@ -176,7 +178,7 @@ function apnsOrigin(environment: ApnsEnvironment): string {
 /** 応答しないAPNsに、定期判定（#495）が詰まらないよう待つ上限（Web Pushと同じ） */
 const REQUEST_TIMEOUT_MS = 10_000
 
-/** 端末がオフラインのときにAPNsが保持する時間。Web PushのTTL（1時間）と揃える */
+/** 端末がオフラインのときにAPNsが保持する時間の既定。Web PushのTTLの既定（1時間）と揃える */
 const EXPIRATION_SECONDS = 60 * 60
 
 /** 1つの環境へ、まとめて送る。例外は投げず、トークンごとの結果を返す */
@@ -225,7 +227,7 @@ async function sendToEnvironment(
                             "apns-topic": APNS_TOPIC,
                             "apns-push-type": "alert",
                             "apns-priority": "10",
-                            "apns-expiration": String(nowSeconds + EXPIRATION_SECONDS),
+                            "apns-expiration": String(nowSeconds + (message.ttlSeconds ?? EXPIRATION_SECONDS)),
                             ...(collapse ? { "apns-collapse-id": collapse } : {}),
                         })
                         let status: number | null = null
