@@ -10,6 +10,12 @@ import { sendPushWhere, type PushMessage } from "@/lib/push/web-push"
  * 鍵が未設定・宛先が無い場合も `false`（あとから端末を登録すれば、次の判定で届く）。
  */
 
+/**
+ * 異常の通知を、オフラインの端末向けに保持してもらう時間（#910）。受け付けられた時点で「通知済み」にして
+ * 送り直さないため、既定の1時間では圏外や電源オフの間の通知が失われる
+ */
+const ALERT_TTL_SECONDS = 24 * 60 * 60
+
 /** 定期ジョブの異常など、「ホスト・監視の障害通知」がオンの端末へ送る。`adminOnly` は管理者の端末に絞る */
 export async function sendAlertPush(
     message: PushMessage,
@@ -21,7 +27,7 @@ export async function sendAlertPush(
                 const access = getStatusHubAccess(email)
                 return adminOnly ? access.isAdmin : access.allowed
             }),
-        message
+        { ...message, ttlSeconds: ALERT_TTL_SECONDS }
     )
     return result.delivered > 0
 }
