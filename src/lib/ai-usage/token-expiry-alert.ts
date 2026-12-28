@@ -1,16 +1,17 @@
 import fs from "fs/promises"
 import path from "path"
 
-import { notifyDiscordAlert } from "@/lib/discord-alert"
 import {
     formatRefreshTokenExpiresAt,
     refreshTokenExpiryStage,
     type RefreshTokenExpiryStage,
 } from "@/lib/ai-usage/refresh-token-expiry"
 import { readState, type TokenProvider } from "@/lib/ai-usage/token-store"
+import { sendAlertPush } from "@/lib/push/alert"
+import type { PushMessage } from "@/lib/push/web-push"
 
 /**
- * リフレッシュトークンの失効が近づいたら Discord（`DISCORD_ALERT_WEBHOOK_URL`）へ知らせる（#641）。
+ * リフレッシュトークンの失効が近づいたら 管理者の端末へプッシュで知らせる（#641・#906）。
  *
  * `src/instrumentation.ts` のプロセス内タイマーから呼ぶ。トークンストア（`.data/ai-usage-tokens.json`）に
  * 記録された失効予定だけを読み、提供元へは問い合わせない。段階（残り7日・1日・期限切れ）ごとに1回だけ送り、
@@ -65,7 +66,10 @@ function describeStage(stage: RefreshTokenExpiryStage): string {
     return "あと7日以内に失効します"
 }
 
-export type SendAlert = (input: { title: string; description?: string }) => Promise<boolean>
+export type SendAlert = (message: PushMessage) => Promise<boolean>
+
+/** 再ログインできるのは管理者だけなので、管理者の端末へ送る */
+const sendToAdmins: SendAlert = (message) => sendAlertPush(message, { adminOnly: true })
 
 /**
  * 失効が近いトークンを判定し、まだ届いていない段階を送る。送った提供元の id を返す（テスト用）。
@@ -74,7 +78,7 @@ export type SendAlert = (input: { title: string; description?: string }) => Prom
  */
 export async function runTokenExpiryAlerts({
     now = Date.now(),
-    send = notifyDiscordAlert,
+    send = sendToAdmins,
 }: { now?: number; send?: SendAlert } = {}): Promise<TokenProvider[]> {
     const tokens = await readState()
     const state = await readAlertState()
@@ -95,10 +99,12 @@ export async function runTokenExpiryAlerts({
         if (sent.includes(stage)) continue
 
         const delivered = await send({
-            title: `${provider.name}のリフレッシュトークンが${describeStage(stage)}`,
-            description:
+            title: `🚨 ${provider.name}のリフレッシュトークンが${describeStage(stage)}`,
+            body:
                 `失効予定: ${formatRefreshTokenExpiresAt(expiresAt)}（日本時間）。` +
                 `StatusHubのAIタブの「再ログイン」から${provider.name}へログインし直してください`,
+            tag: `token-expiry-${provider.id}`,
+            url: "/?tab=usage",
         })
         if (!delivered) continue
 

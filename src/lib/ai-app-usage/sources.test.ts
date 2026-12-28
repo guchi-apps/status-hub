@@ -76,7 +76,7 @@ describe("parseSourceValues", () => {
 
     it("urlEnv は専用の接頭辞の環境変数だけを指せる。url との併記も受け付けない", () => {
         for (const value of [
-            [{ app: "a", urlEnv: "DISCORD_ALERT_WEBHOOK_URL" }],
+            [{ app: "a", urlEnv: "OPS_API_TOKEN" }],
             [{ app: "a", urlEnv: 1 }],
             [{ app: "a", urlEnv: "AI_APP_USAGE_URL_X", url: "https://x.gucchii.com" }],
         ]) {

@@ -1,6 +1,5 @@
 import fs from "fs/promises"
 import path from "path"
-import { notifyDiscordAlert } from "@/lib/discord-alert"
 import { getHostDataDir, writeFileAtomic } from "@/lib/host-stats/store"
 import {
     evaluateTimers,
@@ -8,10 +7,12 @@ import {
     type TimerState,
     type TimerStatus,
 } from "@/lib/host-stats/timers"
+import { sendAlertPush } from "@/lib/push/alert"
+import type { PushMessage } from "@/lib/push/web-push"
 import type { HostStatsTimer } from "@/types/host-stats"
 
 /**
- * 定期ジョブの異常をDiscordへ通知する（#75・#625）。
+ * 定期ジョブの異常をプッシュで通知する（#75・#906）。
  *
  * **通知するのは異常だけ。** 復旧は通知しない（状態は記録する）。
  *
@@ -62,16 +63,30 @@ function formatTime(value: string | undefined): string | undefined {
     return time.toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })
 }
 
-function timerFields(timer: HostStatsTimer): { name: string; value: string }[] {
-    const entries: { name: string; value: string }[] = [{ name: "ユニット", value: timer.unit }]
-
+function alertMessage(input: {
+    hostId: string
+    hostLabel: string
+    status: TimerStatus
+    failureCount: number
+}): PushMessage {
+    const { timer, label, detail } = input.status
     const lastFinishedAt = formatTime(timer.lastFinishedAt)
-    if (lastFinishedAt) entries.push({ name: "最終実行", value: lastFinishedAt })
-
     const nextElapseAt = formatTime(timer.nextElapseAt)
-    if (nextElapseAt) entries.push({ name: "次回予定", value: nextElapseAt })
 
-    return entries
+    return {
+        title: `🚨 定期ジョブの異常: ${input.hostLabel} / ${timer.name}`,
+        body: [
+            [label, detail].filter(Boolean).join(" — "),
+            timer.unit,
+            lastFinishedAt && `最終実行 ${lastFinishedAt}`,
+            nextElapseAt && `次回予定 ${nextElapseAt}`,
+            input.failureCount > 1 && `連続失敗 ${input.failureCount}回`,
+        ]
+            .filter(Boolean)
+            .join(" ・ "),
+        tag: `timer-${input.hostId}-${timer.name}`,
+        url: "/?tab=hosts",
+    }
 }
 
 /**
@@ -123,9 +138,9 @@ function advance(
 /**
  * 受信したレポートの定期ジョブを判定し、状態が変わったユニットだけを通知する。
  *
- * **「通知済み」を記録するのは、Discordへ届いたものだけ。** 送れなかったユニットは
+ * **「通知済み」を記録するのは、1台以上の端末へ届いたものだけ。** 送れなかったユニットは
  * `notifiedState` を前回のまま残すので、次の受信で状態の変化として再び検出され、再送される。
- * 先に記録してから送ると、Discordが落ちている間の異常通知は二度と出ない。
+ * 先に記録してから送ると、届けられない間の異常通知は二度と出ない。
  * 失敗回数（`failureCount`）と最終実行の時刻は、通知の成否によらず進める。
  *
  * 呼び出し元（POST /api/host-stats）を止めないよう、例外はここで握りつぶさず呼び出し側で
@@ -135,7 +150,10 @@ export async function processTimerAlerts(input: {
     hostId: string
     hostLabel: string
     timers: HostStatsTimer[] | undefined
+    /** 届いたら `true`。テストで差し替える */
+    send?: (message: PushMessage) => Promise<boolean>
 }): Promise<void> {
+    const send = input.send ?? sendAlertPush
     if (!input.timers || input.timers.length === 0) return
 
     const now = Date.now()
@@ -166,13 +184,12 @@ export async function processTimerAlerts(input: {
         pending.map(({ status }) => {
             const failureCount = store[status.timer.name]?.failureCount ?? 0
 
-            return notifyDiscordAlert({
-                title: `定期ジョブの異常: ${input.hostLabel} / ${status.timer.name}`,
-                description: [status.label, status.detail].filter(Boolean).join(" — "),
-                fields: [
-                    ...timerFields(status.timer),
-                    ...(failureCount > 1 ? [{ name: "連続失敗", value: `${failureCount}回` }] : []),
-                ],
+            // 例外（購読の読み書きの失敗など）も「届かなかった」として、次の受信で送り直す
+            return send(
+                alertMessage({ hostId: input.hostId, hostLabel: input.hostLabel, status, failureCount })
+            ).catch((error) => {
+                console.error("[timer-alerts] 通知の送信に失敗しました:", error)
+                return false
             })
         })
     )

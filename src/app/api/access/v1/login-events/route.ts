@@ -10,7 +10,7 @@ import { recordAppLogin } from "@/lib/login-notify"
 export const dynamic = "force-dynamic"
 
 /**
- * 各アプリのログイン成功を報告し、新しい接続元ならDiscordの異常通知へ送る契約API（#625。Signalyの代わり）。
+ * 各アプリのログイン成功を報告し、新しい接続元なら管理者の端末へプッシュ通知する契約API（#625・#906）。
  *
  * 認証は判定API（`/api/access/v1/decision`）と同じアプリ別トークン。**通常のログインは通知しない。**
  * 初出の判定は「同じメールで、履歴（全アプリ共通）に無い接続元IP」。
