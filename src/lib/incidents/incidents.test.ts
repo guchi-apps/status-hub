@@ -9,7 +9,7 @@ import {
 import { evaluateHosts, evaluateIncidents, type MonitorInputs } from "@/lib/incidents/evaluate"
 import { buildHostMessage } from "@/lib/incidents/messages"
 import { BADGE_MODES, countForBadge } from "@/lib/incidents/badge-mode"
-import { isHostAlertRecipient } from "@/lib/incidents/recipients"
+import { isHostAlertRecipient, isLoginAlertRecipient } from "@/lib/incidents/recipients"
 import { judgeHostOnline } from "@/lib/host-stats/store"
 import type { PushMessage, PushSendResult, StoredSubscription } from "@/lib/push/web-push"
 import type { HostStatsHostView, HostStatsSnapshot, HostStatsTimer } from "@/types/host-stats"
@@ -294,6 +294,15 @@ describe("通知先の絞り込み", () => {
     it("取り消された利用者・利用者が未記録の購読には送らない", () => {
         assert.equal(isHostAlertRecipient(sub({ email: "revoked@example.com" }), allowed), false)
         assert.equal(isHostAlertRecipient(sub({}), allowed), false)
+    })
+
+    it("ログインの通知は、管理者の端末へ端末ごとの設定に従って送る", () => {
+        const email = "ok@example.com"
+        assert.equal(isLoginAlertRecipient(sub({ email }), true, allowed), true)
+        assert.equal(isLoginAlertRecipient(sub({ email }), false, allowed), false)
+        assert.equal(isLoginAlertRecipient(sub({ email, loginAlerts: "always" }), false, allowed), true)
+        assert.equal(isLoginAlertRecipient(sub({ email, loginAlerts: "off" }), true, allowed), false)
+        assert.equal(isLoginAlertRecipient(sub({ email: "member@example.com" }), true, allowed), false)
     })
 })
 

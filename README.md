@@ -381,7 +381,7 @@ tmuxタブの各行の「閉じる」から、そのセッションを終了で�
 
 並び順は `HOST_STATS_ORDER`（識別子をカンマ区切り。既定・デプロイ時の指定とも `vps,subpc,macmini,pi0w`。概要とホスト一覧で共通）、オフライン判定のしきい値と履歴の長さは `HOST_STATS_OFFLINE_AFTER_SECONDS` / `HOST_STATS_HISTORY_HOURS` で変えられる。
 
-定期ジョブの異常（失敗・未実行。復旧は通知しない）をDiscordへ通知するには `DISCORD_ALERT_WEBHOOK_URL` を設定する（未設定なら画面表示だけが動き、通知は出ない）。全リポジトリ共通のWebhookで、1Passwordの `apps/Notify` アイテムの `alert-webhook-url` フィールドが正（#625）。判定のしきい値は `HOST_STATS_TIMER_GRACE_SECONDS`（既定3600）と `HOST_STATS_TIMER_FAILURE_THRESHOLD`（既定1）で変えられる。
+定期ジョブの異常（失敗・未実行。復旧は通知しない）は、「ホスト・監視の障害通知」がオンの端末へプッシュ通知する（プッシュ通知の鍵が未設定・端末の登録が無いなら画面表示だけが動く。#906）。判定のしきい値は `HOST_STATS_TIMER_GRACE_SECONDS`（既定3600）と `HOST_STATS_TIMER_FAILURE_THRESHOLD`（既定1）で変えられる。
 
 ### 各ホストへのエージェント設置
 
@@ -583,7 +583,7 @@ timer 経由では読めないユニットでも手では読めてしまう（tm
 
 **通知は状態が変わったときだけ送る。** 毎時のジョブが1日壊れれば24回失敗し、エージェントは毎分
 同じ状態を送ってくる。そのまま流すと通知が無視されるようになるため、最後に通知した状態を
-`.data/host-stats/<識別子>/timer-alerts.json` に持ち、異常になったときに1回・復旧したときに1回だけ
+`.data/host-stats/<識別子>/timer-push-alerts.json` に持ち、異常になったときに1回だけ（復旧は送らない）
 鳴らす。この置き場はデプロイの削除対象に入らないので、再デプロイで鳴り直すことはない。
 
 `HOST_STATS_TIMER_FAILURE_THRESHOLD` を上げると、その回数だけ続けて失敗するまで通知を待つ。
@@ -789,8 +789,8 @@ OAuthのリフレッシュトークンは使うたびにローテーションす
 `.data/ai-usage-tokens.json` に失効予定として保存し、
 
 - 残り7日を切るとClaudeのカードに「あとN日で失効します」と注記を出す
-- 残り7日・1日・期限切れの各段階で1回ずつ `DISCORD_ALERT_WEBHOOK_URL` へ通知する（`src/instrumentation.ts` の
-  1時間おきの判定。送った段階は `.data/ai-token-expiry-alerts.json`。`AI_TOKEN_EXPIRY_ALERTS_PATH` で変更可）
+- 残り7日・1日・期限切れの各段階で1回ずつ、管理者の端末（「ホスト・監視の障害通知」がオン）へプッシュ通知する（`src/instrumentation.ts` の
+  1時間おきの判定。送った段階は `.data/ai-token-expiry-push-alerts.json`。`AI_TOKEN_EXPIRY_ALERTS_PATH` で変更可）
 
 応答に期限が無い間は、注記も通知も出ない（従来どおり失効してから気付く）。
 
@@ -1180,7 +1180,7 @@ Content-Type: application/json
 - **デプロイ**: `.github/workflows/deploy.yml`。`main`へのpushで、`package.json`のversionからGitタグ・GitHub Releaseを作成し、ビルド成果物をVPSのgate（`app-deploy-gate`。アプリ名 `ops-dashboard`）へ渡し、gateが展開・`.env`更新・PM2の再起動（`deploy/ecosystem.config.js`）・稼働版の照合を行う（#607。詳細は AGENTS.md「本番デプロイ」）
 - **シークレット**: ワークフローは実行時に**GitHubのsecret / variable**から値を取る（`op://`の実行時参照は行わない。#51）。どの値をGitHub側のどこへ置くかの対応表が`.github/secrets-manifest.tsv`で、VPSへの接続先（`SERVER_HOST`・`SERVER_USERNAME`・`SERVER_SSH_PORT`）とSupabase（`SUPABASE_*`）はorganizationの共通値を継承し、それ以外はこのリポジトリのsecret / variableに置く（デプロイ鍵 `SSH_PRIVATE_KEY` もこのアプリ専用のrepo secret。#607）。`deploy.yml`のenvブロックは`scripts/generate-workflow-env-block.sh`で生成できる
 - **シークレットの更新**: 1Password（`apps`ボールトの`ops-dashboard`アイテム）は「人が管理する唯一の正」として残す。値を変えたときだけ`op signin`のうえ`scripts/sync-github-secrets.sh`（`--dry-run`で差分だけ確認できる）を実行してGitHub側へ同期する。ここで使う`op`は個人アカウントのセッションのため、サービスアカウントの日次レート制限を消費しない。AI使用状況の表示には`anthropic-oauth-refresh-token` / `openai-chatgpt-refresh-token` / `openai-chatgpt-account-id` / `typesafe-usage-url` / `typesafe-usage-token`、GitHubの制限の表示には`github-usage-token` / `github-usage-org`、iPhoneウィジェット向けAPIには`widget-token`（32文字以上のランダム文字列）、サーバー間参照向けの読み取りAPIには`ops-api-token`（同じく32文字以上のランダム文字列）のフィールドをアイテムへ追加してから同期する（GitHub側が未設定のままだと、デプロイでその値が空のままVPSの`.env`へ書かれる）。1Passwordのレート制限の表示には、GitHub Secretsの`OP_SERVICE_ACCOUNT_TOKEN`がそのままVPSの`.env`へ渡る（1Password側のフィールド追加は不要）
-- **ログイン通知**（#516・#625）: Signalyは廃止した。ログイン成功は `src/lib/login-notify.ts` がアクセスDBの `login_events` へ残し（直近200件・アクセス管理の「ログイン履歴」タブ）、**通常のログインは通知しない**。新しい接続元（同じメールで初めて見る接続元IP）だけを、Discordの異常通知（`DISCORD_ALERT_WEBHOOK_URL`）と管理者の端末へのWeb Pushで知らせる。端末ごとの設定（毎回／新しい接続元のみ／オフ。購読の `loginAlerts`。未設定は「新しい接続元のみ」）は通知メニューにある。他アプリのログインは `POST /api/access/v1/login-events` で報告させる（[docs/access-control.md](./docs/access-control.md)）。CI・デプロイは失敗だけをDiscordへ送る（`.github/scripts/discord-alert-notify.sh`）
+- **ログイン通知**（#516・#625）: Signalyは廃止した。ログイン成功は `src/lib/login-notify.ts` がアクセスDBの `login_events` へ残し（直近200件・アクセス管理の「ログイン履歴」タブ）、**通常のログインは通知しない**。新しい接続元（同じメールで初めて見る接続元IP）だけを、管理者の端末へのプッシュ通知で知らせる。端末ごとの設定（毎回／新しい接続元のみ／オフ。購読の `loginAlerts`。未設定は「新しい接続元のみ」）は通知メニューにある。他アプリのログインは `POST /api/access/v1/login-events` で報告させる（[docs/access-control.md](./docs/access-control.md)）。CI・デプロイの失敗はGitHub標準の通知で確認する（専用の通知ステップは持たない。#906）
 - **環境変数の渡り方**: VPS上の`.env`は`next start`（Next.js）自身が起動時に読み込む。`deploy/ecosystem.config.js`がPM2から渡しているのは`NODE_ENV`と`PORT`だけだが、それで足りている（`dotenv`は不要）。**そのため`pm2 show ops-dashboard`の環境変数一覧には`.env`の値は出てこない**（PM2が注入した分しか表示されないため）。出ていないことは値が渡っていない証拠にはならない。切り分けは`.env`の中身と、実際にAPIを叩いた結果で行う（[issue #102](https://github.com/guchi-apps/status-hub/issues/102)）
 - **Apache**: リバースプロキシ設定は`vps`リポジトリ（`apache/sites-available/admin.gucchii.com.conf`）が一次情報源。`deploy/apache-vhost.example.conf`は参考用の雛形
 - **Supabase**: Authentication → URL Configuration の Redirect URLs に `https://admin.gucchii.com/auth/callback` を追加登録すること
