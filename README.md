@@ -703,6 +703,8 @@ GPT-5.6系（aide-botがCodex CLI経由で使う）はChatGPTの定額枠で請�
   issue-deckの行（モデル `Jev`）として補う仕組みが残っている（Jevの分が二重に数えられないよう、連携先にあれば補わない）
 - **car-careは連携先に入っている**（[#858](https://github.com/guchi-apps/status-hub/issues/858)。`/api/ai-usage` が
   給油レシートの読み取りで使ったClaude APIの使用量を返す）
+- **kakitoriはAIDE経由で読む**（[#901](https://github.com/guchi-apps/status-hub/issues/901)。kakitoriはサーバーを持たないため、
+  端末が送った日ごとの累計をAIDEが預かり、`/api/ai-usage/kakitori` で返す。`last24h` は日本時間の当日分の近似）
 - キャッシュは5分（失敗したアプリがあるときは30秒）。ヘッダーの更新ボタンからの取得（`?force=1`）は30秒の間隔を守る
 
 Gemini（Antigravity）は使用状況の確認手段がインタラクティブなTUI（`/usage`）だけで、
