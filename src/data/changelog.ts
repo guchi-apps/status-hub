@@ -14,6 +14,18 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.79.0",
+        date: "2026-12-28",
+        changes: [
+            "「アプリ別のAI利用」に kakitori の使用量が加わりました。他のアプリと並べて、どれだけ使ったかを確認できます。",
+        ],
+        usage: [
+            "「AI」タブを開く",
+            "「アプリ別のAI利用」を見る",
+            "一覧の中の kakitori の行で、直近7日間の使用量を確認する",
+        ],
+    },
+    {
         version: "0.78.1",
         date: "2026-12-28",
         changes: [
