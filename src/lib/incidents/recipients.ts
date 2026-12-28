@@ -14,3 +14,17 @@ export function isHostAlertRecipient(
     if (subscription.hostAlerts === false) return false
     return isAllowed(subscription.email)
 }
+
+/**
+ * ログインの通知を受け取ってよい購読か（#516）。管理者の端末だけで、端末ごとの設定（`loginAlerts`。
+ * 未設定は「新しい接続元のみ」）に従う
+ */
+export function isLoginAlertRecipient(
+    subscription: StoredSubscription,
+    newIp: boolean,
+    isAdmin: (email: string) => boolean
+): boolean {
+    if (!subscription.email || !isAdmin(subscription.email)) return false
+    const mode = subscription.loginAlerts ?? "new"
+    return mode === "always" || (mode === "new" && newIp)
+}

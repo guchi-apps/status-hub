@@ -4,9 +4,8 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, describe, it } from "node:test"
 import { processTimerAlerts } from "@/lib/host-stats/timer-alerts"
+import type { PushMessage } from "@/lib/push/web-push"
 import type { HostStatsTimer } from "@/types/host-stats"
-
-const WEBHOOK = "https://discord.example/api/webhooks/123/SECRET-TOKEN"
 
 const okTimer: HostStatsTimer = {
     name: "job",
@@ -24,53 +23,48 @@ const failed = (finishedAt: string): HostStatsTimer => ({
     lastFinishedAt: finishedAt,
 })
 
-describe("定期ジョブの異常通知（Discord）", () => {
-    const realFetch = globalThis.fetch
-    const realError = console.error
+describe("定期ジョブの異常通知（プッシュ）", () => {
     let dir: string
-    let posts: { url: string; body: string }[]
-    let status: number
-    let logs: string[]
+    let posts: PushMessage[]
+    let delivered: boolean
 
     beforeEach(() => {
         dir = mkdtempSync(path.join(tmpdir(), "timer-alerts-test-"))
         process.env.HOST_STATS_DATA_DIR = dir
-        process.env.DISCORD_ALERT_WEBHOOK_URL = WEBHOOK
         delete process.env.HOST_STATS_TIMER_FAILURE_THRESHOLD
         posts = []
-        logs = []
-        status = 204
-        console.error = (...args: unknown[]) => void logs.push(args.join(" "))
-        globalThis.fetch = (async (url: string, init?: RequestInit) => {
-            posts.push({ url: String(url), body: String(init?.body) })
-            return new Response(status === 204 ? null : "err", { status })
-        }) as typeof fetch
+        delivered = true
     })
 
     afterEach(() => {
-        globalThis.fetch = realFetch
-        console.error = realError
         delete process.env.HOST_STATS_DATA_DIR
-        delete process.env.DISCORD_ALERT_WEBHOOK_URL
         rmSync(dir, { recursive: true, force: true })
     })
 
     const run = (timer: HostStatsTimer) =>
-        processTimerAlerts({ hostId: "h", hostLabel: "ホスト", timers: [timer] })
+        processTimerAlerts({
+            hostId: "h",
+            hostLabel: "ホスト",
+            timers: [timer],
+            send: async (message) => {
+                posts.push(message)
+                return delivered
+            },
+        })
 
     it("失敗は1回だけ送り、同じ失敗の繰り返しでは送らない", async () => {
         await run(okTimer)
         await run(failed("2026-10-26T01:00:00Z"))
         await run(failed("2026-10-26T01:00:00Z"))
-                assert.equal(posts.length, 1)
-        assert.equal(posts[0].url, WEBHOOK)
-        assert.match(posts[0].body, /定期ジョブの異常/)
+        assert.equal(posts.length, 1)
+        assert.match(posts[0].title, /定期ジョブの異常/)
+        assert.equal(posts[0].tag, "timer-h-job")
     })
 
     it("復旧は新規投稿しない", async () => {
         await run(failed("2026-10-26T01:00:00Z"))
         await run(okTimer)
-                assert.equal(posts.length, 1)
+        assert.equal(posts.length, 1)
         // 復旧後に再び失敗すれば新しい異常として送る
         await run(failed("2026-10-26T03:00:00Z"))
         assert.equal(posts.length, 2)
@@ -82,21 +76,12 @@ describe("定期ジョブの異常通知（Discord）", () => {
         assert.equal(posts.length, 0)
     })
 
-    it("配送失敗はログに残り、URLを漏らさず、次の受信で再送する", async () => {
-        status = 500
+    it("1台にも届かなければ、次の受信で再送する", async () => {
+        delivered = false
         await run(failed("2026-10-26T01:00:00Z"))
-                assert.equal(posts.length, 1)
-        assert.ok(logs.some((line) => line.includes("500")))
-        assert.ok(logs.every((line) => !line.includes("SECRET-TOKEN")))
-
-        status = 204
+        delivered = true
+        await run(failed("2026-10-26T01:00:00Z"))
         await run(failed("2026-10-26T01:00:00Z"))
         assert.equal(posts.length, 2)
-    })
-
-    it("Webhook未設定なら送らない", async () => {
-        delete process.env.DISCORD_ALERT_WEBHOOK_URL
-        await run(failed("2026-10-26T01:00:00Z"))
-        assert.equal(posts.length, 0)
     })
 })

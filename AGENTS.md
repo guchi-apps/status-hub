@@ -469,10 +469,10 @@ ChatGPTの5時間枠は対象外（Issueの指定）。
   `register` は `NEXT_RUNTIME === "nodejs"` のときだけ動的importする（`node:sqlite`・`web-push` を読むため）
 - **オンライン判定は `judgeHostOnline` の1関数を画面と共有する。** 通知と件数で別々に決めない。
   定期ジョブは `summarizeTimers` を使い回し、独自の除外処理を書かない
-- **Pushはホストの停止・復旧・再起動だけ。** サイトDOWN・ジョブ・サービスの増減はPushしない（iOSは表示なしの
-  バッジ更新Pushが使えず、ジョブはDiscordと二重になるため）。バッジは `seq` で巻き戻りを防ぎ、`public/sw.js` と
+- **この判定から送るPushはホストの停止・復旧・再起動だけ。** サイトDOWN・ジョブ・サービスの増減は送らない（iOSは表示なしの
+  バッジ更新Pushが使えないため）。バッジは `seq` で巻き戻りを防ぎ、`public/sw.js` と
   `badge-client.ts` は同じIndexedDB（`status-hub-badge`）を読み書きする
-- **定期ジョブの異常は `DISCORD_ALERT_WEBHOOK_URL`（全リポジトリ共通。`src/lib/discord-alert.ts`）へ、異常のときだけ送る**（#624）。復旧は投稿せず状態の記録だけ進める。Signalyへは戻さない。URLの実値はログ・Issue・PRに出さない
+- **定期ジョブの異常・トークンの失効予告・新しい接続元のログインは `src/lib/push/alert.ts` からプッシュで送る**（#906）。異常のときだけで、復旧は送らず状態の記録だけ進める。1台も受け付けなければ「通知済み」にしない。DiscordやSignalyへは戻さない
 - 送信先は `isHostAlertRecipient`（いまアクセス許可・端末オン・利用者記録あり）だけ。`sendPushToAll` を使わない
 - 監視の取得失敗を「DOWN 0件」にしない（前回を持ち越し、取得不可へ出す）。通知の文面で原因を断定しない
 

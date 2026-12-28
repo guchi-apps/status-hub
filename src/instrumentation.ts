@@ -44,7 +44,7 @@ export async function register() {
     globalForTimer.__priceWatchTimer.unref?.()
     priceTick()
 
-    // AI利用枠のリフレッシュトークンの失効が近づいたらDiscordへ知らせる
+    // AI利用枠のリフレッシュトークンの失効が近づいたらプッシュで知らせる
     const { runTokenExpiryAlerts } = await import("@/lib/ai-usage/token-expiry-alert")
     const tokenExpiryTick = () => {
         runTokenExpiryAlerts().catch((error) =>

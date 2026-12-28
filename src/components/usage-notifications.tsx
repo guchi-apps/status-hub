@@ -830,6 +830,8 @@ function NotifyConditions() {
             <li>Claude 5時間枠が90%以上</li>
             <li>週間枠（Claude・ChatGPT）が95%以上</li>
             <li>上記の枠が100%に到達</li>
+            <li>定期ジョブの異常（ホスト・監視の障害通知がオンの端末）</li>
+            <li>再ログインが必要になる前のお知らせ（同じく、管理者の端末）</li>
         </ul>
     )
 }
