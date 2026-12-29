@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 
-import { getStatusHubAccess } from "@/lib/access/status-hub";
 import { rejectCrossSiteRequest } from "@/lib/csrf";
 import { consumeHandoff, sharedHandoffStore } from "@/lib/native-auth/handoff";
 import { isValidVerifier } from "@/lib/native-auth/tokens";
+import { checkStatusHubLogin } from "@/lib/status-hub-login";
 import { createClient } from "@/lib/supabase/server";
 import { signOutLocally } from "@/lib/supabase/sign-out";
 
@@ -39,8 +39,7 @@ export async function POST(request: Request) {
   if (error || !data.user) return rejected();
 
   // 発行のあとで許可から外れた場合に備え、ここでも /auth/callback と同じ判定をする
-  const email = data.user.email;
-  if (!email || data.user.user_metadata?.email_verified === false || !getStatusHubAccess(email).allowed) {
+  if (!(await checkStatusHubLogin(supabase))) {
     // 共有 Supabase 上の他アプリ・他端末のセッションは失効させない
     await signOutLocally(supabase);
     return NextResponse.json({ error: "not_allowed" }, { status: 403 });

@@ -64,6 +64,32 @@ CREATE TABLE IF NOT EXISTS grants (
     permissions TEXT NOT NULL,
     PRIMARY KEY (email, app_id)
 );
+CREATE TABLE IF NOT EXISTS sso_redirects (
+    app_id TEXT NOT NULL REFERENCES apps(id),
+    uri TEXT NOT NULL,
+    PRIMARY KEY (app_id, uri)
+);
+CREATE TABLE IF NOT EXISTS sso_codes (
+    code_hash TEXT PRIMARY KEY,
+    app_id TEXT NOT NULL,
+    redirect_uri TEXT NOT NULL,
+    code_challenge TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    email TEXT NOT NULL,
+    auth_time INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sso_sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    email TEXT NOT NULL,
+    auth_time INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS global_logouts (
+    email TEXT PRIMARY KEY,
+    at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS audit (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     at TEXT NOT NULL,

@@ -39,6 +39,8 @@ const ACTION_LABEL: Record<string, string> = {
     "user.import": "既存の許可から取り込み",
     "app.create": "アプリを登録",
     "app.update": "アプリの定義を変更",
+    "app.redirects": "戻り先を変更",
+    "user.logout_all": "全アプリからログアウト",
     "token.issue": "トークンを発行",
     "token.reissue": "トークンを再発行",
     "token.revoke": "トークンを失効",
@@ -96,6 +98,7 @@ export function AccessAdmin({ currentEmail, initial }: { currentEmail: string; i
     const [userDialog, setUserDialog] = useState<UserState | "new" | null>(null)
     const [appDialog, setAppDialog] = useState<AppState | "new" | null>(null)
     const [tokenApp, setTokenApp] = useState<AppState | null>(null)
+    const [redirectApp, setRedirectApp] = useState<AppState | null>(null)
 
     const load = useCallback(async () => {
         try {
@@ -241,9 +244,19 @@ export function AccessAdmin({ currentEmail, initial }: { currentEmail: string; i
                                             {app.sync.detail && <span className="ml-3 text-red-300">{app.sync.detail}</span>}
                                         </div>
                                         <div className="mt-1 text-[11px] text-muted-foreground">権限: {app.permissions.join("、")}</div>
+                                        {app.redirectUris.length > 0 && (
+                                            <div className="mt-1 text-[11px] text-muted-foreground [overflow-wrap:anywhere]">
+                                                共通ログインの戻り先: {app.redirectUris.join("、")}
+                                            </div>
+                                        )}
                                     </div>
                                     {app.id !== STATUS_HUB && (
-                                        <div className="flex gap-2">
+                                        <div className="flex flex-wrap gap-2">
+                                            {isOwner && (
+                                                <Button variant="outline" size="sm" onClick={() => setRedirectApp(app)} aria-label={`${app.name}の戻り先`}>
+                                                    戻り先
+                                                </Button>
+                                            )}
                                             <Button variant="outline" size="sm" onClick={() => setTokenApp(app)}>
                                                 <KeyRound aria-hidden />
                                                 {app.hasToken ? "トークン" : "トークン発行"}
@@ -337,6 +350,16 @@ export function AccessAdmin({ currentEmail, initial }: { currentEmail: string; i
                     onClose={() => setAppDialog(null)}
                     onSaved={() => {
                         setAppDialog(null)
+                        void load()
+                    }}
+                />
+            )}
+            {redirectApp && (
+                <RedirectDialog
+                    app={redirectApp}
+                    onClose={() => setRedirectApp(null)}
+                    onSaved={() => {
+                        setRedirectApp(null)
                         void load()
                     }}
                 />
@@ -627,6 +650,43 @@ function AppDialog({ app, onClose, onSaved }: { app: AppState | null; onClose: (
             </div>
             <ErrorLine message={error} />
             <Footer sending={sending} onClose={onClose} disabled={permissions.length === 0} />
+        </Dialog>
+    )
+}
+
+function RedirectDialog({ app, onClose, onSaved }: { app: AppState; onClose: () => void; onSaved: () => void }) {
+    const inputId = useId()
+    const [value, setValue] = useState(app.redirectUris.join("\n"))
+    const [sending, setSending] = useState(false)
+    const [error, setError] = useState<string | null>(null)
+
+    const submit = async () => {
+        if (sending) return
+        setSending(true)
+        setError(null)
+        try {
+            const redirectUris = value.split("\n").map((line) => line.trim()).filter(Boolean)
+            await send("PUT", "/api/access/admin/apps/redirects", { id: app.id, redirectUris })
+            onSaved()
+        } catch (e) {
+            setError(e instanceof Error ? e.message : "保存に失敗しました")
+            setSending(false)
+        }
+    }
+
+    return (
+        <Dialog title={`${app.name}の共通ログインの戻り先`} onClose={onClose} onSubmit={() => void submit()}>
+            <div className="space-y-1.5">
+                <label htmlFor={inputId} className="block text-xs text-muted-foreground">
+                    戻り先URL（1行に1件）
+                </label>
+                <textarea id={inputId} value={value} onChange={(event) => setValue(event.target.value)} disabled={sending} rows={4} spellCheck={false} className={cn(INPUT_CLASS, "h-auto py-2 font-mono")} />
+                <p className="text-[11px] text-muted-foreground">
+                    完全に一致するURLだけへ戻します。httpsで、?・#・*は使えません（開発では http://localhost も使えます）。空にすると共通ログインを使えなくなります。
+                </p>
+            </div>
+            <ErrorLine message={error} />
+            <Footer sending={sending} onClose={onClose} />
         </Dialog>
     )
 }

@@ -7,6 +7,7 @@ import {
     decideAccess,
     findAppByToken,
     getEnvironment,
+    getLogoutCutoff,
     normalizeEmail,
     recordCheckin,
 } from "@/lib/access/policy"
@@ -62,7 +63,7 @@ export async function POST(request: Request) {
             maxStaleSeconds: MAX_STALE_SECONDS,
         }
 
-        let decision: { allowed: boolean; permissions: string[]; reason?: string } | undefined
+        let decision: { allowed: boolean; permissions: string[]; reason?: string; sessionsInvalidBefore?: number | null } | undefined
         if (body.subject !== undefined) {
             const subject = (body.subject ?? {}) as Record<string, unknown>
             const email = normalizeEmail(subject.email)
@@ -74,6 +75,8 @@ export async function POST(request: Request) {
                 decision = result.allowed
                     ? { allowed: true, permissions: result.permissions }
                     : { allowed: false, permissions: [], reason: result.reason }
+                // 全アプリからログアウトした時刻（秒。#916）。これ以前に作ったセッションはアプリ側で破棄する
+                decision.sessionsInvalidBefore = getLogoutCutoff(db, email)
             }
         }
 

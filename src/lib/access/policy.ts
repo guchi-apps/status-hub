@@ -472,6 +472,89 @@ export function upsertApp(db: Db, actor: string, input: AppInput, now: Date): Ap
     })
 }
 
+// ---- 共通ログイン（#916） ----
+
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"])
+export const MAX_REDIRECT_URIS = 10
+
+/**
+ * 戻り先として登録できる形かを確かめる。照合は文字列の完全一致なので、ブラウザの解釈と食い違う
+ * 書き方（大文字のホスト・省いたパス）は登録させない。`http` はループバックだけで、開発のDBに限る。
+ */
+export function isValidRedirectUri(uri: string, environment: AccessEnvironment): boolean {
+    if (uri.length > 512 || uri.includes("*") || uri.includes("?") || uri.includes("#")) return false
+    let url: URL
+    try {
+        url = new URL(uri)
+    } catch {
+        return false
+    }
+    if (url.href !== uri || url.username !== "" || url.password !== "") return false
+    if (url.protocol === "https:") return true
+    return url.protocol === "http:" && environment === "development" && LOOPBACK_HOSTS.has(url.hostname)
+}
+
+export function listRedirectUris(db: Db, appId: string): string[] {
+    return db
+        .prepare("SELECT uri FROM sso_redirects WHERE app_id = ? ORDER BY uri")
+        .all(appId)
+        .map((row) => String(row.uri))
+}
+
+/**
+ * アプリの戻り先を丸ごと置き換える。**オーナーだけができる。** 戻り先を足せる人は、その先で
+ * 利用者（オーナーを含む）のセッションを受け取れるため、管理者には開かない。
+ */
+export function setRedirectUris(db: Db, actor: string, appId: string, uris: string[], now: Date): void {
+    if (appId === STATUS_HUB_APP_ID) throw new AccessError("invalid", "StatusHub自身に戻り先は要りません")
+    const next = [...new Set(uris)].sort()
+    if (next.length > MAX_REDIRECT_URIS) {
+        throw new AccessError("invalid", `戻り先は${MAX_REDIRECT_URIS}件までです`)
+    }
+    const environment = getEnvironment(db)
+    const invalid = next.find((uri) => !isValidRedirectUri(uri, environment))
+    if (invalid !== undefined) {
+        throw new AccessError(
+            "invalid",
+            `戻り先に使えないURLです: ${invalid}（https の完全なURLで、?・#・*を含めないでください）`
+        )
+    }
+
+    tx(db, () => {
+        if (!getApp(db, appId)) throw new AccessError("not_found", "アプリが見つかりません")
+        const before = listRedirectUris(db, appId)
+        if (JSON.stringify(before) === JSON.stringify(next)) return
+        if (!isActiveOwner(db, actor)) throw new AccessError("forbidden", "戻り先の変更はオーナーだけができます")
+
+        db.prepare("DELETE FROM sso_redirects WHERE app_id = ?").run(appId)
+        for (const uri of next) db.prepare("INSERT INTO sso_redirects (app_id, uri) VALUES (?, ?)").run(appId, uri)
+        writeAudit(db, now, actor, "app.redirects", appId, { redirectUris: before }, { redirectUris: next })
+    })
+}
+
+/** 全アプリからログアウトした時刻（秒）。この時刻以前に認証したセッションは無効 */
+export function getLogoutCutoff(db: Db, rawEmail: string): number | null {
+    const email = normalizeEmail(rawEmail)
+    if (!email) return null
+    const row = db.prepare("SELECT at FROM global_logouts WHERE email = ?").get(email)
+    return row ? Number(row.at) : null
+}
+
+export function logoutEverywhere(db: Db, rawEmail: string, now: Date): void {
+    const email = normalizeEmail(rawEmail)
+    if (!email) throw new AccessError("invalid", "メールアドレスの形式が正しくありません")
+    const at = Math.floor(now.getTime() / 1000)
+    tx(db, () => {
+        db.prepare("INSERT INTO global_logouts (email, at) VALUES (?, ?) ON CONFLICT(email) DO UPDATE SET at = excluded.at").run(
+            email,
+            at
+        )
+        db.prepare("DELETE FROM sso_sessions WHERE email = ?").run(email)
+        db.prepare("DELETE FROM sso_codes WHERE email = ?").run(email)
+        writeAudit(db, now, email, "user.logout_all", email, null, null)
+    })
+}
+
 // ---- アプリ別トークン ----
 
 export function hashToken(token: string): string {

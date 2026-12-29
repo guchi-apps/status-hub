@@ -49,6 +49,7 @@
   `sub` と `emailVerified: true` が揃わないものは `unverified_identity` で拒否される。メールはURLに載せないよう POST にしている
 - `reason`: `unknown_user`（未登録）・`revoked`（取り消し済み）・`no_grant`（そのアプリの付与なし）・`unverified_identity`
 - `appliedVersion` は**アプリが現在適用中の `appVersion`**（直前のレスポンスの値）。初回は省略する
+- `subject` を判定したときの `decision.sessionsInvalidBefore`（秒。null は対象なし）は、全アプリからログアウトした時刻。これ以前に作ったセッションは破棄する（[sso-gateway.md](./sso-gateway.md)）
 
 ### 失敗時の動作・キャッシュ・反映時間
 
