@@ -90,7 +90,7 @@ export function normalizeEmail(value: unknown): string | null {
     return email.length <= 254 && EMAIL_PATTERN.test(email) ? email : null
 }
 
-function tx<T>(db: Db, task: () => T): T {
+export function tx<T>(db: Db, task: () => T): T {
     db.exec("BEGIN IMMEDIATE")
     try {
         const result = task()
@@ -120,7 +120,7 @@ function parseJson(value: unknown): unknown {
     }
 }
 
-function writeAudit(db: Db, now: Date, actor: string, action: string, target: string, before: unknown, after: unknown) {
+export function writeAudit(db: Db, now: Date, actor: string, action: string, target: string, before: unknown, after: unknown) {
     db.prepare("INSERT INTO audit (at, actor, action, target, before, after) VALUES (?, ?, ?, ?, ?, ?)").run(
         now.toISOString(),
         actor,
@@ -418,6 +418,22 @@ export function upsertUser(db: Db, actor: string, input: UserInput, now: Date): 
 
 export type AppInput = { id: string; name: string; permissions: string[] }
 
+/** 名前と権限を整えて検査する。管理画面と登録API（registration.ts）で同じ基準にする */
+export function parseAppDefinition(rawName: string, rawPermissions: string[]): { name: string; permissions: string[] } {
+    const name = rawName.trim()
+    if (name === "" || name.length > 60) throw new AccessError("invalid", "アプリ名は1〜60文字で入力してください")
+    const permissions = [...new Set(rawPermissions.map((permission) => permission.trim()))].filter(Boolean)
+    if (permissions.length === 0 || permissions.length > 12 || !permissions.every((p) => PERMISSION_PATTERN.test(p))) {
+        throw new AccessError("invalid", "権限は英小文字・数字・_-の1〜30文字で、1〜12個指定してください")
+    }
+    return { name, permissions }
+}
+
+/** 管理者が定義・戻り先・トークンを触ったアプリは、登録APIの再実行で変えられないようにする（#917） */
+function dropRegistration(db: Db, appId: string) {
+    db.prepare("DELETE FROM app_registrations WHERE app_id = ?").run(appId)
+}
+
 /** 連携するアプリを登録・変更する。StatusHub自身は定義を変えられない */
 export function upsertApp(db: Db, actor: string, input: AppInput, now: Date): AppRecord {
     if (input.id === STATUS_HUB_APP_ID) {
@@ -426,12 +442,7 @@ export function upsertApp(db: Db, actor: string, input: AppInput, now: Date): Ap
     if (!APP_ID_PATTERN.test(input.id)) {
         throw new AccessError("invalid", "アプリIDは英小文字・数字・ハイフンの2〜40文字で指定してください")
     }
-    const name = input.name.trim()
-    if (name === "" || name.length > 60) throw new AccessError("invalid", "アプリ名は1〜60文字で入力してください")
-    const permissions = [...new Set(input.permissions.map((permission) => permission.trim()))].filter(Boolean)
-    if (permissions.length === 0 || permissions.length > 12 || !permissions.every((p) => PERMISSION_PATTERN.test(p))) {
-        throw new AccessError("invalid", "権限は英小文字・数字・_-の1〜30文字で、1〜12個指定してください")
-    }
+    const { name, permissions } = parseAppDefinition(input.name, input.permissions)
 
     return tx(db, () => {
         const before = getApp(db, input.id)
@@ -466,6 +477,7 @@ export function upsertApp(db: Db, actor: string, input: AppInput, now: Date): Ap
                 }
             }
             bumpApps(db, [input.id])
+            dropRegistration(db, input.id)
         }
         writeAudit(db, now, actor, before ? "app.update" : "app.create", input.id, beforeState, afterState)
         return getApp(db, input.id)!
@@ -528,6 +540,7 @@ export function setRedirectUris(db: Db, actor: string, appId: string, uris: stri
 
         db.prepare("DELETE FROM sso_redirects WHERE app_id = ?").run(appId)
         for (const uri of next) db.prepare("INSERT INTO sso_redirects (app_id, uri) VALUES (?, ?)").run(appId, uri)
+        dropRegistration(db, appId)
         writeAudit(db, now, actor, "app.redirects", appId, { redirectUris: before }, { redirectUris: next })
     })
 }
@@ -561,6 +574,10 @@ export function hashToken(token: string): string {
     return createHash("sha256").update(token).digest("hex")
 }
 
+export function generateAppToken(): string {
+    return `sha_${randomBytes(32).toString("base64url")}`
+}
+
 /**
  * アプリ別の読み取りトークンを発行（再発行）する。平文はこの戻り値でしか得られず、DBには
  * ハッシュだけを残す。再発行すると古いトークンは即座に使えなくなる。
@@ -571,12 +588,13 @@ export function issueAppToken(db: Db, actor: string, appId: string, now: Date): 
         const app = getApp(db, appId)
         if (!app) throw new AccessError("not_found", "アプリが見つかりません")
 
-        const token = `sha_${randomBytes(32).toString("base64url")}`
+        const token = generateAppToken()
         db.prepare("UPDATE apps SET token_hash = ?, token_issued_at = ? WHERE id = ?").run(
             hashToken(token),
             now.toISOString(),
             appId
         )
+        dropRegistration(db, appId)
         writeAudit(db, now, actor, app.hasToken ? "token.reissue" : "token.issue", appId, null, null)
         return token
     })
@@ -591,6 +609,7 @@ export function revokeAppToken(db: Db, actor: string, appId: string, now: Date):
     tx(db, () => {
         const app = getApp(db, appId)
         if (!app) throw new AccessError("not_found", "アプリが見つかりません")
+        dropRegistration(db, appId)
         if (!app.hasToken) return
         db.prepare("UPDATE apps SET token_hash = NULL, token_issued_at = NULL WHERE id = ?").run(appId)
         writeAudit(db, now, actor, "token.revoke", appId, null, null)
