@@ -39,11 +39,25 @@ const ALIGN_SECONDS = 600
 
 const MAX_PAGES = 20
 
-/** 監視のための読み取り自体が数えられるので、Cloud Monitoring は除く */
+/**
+ * 数えないAPI。使用量の読み取り自体と、Google Cloud の画面で設定を変えるだけで呼ばれる管理用のもの。
+ * 残すと「上限未登録」の行が並び、判定が「無料枠内」にならない。アプリが使うAPIはここへ足さない
+ */
+const EXCLUDED_SERVICES = [
+    "monitoring.googleapis.com",
+    "apikeys.googleapis.com",
+    "billingbudgets.googleapis.com",
+    "cloudbilling.googleapis.com",
+    "cloudquotas.googleapis.com",
+    "cloudresourcemanager.googleapis.com",
+    "iam.googleapis.com",
+    "serviceusage.googleapis.com",
+]
+
 const FILTER = [
     'metric.type = "serviceruntime.googleapis.com/api/request_count"',
     'resource.type = "consumed_api"',
-    'resource.labels.service != "monitoring.googleapis.com"',
+    ...EXCLUDED_SERVICES.map((service) => `resource.labels.service != "${service}"`),
 ].join(" AND ")
 
 export interface GoogleCredentials {

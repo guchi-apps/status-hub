@@ -1091,6 +1091,7 @@ Cloudflareの「My Profile → API Tokens → Create Custom Token」で **Accoun
 
 - 値は Cloud Monitoring の `serviceruntime.googleapis.com/api/request_count`。数分遅れで反映される
 - 回数には失敗した呼び出しも含む。請求の回数そのものではない
+- Google Cloud の画面で設定を変えるだけで呼ばれる管理用のAPI（割り当て・予算・鍵の管理など）は数えない（`src/lib/google-usage.ts` の `EXCLUDED_SERVICES`）
 - 月と日の区切りは**太平洋時間**（Googleの無料枠の切り替わりに合わせる）
 - 無料枠は請求先アカウント全体で数えるため、全プロジェクトの合計で残りを出す
 
