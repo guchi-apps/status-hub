@@ -5,6 +5,8 @@ import { createServerClient } from "@supabase/ssr"
 
 export const SSO_SESSION_COOKIE = "__Host-sso"
 export const SSO_PENDING_COOKIE = "__Host-sso-pending"
+/** 保留中のクッキーに持たせる、認証を始めた時刻（ミリ秒） */
+export const SSO_STARTED_PARAM = "sso_started"
 
 export const COOKIE_OPTIONS = { httpOnly: true, secure: true, sameSite: "lax", path: "/" } as const
 

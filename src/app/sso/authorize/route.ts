@@ -12,6 +12,7 @@ import {
     invalidRequestPage,
     SSO_PENDING_COOKIE,
     SSO_SESSION_COOKIE,
+    SSO_STARTED_PARAM,
     unavailablePage,
 } from "@/lib/sso/http"
 import { deleteSsoSession, findSsoSession } from "@/lib/sso/store"
@@ -55,7 +56,10 @@ export async function GET(request: NextRequest) {
         })
         if (error || !data.url) return unavailablePage()
 
-        cookieStore.set(SSO_PENDING_COOKIE, params.toString(), { ...COOKIE_OPTIONS, maxAge: 600 })
+        // 認証の開始時刻を持たせる（コールバックでの authTime に使い、ログアウト前から進行中の認証を見分ける）
+        const pending = new URLSearchParams(params)
+        pending.set(SSO_STARTED_PARAM, String(Date.now()))
+        cookieStore.set(SSO_PENDING_COOKIE, pending.toString(), { ...COOKIE_OPTIONS, maxAge: 600 })
         return NextResponse.redirect(data.url)
     } catch (error) {
         console.error("[sso] authorizeに失敗:", error instanceof Error ? error.message : error)

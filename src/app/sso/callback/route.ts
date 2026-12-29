@@ -12,6 +12,7 @@ import {
     invalidRequestPage,
     SSO_PENDING_COOKIE,
     SSO_SESSION_COOKIE,
+    SSO_STARTED_PARAM,
     unavailablePage,
 } from "@/lib/sso/http"
 import { isGoogleLogin, verifiedGoogleEmail } from "@/lib/sso/identity"
@@ -54,7 +55,10 @@ export async function GET(request: NextRequest) {
         if (!email) return deniedPage()
 
         const now = Date.now()
-        const login = { userId, email, authTime: now }
+        // authTime は認証を始めた時刻にする。待機中に全アプリからログアウトされたら、その認証は無効として扱う
+        const started = Number(new URLSearchParams(pending).get(SSO_STARTED_PARAM))
+        const authTime = Number.isFinite(started) && started > 0 ? Math.min(started, now) : now
+        const login = { userId, email, authTime }
         // いまログインしたばかりなので、max_age は満たしている
         const result = await issueCode({ db, directory, now: () => now }, { ...authorize, maxAge: null }, login)
         if (!result.ok) return result.reason === "invalid_request" ? invalidRequestPage() : deniedPage()

@@ -33,7 +33,8 @@ export async function POST(request: Request) {
         const db = getAccessDb()
         const cookieStore = await cookies()
         const sso = findSsoSession(db, cookieStore.get(SSO_SESSION_COOKIE)?.value, Date.now())
-        const email = sso?.email ?? (await getSession())?.user.email
+        // StatusHub自身のセッションがあればそれを優先する（別アカウントの共通ログインを巻き込まない）
+        const email = (await getSession())?.user.email ?? sso?.email
         if (!email) return ssoPage(401, "ログインしていません", "このブラウザにはログインがありません。")
 
         logoutEverywhere(db, email, new Date())
