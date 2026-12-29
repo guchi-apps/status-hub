@@ -19,7 +19,9 @@ if (missing.length > 0) {
     console.error(`環境変数がありません: ${missing.join(", ")}`)
     process.exit(2)
 }
-const [url, publishableKey, secretKey, userId] = NAMES.map((name) => process.env[name].trim())
+const [rawUrl, publishableKey, secretKey, userId] = NAMES.map((name) => process.env[name].trim())
+// ダッシュボードの「RESTのURL」（末尾が /rest/v1/）を貼っても動くように、ホストまでにそろえる
+const url = new URL(rawUrl).origin
 
 const options = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
 const admin = createClient(url, secretKey, options)
@@ -30,6 +32,10 @@ function check(label, ok, detail = "") {
     if (!ok) failed += 1
     console.log(`${ok ? "OK" : "NG"}  ${label}${detail ? `（${detail}）` : ""}`)
     return ok
+}
+
+function errorDetail(error) {
+    return error ? `status ${error.status ?? "?"} ${error.code ?? error.name}` : ""
 }
 
 function claimsOf(accessToken) {
@@ -43,7 +49,7 @@ function googleIdentity(user) {
 async function main() {
     const before = await admin.auth.admin.getUserById(userId)
     const user = before.data?.user
-    if (!check("管理用キーで既存ユーザーを引ける", Boolean(user?.email), before.error?.code)) return
+    if (!check("管理用キーで既存ユーザーを引ける", Boolean(user?.email), errorDetail(before.error))) return
 
     const identity = googleIdentity(user)
     check("本人情報（identities）にGoogleがある", Boolean(identity))
@@ -55,12 +61,12 @@ async function main() {
 
     const link = await admin.auth.admin.generateLink({ type: "magiclink", email: user.email })
     const tokenHash = link.data?.properties?.hashed_token
-    if (!check("引換値（hashed_token）を作れる", Boolean(tokenHash), link.error?.code)) return
+    if (!check("引換値（hashed_token）を作れる", Boolean(tokenHash), errorDetail(link.error))) return
     check("引換値の作成先の user.id が同じ", link.data.user?.id === userId)
 
     const verified = await app.auth.verifyOtp({ token_hash: tokenHash, type: "email" })
     const session = verified.data?.session
-    if (!check("アプリ側の鍵（publishable）で引換値からセッションを作れる", Boolean(session), verified.error?.code)) return
+    if (!check("アプリ側の鍵（publishable）で引換値からセッションを作れる", Boolean(session), errorDetail(verified.error))) return
 
     const claims = claimsOf(session.access_token)
     check("セッションの user.id が同じ", session.user.id === userId && claims.sub === userId)
@@ -73,7 +79,7 @@ async function main() {
     check(
         "更新しても session_id が変わらない",
         Boolean(next) && claimsOf(next.access_token).session_id === claims.session_id,
-        refreshed.error?.code
+        errorDetail(refreshed.error)
     )
 
     const reused = await createClient(url, publishableKey, options).auth.verifyOtp({ token_hash: tokenHash, type: "email" })
