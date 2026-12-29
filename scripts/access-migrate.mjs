@@ -73,7 +73,11 @@ const grants = new Map(
 )
 
 if (command === "diff") {
-    const current = [...grants.entries()].filter(([email, list]) => users.get(email) === "active" && list.length > 0).map(([email]) => email)
+    // 有効なオーナーは個別の付与が無くても使える（`policy.ts` の decideAccess と同じ基準。#914）
+    const hasOwnerColumn = db.prepare("PRAGMA table_info(users)").all().some((column) => column.name === "is_owner")
+    const owners = hasOwnerColumn ? db.prepare("SELECT email FROM users WHERE is_owner = 1").all().map((row) => row.email) : []
+    const granted = [...grants.entries()].filter(([, list]) => list.length > 0).map(([email]) => email)
+    const current = [...new Set([...granted, ...owners])].filter((email) => users.get(email) === "active")
     const result = diffLegacy(legacy.emails, current, users)
     console.log(`アプリ: ${appId}（DB: ${file}）`)
     console.log(`旧リスト: ${result.legacy}件（読めなかった要素 ${legacy.invalid}件）`)

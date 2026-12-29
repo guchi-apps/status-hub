@@ -1,9 +1,17 @@
 import { NextResponse } from "next/server"
 
 import { AccessEnvironmentMismatchError } from "@/lib/access/db"
-import { AccessError } from "@/lib/access/policy"
+import { AccessError, type AccessErrorCode } from "@/lib/access/policy"
 import { rejectCrossSiteRequest } from "@/lib/csrf"
 import { requireAdminForApi, type Session } from "@/lib/session"
+
+const ERROR_STATUS: Record<AccessErrorCode, number> = {
+    invalid: 400,
+    forbidden: 403,
+    not_found: 404,
+    last_admin: 409,
+    last_owner: 409,
+}
 
 /**
  * 管理用の更新APIルートの共通処理（#489）。管理者のセッション → CSRF → 本文の読み取りの順に確かめ、
@@ -35,7 +43,7 @@ export async function handleAdminWrite(
         return NextResponse.json({ ok: true, ...(result as object | undefined) })
     } catch (error) {
         if (error instanceof AccessError) {
-            const status = error.code === "not_found" ? 404 : error.code === "last_admin" ? 409 : 400
+            const status = ERROR_STATUS[error.code]
             return NextResponse.json({ error: error.message, code: error.code }, { status })
         }
         if (error instanceof AccessEnvironmentMismatchError) {
