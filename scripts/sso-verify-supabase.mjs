@@ -5,23 +5,83 @@
  * 管理用キーで作った引換値から、既存ユーザーのセッションを作れること・`user.id` が変わらないこと・
  * `session_id` を控えられることを1項目ずつ判定する。**鍵・トークン・メールは出力しない。**
  *
- * 必要な環境変数:
- *   SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY / SUPABASE_SECRET_KEY（開発用プロジェクトのもの）
+ * 値は環境変数で渡すか、無ければ端末で1つずつ聞く（開発用プロジェクトのもの）:
+ *   SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY / SUPABASE_SECRET_KEY
  *   SUPABASE_TEST_USER_ID（Googleでログインしたことのある既存ユーザーのID）
  *
  * このユーザーのログイン済みセッションには触れず、ここで作ったセッションだけを破棄する。
  */
+import { createInterface } from "node:readline"
+import { Writable } from "node:stream"
+
 import { createClient } from "@supabase/supabase-js"
 
-const NAMES = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY", "SUPABASE_TEST_USER_ID"]
-const missing = NAMES.filter((name) => !process.env[name])
-if (missing.length > 0) {
-    console.error(`環境変数がありません: ${missing.join(", ")}`)
-    process.exit(2)
+const PROMPTS = [
+    ["SUPABASE_URL", "Project URL: ", false],
+    ["SUPABASE_PUBLISHABLE_KEY", "publishable key: ", false],
+    ["SUPABASE_SECRET_KEY", "secret key（入力は表示されません）: ", true],
+    ["SUPABASE_TEST_USER_ID", "user id: ", false],
+]
+
+async function readValues() {
+    const missing = PROMPTS.filter(([name]) => !process.env[name]).map(([name]) => name)
+    if (missing.length > 0 && !process.stdin.isTTY) {
+        console.error(`環境変数がありません: ${missing.join(", ")}`)
+        process.exit(2)
+    }
+    let muted = false
+    const output = new Writable({
+        write(chunk, _encoding, done) {
+            if (!muted) process.stdout.write(chunk)
+            done()
+        },
+    })
+    const rl = missing.length > 0 ? createInterface({ input: process.stdin, output, terminal: true }) : null
+    const values = []
+    for (const [name, label, hidden] of PROMPTS) {
+        let value = process.env[name]
+        if (!value) {
+            value = await new Promise((resolve) => {
+                muted = false
+                rl.question(label, resolve)
+                muted = hidden
+            })
+            muted = false
+            if (hidden) process.stdout.write("\n")
+        }
+        values.push(value.trim())
+    }
+    rl?.close()
+    return values
 }
-const [rawUrl, publishableKey, secretKey, userId] = NAMES.map((name) => process.env[name].trim())
+
+/** 鍵の種類だけを返す。値は出さない */
+function keyKind(key) {
+    if (key.startsWith("sb_secret_")) return /^[\x21-\x7e]+$/.test(key) ? "secret" : "伏せ字などが混じったsecret"
+    if (key.startsWith("sb_publishable_")) return "publishable"
+    if (key.startsWith("eyJ")) {
+        try {
+            const role = JSON.parse(Buffer.from(key.split(".")[1], "base64url").toString("utf8")).role
+            return role === "service_role" ? "secret" : `旧形式の${role}`
+        } catch {
+            return "壊れた旧形式の鍵"
+        }
+    }
+    return "鍵の形ではない値"
+}
+
+const [rawUrl, publishableKey, secretKey, userId] = await readValues()
 // ダッシュボードの「RESTのURL」（末尾が /rest/v1/）を貼っても動くように、ホストまでにそろえる
 const url = new URL(rawUrl).origin
+
+if (keyKind(secretKey) !== "secret") {
+    console.error(`NG  secret key の欄に入ったのは「${keyKind(secretKey)}」です。Secret keys の鍵をコピーボタンで取ってください`)
+    process.exit(1)
+}
+if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(userId)) {
+    console.error("NG  user id の形が違います。Authentication → Users の UID をコピーしてください")
+    process.exit(1)
+}
 
 const options = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
 const admin = createClient(url, secretKey, options)
