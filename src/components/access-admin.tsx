@@ -8,6 +8,7 @@ import { Panel } from "@/components/panel"
 import { StatusBadge, type StatusTone } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import type { AccessState } from "@/lib/access/state"
+import { findRegisteredUser, ownerChange } from "@/lib/access/user-form"
 import { CSRF_HEADERS } from "@/lib/csrf-headers"
 import { cn } from "@/lib/utils"
 
@@ -319,6 +320,7 @@ export function AccessAdmin({ currentEmail, initial }: { currentEmail: string; i
             {state && userDialog && (
                 <UserDialog
                     apps={state.apps}
+                    users={state.users}
                     user={userDialog === "new" ? null : userDialog}
                     actorIsOwner={isOwner}
                     isSelf={userDialog !== "new" && userDialog.email === currentEmail}
@@ -413,7 +415,7 @@ function ErrorLine({ message }: { message: string | null }) {
     ) : null
 }
 
-function UserDialog({ apps, user, isSelf, actorIsOwner, onClose, onSaved }: { apps: AppState[]; user: UserState | null; isSelf: boolean; actorIsOwner: boolean; onClose: () => void; onSaved: () => void }) {
+function UserDialog({ apps, users, user, isSelf, actorIsOwner, onClose, onSaved }: { apps: AppState[]; users: UserState[]; user: UserState | null; isSelf: boolean; actorIsOwner: boolean; onClose: () => void; onSaved: () => void }) {
     const emailId = useId()
     const [email, setEmail] = useState(user?.email ?? "")
     const [status, setStatus] = useState<"active" | "revoked">(user?.status ?? "active")
@@ -423,6 +425,8 @@ function UserDialog({ apps, user, isSelf, actorIsOwner, onClose, onSaved }: { ap
     const [error, setError] = useState<string | null>(null)
     // オーナーの変更はオーナーだけができる（サーバー側でも403で拒否する）
     const locked = (user?.owner ?? false) && !actorIsOwner
+    // 追加は空の内容で保存するため、登録済みのメールを受け付けると付与やオーナー指定を上書きする（#921）
+    const registered = user === null && findRegisteredUser(users, email) !== undefined
 
     const toggle = (appId: string, permission: string) =>
         setGrants((current) => {
@@ -432,11 +436,11 @@ function UserDialog({ apps, user, isSelf, actorIsOwner, onClose, onSaved }: { ap
         })
 
     const submit = async () => {
-        if (sending) return
+        if (sending || registered) return
         setSending(true)
         setError(null)
         try {
-            await send("PUT", "/api/access/admin/users", { email, status, grants, ...(actorIsOwner ? { owner } : {}) })
+            await send("PUT", "/api/access/admin/users", { email, status, grants, ...ownerChange(user?.owner ?? false, owner) })
             onSaved()
         } catch (e) {
             setError(e instanceof Error ? e.message : "保存に失敗しました")
@@ -452,6 +456,11 @@ function UserDialog({ apps, user, isSelf, actorIsOwner, onClose, onSaved }: { ap
                 </label>
                 <input id={emailId} type="email" value={email} onChange={(event) => setEmail(event.target.value)} disabled={sending || user !== null} required className={INPUT_CLASS} />
             </div>
+            {registered && (
+                <p role="alert" className="text-sm text-destructive">
+                    このメールアドレスは登録済みです。一覧の「編集」から変更してください。
+                </p>
+            )}
             {locked && <p className="text-sm text-muted-foreground">オーナーの変更は、オーナーだけができます。</p>}
             {actorIsOwner && (
                 <label className="flex min-h-8 items-center gap-2 text-sm">
@@ -488,7 +497,7 @@ function UserDialog({ apps, user, isSelf, actorIsOwner, onClose, onSaved }: { ap
             )}
             <p className="text-[11px] text-muted-foreground">最後の管理者は取り消せず、StatusHubの管理者権限も外せません。最後のオーナーも外せません。</p>
             <ErrorLine message={error} />
-            <Footer sending={sending} onClose={onClose} disabled={locked} />
+            <Footer sending={sending} onClose={onClose} disabled={locked || registered} />
         </Dialog>
     )
 }
