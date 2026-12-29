@@ -602,6 +602,7 @@ ChatGPTの5時間枠は対象外（Issueの指定）。
 - **管理用キー（`SUPABASE_SECRET_KEY`）を使うのは `src/lib/sso/directory.ts` だけ。** 値を画面・ログ・応答へ出さない。`generateLink` は先に `user.id` で引いたユーザーのメールだけに使う
 - **本人確認に `user_metadata` を使わない。** StatusHub自身の判定は `src/lib/status-hub-login.ts` の1か所（OAuthのセッションだけ。OTPを許可しない）
 - **戻り先の変更はオーナーだけ**（`setRedirectUris`）。管理者へ開くと、他人のセッションを受け取れる。照合は完全一致
+- **再認証（`max_age`）には対応しない**（#926。Googleが再認証の要求に対応せず、`auth_time` もSupabase経由では受け取れない）。`prompt=login` で実装し直さない。`authTime` を再認証の証拠に使わない
 - コードは検証より先に消す。不正な `app`・`redirect_uri` の要求はどこへもリダイレクトしない
 
 ## iOSアプリ（#760）

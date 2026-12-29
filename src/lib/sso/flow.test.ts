@@ -94,7 +94,7 @@ describe("戻り先", () => {
         assert.equal(parseAuthorizeRequest(db, params({ app: "none" })), null)
     })
 
-    it("state・PKCE の形が違うもの・未対応の max_age は受けない", () => {
+    it("state・PKCE の形が違うもの・対応しない max_age は受けない", () => {
         const { db } = setup()
         assert.equal(parseAuthorizeRequest(db, params({ state: "" })), null)
         assert.equal(parseAuthorizeRequest(db, params({ code_challenge_method: "plain" })), null)
