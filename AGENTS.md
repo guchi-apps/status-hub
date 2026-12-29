@@ -762,8 +762,7 @@ Issue専用ブランチは `develop` から作成し、ブランチ名は **`iss
    （`release-sync/*` のPR）
 
 止まったときは公開画面に理由と選択肢が出る。全体レビューの止めない指摘は「公開後に対応すること」のIssueになる。
-旧方式のcaller（`release-develop-to-main.yml`。バンプPRを挟み、リリースPRを人がマージする）は、公開画面で
-旧方式へ戻したとき用に残してある。版の上げ方を変えるときは両方のcallerを揃える。
+旧方式（バンプPRを挟み、リリースPRを人がマージする）のcaller `release-develop-to-main.yml` は廃止して削除した（#913）。
 
 版上げ時には `npm version` の `version` フックから `scripts/version-changelog.mjs` が走り、
 `src/data/changelog.ts` の先頭へ新バージョンのエントリを差し込む。文面は共有ワークフローが
@@ -788,7 +787,7 @@ Issue専用ブランチは `develop` から作成し、ブランチ名は **`iss
 Node標準モジュールだけで書く。
 
 エージェントはこのフローを自分で起動しない。バージョンを手で書き換える必要もない
-（`package.json` の `version` は版上げワークフロー（旧方式ならバンプPR）だけが更新する）。
+（`package.json` の `version` は版上げワークフローだけが更新する）。
 
 ### 条件を表すラベル（進捗とは別軸）
 
