@@ -593,6 +593,15 @@ ChatGPTの5時間枠は対象外（Issueの指定）。
 - 反映状況は**StatusHub側だけの推定**（アプリが申告する `appliedVersion` の記録）。保存成功を「反映済み」にしない
 - 認可の判定・管理画面・復旧CLIのパスは `claude-review-develop.yml` の `risk-paths` に載せてある。新しいファイルを足したら合わせる
 
+## 共通ログイン（/sso。#916）
+
+仕様とアプリの接続方法は [docs/sso-gateway.md](./docs/sso-gateway.md)。守ること:
+
+- **管理用キー（`SUPABASE_SECRET_KEY`）を使うのは `src/lib/sso/directory.ts` だけ。** 値を画面・ログ・応答へ出さない。`generateLink` は先に `user.id` で引いたユーザーのメールだけに使う
+- **本人確認に `user_metadata` を使わない。** StatusHub自身の判定は `src/lib/status-hub-login.ts` の1か所（OAuthのセッションだけ。OTPを許可しない）
+- **戻り先の変更はオーナーだけ**（`setRedirectUris`）。管理者へ開くと、他人のセッションを受け取れる。照合は完全一致
+- コードは検証より先に消す。不正な `app`・`redirect_uri` の要求はどこへもリダイレクトしない
+
 ## iOSアプリ（#760）
 
 `ios/` は本番を開く SwiftUI + WKWebView の殻で、詳細は [ios/README.md](./ios/README.md)。守ること:

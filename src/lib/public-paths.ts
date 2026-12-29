@@ -1,4 +1,5 @@
 // /auth 配下（callback・signout）は未ログイン状態で叩かれても安全なため素通りさせる。
+// /sso/ は各アプリから来る共通ログインの入口（#916）。未ログインで開く画面で、ルート側が確かめる。
 // /api/claude-usage はScriptableのウィジェットから叩く中継APIで、ログイン画面を通れないため
 // ここでは素通りさせ、ルート側で WIDGET_TOKEN による認証を行う。
 // /api/host-stats はDeskMiniのエージェントがメトリクスをPOSTする受け口で、同じくログイン画面を
@@ -20,6 +21,7 @@
 export const PUBLIC_PATH_PREFIXES = [
   "/login",
   "/auth",
+  "/sso/",
   "/api/claude-usage",
   "/api/host-stats",
   "/api/access/v1",

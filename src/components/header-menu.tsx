@@ -141,6 +141,10 @@ export function HeaderMenu({
                             ログアウト
                         </button>
                     </form>
+                    <a href="/sso/logout" className={MENU_ITEM_CLASS}>
+                        <LogOut className="size-3.5 text-muted-foreground" aria-hidden />
+                        全アプリからログアウト
+                    </a>
                 </div>
             </div>
         </div>

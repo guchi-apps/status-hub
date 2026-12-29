@@ -1,5 +1,5 @@
 import { ADMIN_PERMISSION, getAccessDb, STATUS_HUB_APP_ID } from "@/lib/access/db"
-import { DECISION_TTL_SECONDS, decideAccess, MAX_STALE_SECONDS } from "@/lib/access/policy"
+import { DECISION_TTL_SECONDS, decideAccess, getLogoutCutoff, MAX_STALE_SECONDS } from "@/lib/access/policy"
 
 /**
  * StatusHub自身のログイン判定（#489）。`ALLOWED_EMAILS` の代わりに共通アクセス設定のDBを読む。
@@ -15,6 +15,8 @@ export type StatusHubAccess = {
     allowed: boolean
     isAdmin: boolean
     permissions: string[]
+    /** 全アプリからログアウトした時刻（秒）。これ以前に認証したセッションは通さない（#916） */
+    invalidBefore?: number | null
 }
 
 const DENIED: StatusHubAccess = { allowed: false, isAdmin: false, permissions: [] }
@@ -59,9 +61,15 @@ export function createAccessResolver(options: {
 }
 
 function loadFromDb(email: string): StatusHubAccess {
-    const decision = decideAccess(getAccessDb(), STATUS_HUB_APP_ID, email)
+    const db = getAccessDb()
+    const decision = decideAccess(db, STATUS_HUB_APP_ID, email)
     if (!decision.allowed) return DENIED
-    return { allowed: true, isAdmin: decision.permissions.includes(ADMIN_PERMISSION), permissions: decision.permissions }
+    return {
+        allowed: true,
+        isAdmin: decision.permissions.includes(ADMIN_PERMISSION),
+        permissions: decision.permissions,
+        invalidBefore: getLogoutCutoff(db, email),
+    }
 }
 
 // Next.js はルートごとにモジュールを別々に読み込むことがあるため、globalThis へ1つだけ置く

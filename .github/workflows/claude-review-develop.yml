@@ -74,6 +74,7 @@ jobs:
         # src/lib/session.ts とルート側だけが担う
         ^src/(proxy\.ts$|lib/(supabase/|allowed-emails\.ts$|session\.ts$|public-paths\.ts$)) :: 認証・セッション・許可ユーザー判定の変更 (src/proxy.ts, src/lib/supabase/**, src/lib/allowed-emails.ts, src/lib/session.ts, src/lib/public-paths.ts)
         ^src/(lib/access/|app/admin/|types/node-sqlite\.d\.ts$)|^scripts/access-(recover|migrate|migration-core)\.mjs$ :: 共通アクセス設定（認可の判定・管理画面・復旧CLI・移行CLI）の変更 (src/lib/access/**, src/app/admin/**, scripts/access-recover.mjs, scripts/access-migrate.mjs, scripts/access-migration-core.mjs)
+        ^src/(lib/sso/|app/sso/|lib/status-hub-login\.ts$)|^scripts/sso-verify-supabase\.mjs$ :: 共通ログイン（コードの発行・交換・本人確認）の変更 (src/lib/sso/**, src/app/sso/**, src/lib/status-hub-login.ts。#916)
         ^src/lib/native-auth/|^ios/StatusHub/(NativeAuth|WebViewModel|AppConfig)\.swift$ :: iOSアプリのログイン引き継ぎの変更 (src/lib/native-auth/**, ios/StatusHub/NativeAuth.swift・WebViewModel.swift・AppConfig.swift。#760)
         ^src/lib/widget-(token|bridge)\.ts$|^ios/(Shared/WidgetSession|StatusHub/WidgetBridge)\.swift$|^ios/Config/ :: iOSウィジェット用トークンの発行・保管・Keychain共有の変更 (src/lib/widget-token.ts, ios/Shared/WidgetSession.swift, ios/StatusHub/WidgetBridge.swift, ios/Config/**。#778)
         ^src/app/api/ :: APIルートの変更 (src/app/api/**。proxyの認証対象外で、ルート側で認証する)

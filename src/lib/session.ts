@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 
 import { createClient } from "@/lib/supabase/server";
-import { getStatusHubAccess } from "@/lib/access/status-hub";
+import { checkStatusHubLogin } from "@/lib/status-hub-login";
 import { readOpsApiToken } from "@/lib/ops-api-token";
 
 export type Session = {
@@ -24,19 +24,13 @@ export type Session = {
  * 独自DBでのセッション永続化・8時間絶対タイムアウト・reauthは実装せず、
  * Supabase自身が管理するJWTセッション + 共通アクセス設定（src/lib/access/）の判定のみで完結させる。
  * 判定は取り消しがログイン済みの利用者にも効くよう、リクエストのたびに行う（短いキャッシュ付き）。
- * 検証済みでないメールは許可しない。
+ * 本人確認の条件は src/lib/status-hub-login.ts（#916）。
  */
 export async function getSession(): Promise<Session | null> {
   const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  const claims = data?.claims;
-
-  if (!claims?.email) return null;
-  // Googleログインでは email_verified: true が付く。明示的に false のものだけを拒否する
-  if (claims.user_metadata?.email_verified === false) return null;
-
-  const access = getStatusHubAccess(claims.email);
-  if (!access.allowed) return null;
+  const login = await checkStatusHubLogin(supabase);
+  if (!login) return null;
+  const { claims, access } = login;
 
   const name =
     (claims.user_metadata?.full_name as string | undefined) ??
@@ -47,7 +41,7 @@ export async function getSession(): Promise<Session | null> {
   return {
     isAdmin: access.isAdmin,
     user: {
-      email: claims.email,
+      email: login.email,
       name,
       image,
     },
