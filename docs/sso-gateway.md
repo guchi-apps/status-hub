@@ -51,7 +51,7 @@ StatusHubを共通ログインの入口にし、同じブラウザで一度Googl
 ## アプリの接続方法
 
 1. StatusHubの管理画面（`/admin/access` → アプリ）で、アプリを登録し、トークンを発行し、**戻り先**を登録する（戻り先の変更はオーナーだけ。完全一致で、`?`・`#`・`*` は使えない。新しいアプリは[登録API](./access-control.md)でまとめて登録できる）
-2. 未ログインの利用者を `GET /sso/authorize?app=<ID>&redirect_uri=<戻り先>&state=<乱数>&code_challenge=<S256>&code_challenge_method=S256` へ送る。`max_age` は未対応で、付けた要求は断る
+2. 未ログインの利用者を `GET /sso/authorize?app=<ID>&redirect_uri=<戻り先>&state=<乱数>&code_challenge=<S256>&code_challenge_method=S256` へ送る。`max_age` は対応せず、付けた要求は断る（下の「再認証に対応しない理由」）
 3. 戻り先で `state` を確かめ、**サーバーから** `POST /api/access/v1/sso/exchange`（`Authorization: Bearer <アプリ別トークン>`、本文 `{ code, redirectUri, codeVerifier }`）を呼ぶ
 4. 応答 `{ tokenHash, type: "email", userId, email, permissions, authTime, sessionsInvalidBefore }` の `tokenHash` でセッションを作り、下の「アプリがセッションを認める根拠」を満たす
 5. 判定APIの `decision.sessionsInvalidBefore`（秒。null は対象なし）以前に作ったセッションは破棄する
@@ -78,11 +78,24 @@ StatusHubを共通ログインの入口にし、同じブラウザで一度Googl
 | --- | --- |
 | コード | 60秒・1回限り。アプリ・戻り先・`code_challenge` に結び付け、検証より先に消す |
 | 共通ログインのセッション | 30日。サーバー側に保存し（ハッシュだけ）、Cookieは `__Host-`・`Secure`・`HttpOnly`・`SameSite=Lax` |
-| 重要操作の再認証 | 共通ログインでは未対応（#926 で検討する） |
+| 重要操作の再認証 | 共通ログインでは対応しない（#926。下の「再認証に対応しない理由」） |
 | アプリのログアウト | そのアプリだけ（`signOut({ scope: "local" })`）。直後に自動で再ログインさせず、ログイン画面で止める |
 | 全アプリからログアウト | 共通ログインを消し、判定APIで「この時刻より前のセッションは無効」と各アプリへ伝える |
 
-操作のたびに本人の入力が要るアプリは、独自の確認を残す。
+### 再認証に対応しない理由
+
+重要操作の前に本人の入力が要るアプリは、独自の確認を持つ。共通ログインの `max_age` では代わりにならない（#926。2026-12-29に公式文書とSupabase Authのソースで確認。実機では試していない）。
+
+- **Googleは再認証の要求に対応していない**（[Security bundle](https://developers.google.com/identity/siwg/security-bundle) に「Google does not support Google Account reauth requests」とある）。`prompt` の値は `none`・`consent`・`select_account` だけで、`login` は載っていない。送って画面が出たとしても保証が無い
+- **Googleの `auth_time` は、いまの構成では受け取れない。** Supabase AuthはGoogleのIDトークンをアプリへ返さず、本人情報（`identity_data`）にも `auth_time` を残さない
+- Googleへ直接つないで `auth_time` を受け取る場合も、アプリの審査とGoogle側の設定（Session age claims）が要る。値はそのブラウザで最後にGoogleへログインした時刻なので、古いと分かっても再入力はさせられない
+
+交換の応答の `authTime` は、共通ログインのために**Googleへの移動を始めた時刻**で、「全アプリからログアウト」との比較に使う。Googleが操作なしで戻した場合も新しくなるため、**本人が入力し直した証拠として使わない**。
+
+共通の再認証が必要になったら、StatusHub自身がパスキーなどで本人を確かめる方式を別Issueで検討する。そのときは次を守る。
+
+- 再認証の時刻は `authTime` と別の値で持つ（`authTime` を進めると、ログアウト前に始めた認証を見分けられなくなる）
+- 再認証の時刻は本人確認が**終わった時刻**にし、`max_age` はコードの発行時と交換時の両方で確かめる
 
 ## 失効が効くまでの時間
 

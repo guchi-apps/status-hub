@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic"
 /**
  * 共通ログインの入口（#916）。`app`・`redirect_uri`・`state`・`code_challenge`・
  * `code_challenge_method=S256` を受ける。共通ログインがあれば操作なしでコードを持たせて戻し、
- * 無ければGoogleログインを始める。`max_age` は未対応で、指定されたら断る。
+ * 無ければGoogleログインを始める。`max_age` には対応せず、指定されたら断る（#926）。
  */
 export async function GET(request: NextRequest) {
     try {

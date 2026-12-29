@@ -38,7 +38,8 @@ export function parseAuthorizeRequest(db: Db, params: URLSearchParams): Authoriz
 
     if (params.get("code_challenge_method") !== "S256" || !isValidChallenge(codeChallenge)) return null
     if (state === "" || state.length > 512) return null
-    // 再認証の指定は未対応。黙って無視すると、接続先が「再認証した」と思い込むため断る
+    // 再認証はGoogleが対応しておらず確かめられない（#926。docs/sso-gateway.md）。
+    // 黙って無視すると、接続先が「再認証した」と思い込むため断る
     if (params.has("max_age")) return null
     if (!isRegistered(db, appId, redirectUri)) return null
     return { appId, redirectUri, state, codeChallenge }
@@ -87,7 +88,7 @@ export type Exchanged = {
     userId: string
     email: string
     permissions: string[]
-    /** 共通ログインでGoogle認証した時刻（秒） */
+    /** 共通ログインのGoogle認証を始めた時刻（秒）。操作なしで戻った場合も含むため、再認証の証拠にはならない */
     authTime: number
 }
 
