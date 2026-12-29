@@ -52,7 +52,12 @@ export async function GET(request: NextRequest) {
         const supabase = await createSsoAuthClient()
         const { data, error } = await supabase.auth.signInWithOAuth({
             provider: "google",
-            options: { redirectTo: `${origin}/sso/callback`, skipBrowserRedirect: true },
+            options: {
+                redirectTo: `${origin}/sso/callback`,
+                skipBrowserRedirect: true,
+                // max_age の再認証では、Googleの既存セッションで操作なしに戻らないよう再認証を求める
+                ...(authorize.maxAge !== null ? { queryParams: { prompt: "login" } } : {}),
+            },
         })
         if (error || !data.url) return unavailablePage()
 
