@@ -114,11 +114,16 @@ export async function exchangeCode(deps: SsoDeps, appId: string, input: Exchange
     const token = await directory.createExchangeToken(code.email)
     if (token.userId !== code.userId) return null
 
+    // 引換値の作成を待つ間に許可やログアウトが変わりうるので、返す直前に確かめ直す
+    if (!isRegistered(db, appId, code.redirectUri)) return null
+    const latest = decideAccess(db, appId, code.email)
+    if (!latest.allowed || isLoggedOut(db, code)) return null
+
     return {
         tokenHash: token.tokenHash,
         userId: code.userId,
         email: code.email,
-        permissions: decision.permissions,
+        permissions: latest.permissions,
         authTime: Math.floor(code.authTime / 1000),
     }
 }

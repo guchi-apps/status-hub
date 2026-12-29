@@ -41,13 +41,14 @@ function setup(user: AuthUser | null = member()) {
     setRedirectUris(db, OWNER, "app-a", [REDIRECT], new Date(NOW))
     upsertUser(db, OWNER, { email: MEMBER, grants: { "app-a": ["viewer"] } }, new Date(NOW))
 
-    const state = { user, down: false, tokenUserId: "user-1", now: NOW }
+    const state = { user, down: false, tokenUserId: "user-1", now: NOW, onCreateToken: null as null | (() => void) }
     const directory: Directory = {
         async getUser() {
             if (state.down) throw new Error("unavailable")
             return state.user
         },
         async createExchangeToken() {
+            state.onCreateToken?.()
             return { tokenHash: "hash-1", userId: state.tokenUserId }
         },
     }
@@ -251,5 +252,16 @@ describe("全アプリからのログアウト", () => {
         const session = createSsoSession(env.db, login, NOW)
         assert.ok(findSsoSession(env.db, session, NOW + SESSION_TTL_MS - 1))
         assert.equal(findSsoSession(env.db, session, NOW + SESSION_TTL_MS), null)
+    })
+})
+
+describe("引換値の作成中の取り消し", () => {
+    it("作成を待つ間に許可を外されたら引換値を返さない", async () => {
+        const env = setup()
+        const code = await issue(env)
+        env.state.onCreateToken = () => {
+            upsertUser(env.db, OWNER, { email: MEMBER, grants: {} }, new Date(NOW))
+        }
+        assert.equal(await exchangeCode(env.deps, "app-a", input(code)), null)
     })
 })
