@@ -586,6 +586,8 @@ ChatGPTの5時間枠は対象外（Issueの指定）。
   共通ログイン（SSO）の仕様は [docs/sso-gateway.md](./docs/sso-gateway.md)。コードの発行条件とアプリがセッションを認める根拠を緩めない
 - **`ACCESS_ENVIRONMENT` は `deploy.yml` の `Send environment variables` の `printf '%s\n' "ACCESS_ENVIRONMENT=production"` 1行で渡す**（秘密ではなく、env ブロックは
   `generate-workflow-env-block.sh` の生成物のため触らない）。DBの記録と食い違えば全拒否。直すのは `scripts/access-recover.mjs set-environment`
+- **登録API（#917。`registration.ts`）は新規登録と失敗した登録の再開だけ。** 専用の `ACCESS_REGISTRATION_TOKEN` で受け、戻り先は `https://*.gucchii.com` に限る
+  （緩めると資格情報の持ち主が利用者のセッションを受け取れる）。平文トークンは応答に含めない。管理画面で定義・戻り先・トークンを触る処理を足したら `dropRegistration` を通す
 - **`node:sqlite` の型は `src/types/node-sqlite.d.ts` に手書き**（`@types/node` は v20 で型が無い。依存は上げていない）。使うメソッドを増やすときはここへ足す。
   CI・デプロイのNodeは22.23.1（`.nvmrc`）。`node:sqlite` はフラグ無しで動くがExperimentalWarningが出る
 - **`/api/access/v1` だけが `src/proxy.ts` の認証対象外**（アプリ別トークンをルート側で照合）。`/api/access/admin/*` は管理者のセッション

@@ -90,6 +90,11 @@ CREATE TABLE IF NOT EXISTS global_logouts (
     email TEXT PRIMARY KEY,
     at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS app_registrations (
+    app_id TEXT PRIMARY KEY REFERENCES apps(id),
+    fingerprint TEXT NOT NULL,
+    completed_at TEXT
+);
 CREATE TABLE IF NOT EXISTS audit (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     at TEXT NOT NULL,

@@ -40,6 +40,8 @@ const ACTION_LABEL: Record<string, string> = {
     "app.create": "アプリを登録",
     "app.update": "アプリの定義を変更",
     "app.redirects": "戻り先を変更",
+    "app.register": "APIでアプリの登録を完了",
+    "app.register_failed": "APIでのアプリ登録に失敗",
     "user.logout_all": "全アプリからログアウト",
     "token.issue": "トークンを発行",
     "token.reissue": "トークンを再発行",
