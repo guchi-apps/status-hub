@@ -33,6 +33,8 @@ const ACTION_LABEL: Record<string, string> = {
     "user.update": "権限を変更",
     "user.revoke": "ユーザーを取り消し",
     "user.restore": "取り消しを解除",
+    "user.recover-admin": "復旧CLIで管理者に指定",
+    "user.recover-owner": "復旧CLIでオーナーに指定",
     "user.import": "既存の許可から取り込み",
     "app.create": "アプリを登録",
     "app.update": "アプリの定義を変更",
@@ -111,6 +113,7 @@ export function AccessAdmin({ currentEmail, initial }: { currentEmail: string; i
         return () => window.clearInterval(timer)
     }, [load])
 
+    const isOwner = state?.users.some((user) => user.email === currentEmail.toLowerCase() && user.owner) ?? false
     const appName = (id: string) => state?.apps.find((app) => app.id === id)?.name ?? id
 
     return (
@@ -171,12 +174,15 @@ export function AccessAdmin({ currentEmail, initial }: { currentEmail: string; i
                                 <div className="min-w-0 flex-1 basis-56">
                                     <div className="flex flex-wrap items-center gap-1.5">
                                         <span className="text-sm font-bold [overflow-wrap:anywhere]">{user.email}</span>
-                                        {user.grants[STATUS_HUB]?.includes("admin") && <StatusBadge tone="ok">管理者</StatusBadge>}
+                                        {user.owner && <StatusBadge tone="info">オーナー</StatusBadge>}
+                                        {(user.owner || user.grants[STATUS_HUB]?.includes("admin")) && <StatusBadge tone="ok">管理者</StatusBadge>}
                                         {user.status === "revoked" && <StatusBadge tone="danger">取り消し済み</StatusBadge>}
                                         {user.email === currentEmail && <StatusBadge tone="neutral">自分</StatusBadge>}
                                     </div>
                                     <div className="mt-1 flex flex-wrap gap-1">
-                                        {Object.entries(user.grants).length === 0 ? (
+                                        {user.owner ? (
+                                            <span className="rounded border border-border px-1.5 text-[11px]">登録済みの全アプリ: 全権限</span>
+                                        ) : Object.entries(user.grants).length === 0 ? (
                                             <span className="rounded border border-border px-1.5 text-[11px] text-muted-foreground line-through">
                                                 すべて拒否
                                             </span>
@@ -314,6 +320,7 @@ export function AccessAdmin({ currentEmail, initial }: { currentEmail: string; i
                 <UserDialog
                     apps={state.apps}
                     user={userDialog === "new" ? null : userDialog}
+                    actorIsOwner={isOwner}
                     isSelf={userDialog !== "new" && userDialog.email === currentEmail}
                     onClose={() => setUserDialog(null)}
                     onSaved={() => {
@@ -406,13 +413,16 @@ function ErrorLine({ message }: { message: string | null }) {
     ) : null
 }
 
-function UserDialog({ apps, user, isSelf, onClose, onSaved }: { apps: AppState[]; user: UserState | null; isSelf: boolean; onClose: () => void; onSaved: () => void }) {
+function UserDialog({ apps, user, isSelf, actorIsOwner, onClose, onSaved }: { apps: AppState[]; user: UserState | null; isSelf: boolean; actorIsOwner: boolean; onClose: () => void; onSaved: () => void }) {
     const emailId = useId()
     const [email, setEmail] = useState(user?.email ?? "")
     const [status, setStatus] = useState<"active" | "revoked">(user?.status ?? "active")
     const [grants, setGrants] = useState<Record<string, string[]>>(user?.grants ?? {})
+    const [owner, setOwner] = useState(user?.owner ?? false)
     const [sending, setSending] = useState(false)
     const [error, setError] = useState<string | null>(null)
+    // オーナーの変更はオーナーだけができる（サーバー側でも403で拒否する）
+    const locked = (user?.owner ?? false) && !actorIsOwner
 
     const toggle = (appId: string, permission: string) =>
         setGrants((current) => {
@@ -426,7 +436,7 @@ function UserDialog({ apps, user, isSelf, onClose, onSaved }: { apps: AppState[]
         setSending(true)
         setError(null)
         try {
-            await send("PUT", "/api/access/admin/users", { email, status, grants })
+            await send("PUT", "/api/access/admin/users", { email, status, grants, ...(actorIsOwner ? { owner } : {}) })
             onSaved()
         } catch (e) {
             setError(e instanceof Error ? e.message : "保存に失敗しました")
@@ -442,15 +452,24 @@ function UserDialog({ apps, user, isSelf, onClose, onSaved }: { apps: AppState[]
                 </label>
                 <input id={emailId} type="email" value={email} onChange={(event) => setEmail(event.target.value)} disabled={sending || user !== null} required className={INPUT_CLASS} />
             </div>
+            {locked && <p className="text-sm text-muted-foreground">オーナーの変更は、オーナーだけができます。</p>}
+            {actorIsOwner && (
+                <label className="flex min-h-8 items-center gap-2 text-sm">
+                    <input type="checkbox" checked={owner} onChange={(event) => setOwner(event.target.checked)} disabled={sending} className="size-4" />
+                    オーナーにする（今後登録するアプリも含め、全アプリを全権限で使える）
+                </label>
+            )}
             <fieldset className="space-y-2">
-                <legend className="mb-1 text-xs text-muted-foreground">アプリ別の権限</legend>
+                <legend className="mb-1 text-xs text-muted-foreground">
+                    アプリ別の権限{owner && "（オーナーの間は、選んでいなくても使えます）"}
+                </legend>
                 {apps.map((app) => (
                     <div key={app.id} className="rounded-md border border-border p-2">
                         <div className="mb-1 text-xs font-bold">{app.name}</div>
                         <div className="flex flex-wrap gap-x-4 gap-y-1">
                             {app.permissions.map((permission) => (
                                 <label key={permission} className="flex min-h-8 items-center gap-1.5 text-sm">
-                                    <input type="checkbox" checked={grants[app.id]?.includes(permission) ?? false} onChange={() => toggle(app.id, permission)} disabled={sending} className="size-4" />
+                                    <input type="checkbox" checked={grants[app.id]?.includes(permission) ?? false} onChange={() => toggle(app.id, permission)} disabled={sending || locked} className="size-4" />
                                     {permission}
                                 </label>
                             ))}
@@ -460,16 +479,16 @@ function UserDialog({ apps, user, isSelf, onClose, onSaved }: { apps: AppState[]
             </fieldset>
             {user && (
                 <label className="flex min-h-8 items-center gap-2 text-sm">
-                    <input type="checkbox" checked={status === "revoked"} onChange={(event) => setStatus(event.target.checked ? "revoked" : "active")} disabled={sending} className="size-4" />
+                    <input type="checkbox" checked={status === "revoked"} onChange={(event) => setStatus(event.target.checked ? "revoked" : "active")} disabled={sending || locked} className="size-4" />
                     <span>
                         このユーザーを取り消す（全アプリで拒否）
                         {isSelf && <span className="text-amber-400">。自分自身です</span>}
                     </span>
                 </label>
             )}
-            <p className="text-[11px] text-muted-foreground">最後の管理者は取り消せず、StatusHubの管理者権限も外せません。</p>
+            <p className="text-[11px] text-muted-foreground">最後の管理者は取り消せず、StatusHubの管理者権限も外せません。最後のオーナーも外せません。</p>
             <ErrorLine message={error} />
-            <Footer sending={sending} onClose={onClose} />
+            <Footer sending={sending} onClose={onClose} disabled={locked} />
         </Dialog>
     )
 }

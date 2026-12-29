@@ -13,18 +13,21 @@ StatusHubの共通アクセス設定（[access-control.md](./access-control.md)�
 | --- | --- | --- |
 | StatusHub（status-hub） | 本番検証済み（確認日 2026-10-06） | status-hub#489・#531・#541 |
 | yoteiflow（**代表アプリ**。旧 dayspan） | 本番検証済み（確認日 2026-10-06）。旧 `ALLOWED_GOOGLE_EMAILS` も整理済み | guchi-apps/yoteiflow#941・#984・#1006・#1012 |
-| morrow | 未着手 | guchi-apps/morrow#513 |
-| car-care | 未着手 | guchi-apps/car-care#237 |
-| issue-deck | 未着手 | guchi-apps/issue-deck#4022 |
-| db-console | 未着手 | guchi-apps/db-console#191 |
-| research-desk（work-relay） | 未着手 | guchi-apps/work-relay#281 |
-| aide | 未着手 | guchi-apps/aide#576 |
-| myroom（kurashio） | 未着手 | guchi-apps/kurashio#718 |
-| clip-hive | 未着手 | guchi-apps/clip-hive#184 |
-| asset-manager / meisai-lab | 方針確認中（導入Issueは未起票） | 方針が決まってから起票 |
+| morrow | 移行済み | guchi-apps/morrow#513 |
+| car-care | 移行済み | guchi-apps/car-care#237 |
+| issue-deck | 移行済み | guchi-apps/issue-deck#4022 |
+| db-console | 移行済み | guchi-apps/db-console#191 |
+| research-desk（work-relay） | 移行済み | guchi-apps/work-relay#281 |
+| aide | 移行済み | guchi-apps/aide#576 |
+| myroom（kurashio） | 移行済み | guchi-apps/kurashio#718 |
+| clip-hive | 移行済み | guchi-apps/clip-hive#184 |
+| asset-manager | 移行済み | guchi-apps/asset-manager#1937・#1941 |
+| sekiso | 未着手（アプリ独自の許可リスト） | 共通ログインへの移行と合わせて起票 |
 
+- 2026-12-29 に、各リポジトリの `develop` のコードと導入Issueの完了を確かめて表を直した（#914）。「移行済み」のアプリの本番での許可・取り消しは、このとき確認していない
 - 代表は、構造が標準的で判定箇所が小さく、アーカイブされていない yoteiflow とした。先行導入と検証の結果を、残りのアプリの導入Issueに反映する
-- アーカイブ済み・静的サイト・未実装のアプリは対象外
+- 共通ログイン（SSO）への移行は、別の段階として [sso-gateway.md](./sso-gateway.md) で扱う
+- アーカイブ済み（meisai-lab など）・静的サイト・未実装のアプリは対象外
 - 管理画面「アプリ」タブでは、導入が済んでいないアプリは「未連携」と表示される
 
 **本番検証は status-hub#531・#541（手作業）で追跡した。** 2026-10-06 に次を確認した（#531）。
@@ -32,14 +35,14 @@ StatusHubの共通アクセス設定（[access-control.md](./access-control.md)�
 #531 で未確認のまま完了としていた2点も、2026-10-06 に #541 で確認した。
 ログイン済みの利用者のアクセスを管理画面で取り消すと、最大反映時間内に status-hub・yoteiflow で拒否されること、
 取り消していない別アプリ（kurashio）のセッションは維持されること。これで StatusHubとyoteiflowを「本番検証済み」とした。
-「未着手」の各アプリは上の導入Issueで追跡する（status-hub#490は閉じたまま。残作業の追跡先は上の表と各Issue）。
+残作業の追跡先は上の表と各Issue（status-hub#490は閉じたまま）。
 
 ## Epic #488 の完了条件との対応
 
 | 完了条件 | 状況 |
 | --- | --- |
 | 管理基盤（#489）・導入基盤と移行CLI（#490）が完了している | 達成（マージ済み） |
-| StatusHubから追加・変更・取り消しを行い、対象アプリで実際の許可・拒否が変わる | 許可・取り消しとも StatusHub・yoteiflow で本番確認済み（2026-10-06）。他は未導入 |
+| StatusHubから追加・変更・取り消しを行い、対象アプリで実際の許可・拒否が変わる | 許可・取り消しとも StatusHub・yoteiflow で本番確認済み（2026-10-06）。ほかの移行済みアプリの本番確認は、この文書では未確認 |
 | ログイン済み利用者にも最大反映時間内で取り消しが効く | 本番確認済み（2026-10-06・#541）。取り消しは最大反映時間内に効き、取り消していない別アプリのセッションは失効しない |
 | 権限のない利用者・未登録利用者・設定取得失敗・復旧手順の検証 | 自動テストで検証済み。本番では復旧CLIが通常経路と独立して動くことを確認済み（2026-10-06）。それ以外は未確認 |
 | 対象一覧・移行結果・残作業・運用手順の記録と本番反映の確認 | 一覧・手順はこの文書。本番反映（「反映済み」・最終確認5分以内）は確認済み（2026-10-06） |

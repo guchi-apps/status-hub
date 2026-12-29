@@ -175,4 +175,18 @@ describe("移行CLI（access-migrate.mjs）", () => {
             cleanup()
         }
     })
+
+    it("diff は有効なオーナーを、個別付与が無くても使える人に数える", () => {
+        const { db, run, cleanup } = setup()
+        try {
+            upsertUser(db, "test", { email: "boss@example.com" }, T0)
+            assert.equal(run("boss@example.com", "diff", "trainroute").status, 2)
+            db.prepare("UPDATE users SET is_owner = 1 WHERE email = ?").run("boss@example.com")
+            assert.equal(run("boss@example.com", "diff", "trainroute").status, 0)
+            db.prepare("UPDATE users SET status = 'revoked' WHERE email = ?").run("boss@example.com")
+            assert.equal(run("boss@example.com", "diff", "trainroute").status, 2)
+        } finally {
+            cleanup()
+        }
+    })
 })

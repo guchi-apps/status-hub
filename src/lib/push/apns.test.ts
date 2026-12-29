@@ -89,7 +89,8 @@ describe("APNsの送信内容", () => {
 /** 平文HTTP/2のスタブ。`respond` が端末トークンごとに返すステータスと理由を決める */
 async function withStub<T>(
     respond: (token: string, count: number) => { status: number; reason?: string },
-    run: (requests: string[]) => Promise<T>
+    run: (requests: string[]) => Promise<T>,
+    onRequest?: (headers: http2.IncomingHttpHeaders) => void
 ): Promise<T> {
     const requests: string[] = []
     const counts = new Map<string, number>()
@@ -97,6 +98,7 @@ async function withStub<T>(
     server.on("stream", (stream, headers) => {
         const token = String(headers[":path"]).split("/").pop() ?? ""
         requests.push(token)
+        onRequest?.(headers)
         const count = (counts.get(token) ?? 0) + 1
         counts.set(token, count)
         stream.resume()
@@ -195,6 +197,24 @@ describe("APNsの宛先への送信（Web Pushと同じ送信口）", () => {
                 )
             }
         ))
+
+    it("保持期限は指定が無ければ1時間、指定があればその秒数にする", () => {
+        const expirations: number[] = []
+        return withStub(
+            () => ({ status: 200 }),
+            async () => {
+                await saveApnsDevice(TOKEN_A, "production", owner)
+                const before = Math.floor(Date.now() / 1000)
+                await sendPushWhere(() => true, message)
+                await sendPushWhere(() => true, { ...message, ttlSeconds: 86_400 })
+                const after = Math.floor(Date.now() / 1000)
+                for (const [index, ttl] of [3_600, 86_400].entries()) {
+                    assert.ok(expirations[index] >= before + ttl && expirations[index] <= after + ttl)
+                }
+            },
+            (headers) => expirations.push(Number(headers["apns-expiration"]))
+        )
+    })
 
     it("登録し直しで端末の設定を引き継ぎ、1台だけへ送れる", () =>
         withStub(

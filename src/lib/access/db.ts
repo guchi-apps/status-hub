@@ -55,7 +55,8 @@ CREATE TABLE IF NOT EXISTS users (
     email TEXT PRIMARY KEY,
     status TEXT NOT NULL CHECK (status IN ('active', 'revoked')),
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    is_owner INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS grants (
     email TEXT NOT NULL REFERENCES users(email),
@@ -124,6 +125,7 @@ export function openAccessDb(file: string, options: OpenOptions): Db {
             if (stored.value !== options.environment) {
                 throw new AccessEnvironmentMismatchError(options.environment, String(stored.value))
             }
+            ensureOwnerColumn(db)
             return db
         }
 
@@ -131,6 +133,24 @@ export function openAccessDb(file: string, options: OpenOptions): Db {
         return db
     } catch (error) {
         db.close()
+        throw error
+    }
+}
+
+/**
+ * オーナーの列（#914）が無い既存のDBへ足す。既存のユーザーは全員「オーナーではない」になるので、
+ * 指定するまで判定結果は変わらない。復旧CLIにも同じ処理がある（`src/` を読めないため）。
+ */
+function ensureOwnerColumn(db: Db) {
+    const hasColumn = () => db.prepare("PRAGMA table_info(users)").all().some((column) => column.name === "is_owner")
+    if (hasColumn()) return
+    db.exec("BEGIN IMMEDIATE")
+    try {
+        // ロックを待つ間に、別の接続（復旧CLI）が足していることがある
+        if (!hasColumn()) db.exec("ALTER TABLE users ADD COLUMN is_owner INTEGER NOT NULL DEFAULT 0")
+        db.exec("COMMIT")
+    } catch (error) {
+        db.exec("ROLLBACK")
         throw error
     }
 }

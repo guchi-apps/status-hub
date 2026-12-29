@@ -30,6 +30,8 @@ export type UserStatus = "active" | "revoked"
 export type UserRecord = {
     email: string
     status: UserStatus
+    /** オーナー（#914）。有効な間は、個別の付与が無くても登録済みの全アプリを全権限で使える */
+    owner: boolean
     grants: Grants
     createdAt: string
     updatedAt: string
@@ -67,7 +69,7 @@ export type LoginEventRecord = {
 /** ログイン履歴に残す件数。超えた古い分は消す（接続元IPは個人情報のため貯め続けない） */
 export const LOGIN_EVENT_LIMIT = 200
 
-export type AccessErrorCode = "invalid" | "not_found" | "last_admin"
+export type AccessErrorCode = "invalid" | "not_found" | "forbidden" | "last_admin" | "last_owner"
 
 export class AccessError extends Error {
     readonly code: AccessErrorCode
@@ -175,6 +177,7 @@ export function getUser(db: Db, email: string): UserRecord | null {
     return {
         email: String(row.email),
         status: row.status === "revoked" ? "revoked" : "active",
+        owner: Number(row.is_owner) === 1,
         grants: readGrants(db, String(row.email)),
         createdAt: String(row.created_at),
         updatedAt: String(row.updated_at),
@@ -255,7 +258,8 @@ export type Decision =
 
 /**
  * メールアドレスがそのアプリを使えるかを返す。未登録・取り消し済み・そのアプリへの付与が無い
- * ときはすべて拒否。呼び出し側は、メールが検証済みのものであることを先に確かめておくこと。
+ * ときはすべて拒否。有効なオーナーだけは付与を見ず、そのアプリが対応する全権限で許可する（#914）。
+ * 呼び出し側は、メールが検証済みのものであることを先に確かめておくこと。
  */
 export function decideAccess(db: Db, appId: string, rawEmail: string): Decision {
     const app = getApp(db, appId)
@@ -266,7 +270,7 @@ export function decideAccess(db: Db, appId: string, rawEmail: string): Decision 
     if (!user) return { allowed: false, reason: "unknown_user", version: app.version }
     if (user.status !== "active") return { allowed: false, reason: "revoked", version: app.version }
 
-    const permissions = user.grants[appId] ?? []
+    const permissions = user.owner ? app.permissions : (user.grants[appId] ?? [])
     if (permissions.length === 0) return { allowed: false, reason: "no_grant", version: app.version }
     return { allowed: true, permissions, version: app.version }
 }
@@ -276,8 +280,8 @@ export function decideAccess(db: Db, appId: string, rawEmail: string): Decision 
 function activeAdminCount(db: Db): number {
     const row = db
         .prepare(
-            `SELECT COUNT(*) AS n FROM users u JOIN grants g ON g.email = u.email
-             WHERE u.status = 'active' AND g.app_id = ? AND g.permissions LIKE ?`
+            `SELECT COUNT(*) AS n FROM users u LEFT JOIN grants g ON g.email = u.email AND g.app_id = ?
+             WHERE u.status = 'active' AND (u.is_owner = 1 OR g.permissions LIKE ?)`
         )
         .get(STATUS_HUB_APP_ID, `%"${ADMIN_PERMISSION}"%`)
     return Number(row?.n ?? 0)
@@ -289,15 +293,37 @@ function assertAdminRemains(db: Db) {
     }
 }
 
+function activeOwnerCount(db: Db): number {
+    return Number(db.prepare("SELECT COUNT(*) AS n FROM users WHERE status = 'active' AND is_owner = 1").get()?.n ?? 0)
+}
+
+/** 操作者が有効なオーナーか。セッションの値ではなく、更新の時点のDBで確かめる */
+function isActiveOwner(db: Db, actor: string): boolean {
+    const email = normalizeEmail(actor)
+    const user = email ? getUser(db, email) : null
+    return user !== null && user.status === "active" && user.owner
+}
+
+function auditState(status: UserStatus, grants: Grants, owner: boolean) {
+    return { status, grants, ...(owner ? { owner: true } : {}) }
+}
+
 export type UserInput = {
     email: string
     /** 省略すると、新規は `active`、既存は変更しない */
     status?: UserStatus
     /** 省略すると付与は変更しない。渡すと、そのアプリ別の権限へ丸ごと置き換える */
     grants?: Grants
+    /** 省略すると変更しない。指定・解除できるのは有効なオーナーだけ（最初の1人は復旧CLIで作る） */
+    owner?: boolean
 }
 
-/** ユーザーを追加・変更・取り消しする。変化が無ければ何も書かない（`changed: false`） */
+/**
+ * ユーザーを追加・変更・取り消しする。変化が無ければ何も書かない（`changed: false`）。
+ *
+ * オーナーの指定・解除と、オーナー本人の行の変更（取り消し・復活・付与）は、オーナーだけができる。
+ * 取り消しだけを管理者へ許すと、指定を外せない管理者でもオーナーを締め出せてしまうため。
+ */
 export function upsertUser(db: Db, actor: string, input: UserInput, now: Date): { user: UserRecord; changed: boolean } {
     const email = normalizeEmail(input.email)
     if (!email) throw new AccessError("invalid", "メールアドレスの形式が正しくありません")
@@ -324,22 +350,33 @@ export function upsertUser(db: Db, actor: string, input: UserInput, now: Date): 
             }
         }
 
-        const beforeState = before ? { status: before.status, grants: before.grants } : null
-        const afterState = { status: nextStatus, grants: nextGrants }
+        const nextOwner = input.owner ?? before?.owner ?? false
+        const beforeState = before ? auditState(before.status, before.grants, before.owner) : null
+        const afterState = auditState(nextStatus, nextGrants, nextOwner)
         if (before && JSON.stringify(beforeState) === JSON.stringify(afterState)) {
             return { user: before, changed: false }
         }
+        if ((before?.owner || nextOwner) && !isActiveOwner(db, actor)) {
+            throw new AccessError("forbidden", "オーナーの指定・解除と、オーナーの変更はオーナーだけができます")
+        }
+        const ownersBefore = activeOwnerCount(db)
 
         const at = now.toISOString()
         if (!before) {
-            db.prepare("INSERT INTO users (email, status, created_at, updated_at) VALUES (?, ?, ?, ?)").run(
+            db.prepare("INSERT INTO users (email, status, created_at, updated_at, is_owner) VALUES (?, ?, ?, ?, ?)").run(
                 email,
                 nextStatus,
                 at,
-                at
+                at,
+                nextOwner ? 1 : 0
             )
         } else {
-            db.prepare("UPDATE users SET status = ?, updated_at = ? WHERE email = ?").run(nextStatus, at, email)
+            db.prepare("UPDATE users SET status = ?, updated_at = ?, is_owner = ? WHERE email = ?").run(
+                nextStatus,
+                at,
+                nextOwner ? 1 : 0,
+                email
+            )
         }
 
         if (input.grants !== undefined) {
@@ -353,6 +390,9 @@ export function upsertUser(db: Db, actor: string, input: UserInput, now: Date): 
             }
         }
 
+        if (ownersBefore > 0 && activeOwnerCount(db) < 1) {
+            throw new AccessError("last_owner", "最後のオーナーは外せません。先に別のオーナーを指定してください")
+        }
         assertAdminRemains(db)
 
         const action = !before
@@ -364,8 +404,13 @@ export function upsertUser(db: Db, actor: string, input: UserInput, now: Date): 
               : "user.update"
         writeAudit(db, now, actor, action, email, beforeState, afterState)
 
-        // 状態の変更はすべてのアプリへ、権限の変更は前後どちらかで付与があったアプリへ影響する
-        bumpApps(db, [...Object.keys(before?.grants ?? {}), ...Object.keys(nextGrants)])
+        // 前後どちらかで使えたアプリへ影響する。オーナーは登録済みの全アプリを使える
+        bumpApps(
+            db,
+            before?.owner || nextOwner
+                ? listApps(db).map((app) => app.id)
+                : [...Object.keys(before?.grants ?? {}), ...Object.keys(nextGrants)]
+        )
 
         return { user: getUser(db, email)!, changed: true }
     })
