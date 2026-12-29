@@ -128,6 +128,122 @@ describe("最後の管理者の保護", () => {
     })
 })
 
+describe("オーナー（#914）", () => {
+    const OWNER = "owner@example.com"
+    const ADMIN = "admin@example.com"
+    const denied = (code: string) => (error: unknown) => error instanceof AccessError && error.code === code
+
+    /** 最初の1人は画面から作れないので、復旧CLIと同じくDBへ直接書く */
+    function withOwner(): Db {
+        const db = freshDb([ADMIN])
+        withApp(db)
+        upsertUser(db, ADMIN, { email: OWNER }, T0)
+        db.prepare("UPDATE users SET is_owner = 1 WHERE email = ?").run(OWNER)
+        return db
+    }
+
+    it("個別付与なしで全アプリを全権限で使え、後から登録したアプリにも入れる", () => {
+        const db = withOwner()
+        const decision = decideAccess(db, "issue-deck", OWNER)
+        assert.deepEqual(decision.allowed && decision.permissions, ["viewer", "editor"])
+        const hub = decideAccess(db, "status-hub", OWNER)
+        assert.ok(hub.allowed && hub.permissions.includes("admin"))
+
+        upsertApp(db, ADMIN, { id: "new-app", name: "new-app", permissions: ["member"] }, T0)
+        assert.equal(decideAccess(db, "new-app", OWNER).allowed, true)
+        // オーナー以外は、新しいアプリへは付与するまで入れない
+        assert.equal(decideAccess(db, "new-app", ADMIN).allowed, false)
+        assert.equal(decideAccess(db, "unknown", OWNER).allowed, false)
+    })
+
+    it("オーナーでない管理者は、指定・解除も、オーナーの取り消し・付与の変更もできない", () => {
+        const db = withOwner()
+        const audits = listAudit(db).length
+        for (const input of [
+            { email: ADMIN, owner: true },
+            { email: "new@example.com", owner: true },
+            { email: OWNER, owner: false },
+            { email: OWNER, status: "revoked" as const },
+            { email: OWNER, grants: { "issue-deck": ["viewer"] } },
+        ]) {
+            assert.throws(() => upsertUser(db, ADMIN, input, T0), denied("forbidden"))
+        }
+        assert.equal(listAudit(db).length, audits)
+        assert.equal(decideAccess(db, "issue-deck", OWNER).allowed, true)
+        assert.equal(decideAccess(db, "issue-deck", ADMIN).allowed, false)
+    })
+
+    it("取り消されたオーナーは拒否され、操作もできず、オーナーだけが戻せる", () => {
+        const db = withOwner()
+        upsertUser(db, OWNER, { email: "second@example.com", owner: true }, T0)
+        upsertUser(db, "second@example.com", { email: OWNER, status: "revoked" }, T0)
+        const decision = decideAccess(db, "issue-deck", OWNER)
+        assert.equal(!decision.allowed && decision.reason, "revoked")
+        assert.throws(() => upsertUser(db, OWNER, { email: ADMIN, owner: true }, T0), denied("forbidden"))
+        assert.throws(() => upsertUser(db, ADMIN, { email: OWNER, status: "active" }, T0), denied("forbidden"))
+    })
+
+    it("最後のオーナーは解除も取り消しもできない", () => {
+        const db = withOwner()
+        assert.throws(() => upsertUser(db, OWNER, { email: OWNER, owner: false }, T0), denied("last_owner"))
+        assert.throws(() => upsertUser(db, OWNER, { email: OWNER, status: "revoked" }, T0), denied("last_owner"))
+        assert.equal(decideAccess(db, "issue-deck", OWNER).allowed, true)
+    })
+
+    it("有効なオーナーを管理者として数える", () => {
+        const db = withOwner()
+        upsertUser(db, OWNER, { email: ADMIN, status: "revoked" }, T0)
+        assert.equal(decideAccess(db, "status-hub", ADMIN).allowed, false)
+    })
+
+    it("指定・解除で全アプリの版が進み、監査に残る", () => {
+        const db = withOwner()
+        const versions = () => ["status-hub", "issue-deck"].map((id) => getApp(db, id)!.version)
+        const before = versions()
+        upsertUser(db, OWNER, { email: ADMIN, owner: true }, T0)
+        assert.deepEqual(versions(), before.map((version) => version + 1))
+        assert.deepEqual(listAudit(db)[0].after, { status: "active", grants: { "status-hub": ["admin"] }, owner: true })
+        upsertUser(db, OWNER, { email: ADMIN, owner: false }, T0)
+        assert.deepEqual(versions(), before.map((version) => version + 2))
+        assert.equal(decideAccess(db, "issue-deck", ADMIN).allowed, false)
+    })
+
+    it("オーナーの列が無い既存のDBは、判定を変えずに開ける。復旧CLIは列が無くても指定できる", () => {
+        const dir = mkdtempSync(path.join(tmpdir(), "access-owner-"))
+        const file = path.join(dir, "access.sqlite")
+        const open = () => openAccessDb(file, { environment: "development", seedAdminEmails: [ADMIN], now: T0 })
+        const dropColumn = () => {
+            const db = open()
+            db.exec("ALTER TABLE users DROP COLUMN is_owner")
+            db.close()
+        }
+        const run = (...args: string[]) =>
+            execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", "scripts/access-recover.mjs", ...args], {
+                env: { ...process.env, ACCESS_DB_PATH: file },
+                encoding: "utf8",
+            })
+        try {
+            dropColumn()
+            assert.match(run("show"), /オーナー（0名）[\s\S]*管理者（1名）/)
+            let db = open()
+            withApp(db)
+            assert.equal(decideAccess(db, "status-hub", ADMIN).allowed, true)
+            assert.equal(decideAccess(db, "issue-deck", ADMIN).allowed, false)
+            db.close()
+
+            dropColumn()
+            run("add-owner", "Owner@Example.com")
+            assert.match(run("show"), /オーナー（1名）[\s\S]*管理者（2名）/)
+            db = open()
+            assert.equal(decideAccess(db, "issue-deck", OWNER).allowed, true)
+            assert.equal(getApp(db, "issue-deck")!.version, 2)
+            db.close()
+        } finally {
+            rmSync(dir, { recursive: true, force: true })
+        }
+    })
+})
+
 describe("版と監査履歴", () => {
     it("影響したアプリの版だけが進み、変化が無い更新は何も書かない", () => {
         const db = freshDb()

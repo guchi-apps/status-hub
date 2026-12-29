@@ -581,6 +581,9 @@ ChatGPTの5時間枠は対象外（Issueの指定）。
 
 - **`ALLOWED_EMAILS` は初回のDB作成時に管理者として取り込むだけ。** 判定へ戻さないこと。判定は `src/lib/access/status-hub.ts`
   （30秒キャッシュ。DBが読めないときは直前の判定を最大5分、一度も読めていなければ拒否）。**読めないことを理由に許可を広げない**
+- **オーナー（#914）は個別付与なしで登録済みの全アプリを全権限で使える。** 指定・解除とオーナーの行の変更は、更新時点のDBで有効なオーナーだけに許す
+  （`policy.ts` の `upsertUser`。管理者へ広げない）。`grants` だけを見て「使える人」「管理者」を数えない（復旧・移行CLIも同じ基準）。
+  共通ログイン（SSO）の仕様は [docs/sso-gateway.md](./docs/sso-gateway.md)。コードの発行条件とアプリがセッションを認める根拠を緩めない
 - **`ACCESS_ENVIRONMENT` は `deploy.yml` の `Send environment variables` の `printf '%s\n' "ACCESS_ENVIRONMENT=production"` 1行で渡す**（秘密ではなく、env ブロックは
   `generate-workflow-env-block.sh` の生成物のため触らない）。DBの記録と食い違えば全拒否。直すのは `scripts/access-recover.mjs set-environment`
 - **`node:sqlite` の型は `src/types/node-sqlite.d.ts` に手書き**（`@types/node` は v20 で型が無い。依存は上げていない）。使うメソッドを増やすときはここへ足す。
