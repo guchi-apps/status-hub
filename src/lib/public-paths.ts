@@ -35,6 +35,7 @@ export const PUBLIC_PATH_PREFIXES = [
   "/api/github-usage",
   "/api/onepassword-usage",
   "/api/cloudflare-usage",
+  "/api/google-usage",
 ];
 
 /** 未ログインでも proxy がログイン画面へ飛ばさずに通すパスか。 */
