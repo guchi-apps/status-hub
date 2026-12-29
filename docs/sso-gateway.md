@@ -51,9 +51,9 @@ StatusHubを共通ログインの入口にし、同じブラウザで一度Googl
 ## アプリの接続方法
 
 1. StatusHubの管理画面（`/admin/access` → アプリ）で、アプリを登録し、トークンを発行し、**戻り先**を登録する（戻り先の変更はオーナーだけ。完全一致で、`?`・`#`・`*` は使えない）
-2. 未ログインの利用者を `GET /sso/authorize?app=<ID>&redirect_uri=<戻り先>&state=<乱数>&code_challenge=<S256>&code_challenge_method=S256` へ送る。重要操作の再認証は `max_age=<秒>` を足す
+2. 未ログインの利用者を `GET /sso/authorize?app=<ID>&redirect_uri=<戻り先>&state=<乱数>&code_challenge=<S256>&code_challenge_method=S256` へ送る。`max_age` は未対応で、付けた要求は断る
 3. 戻り先で `state` を確かめ、**サーバーから** `POST /api/access/v1/sso/exchange`（`Authorization: Bearer <アプリ別トークン>`、本文 `{ code, redirectUri, codeVerifier }`）を呼ぶ
-4. 応答 `{ tokenHash, type: "email", userId, email, permissions, authTime, sessionsInvalidBefore }` の `tokenHash` でセッションを作り、下の「アプリがセッションを認める根拠」を満たす。`max_age` を指定したときは `authTime` も確かめる
+4. 応答 `{ tokenHash, type: "email", userId, email, permissions, authTime, sessionsInvalidBefore }` の `tokenHash` でセッションを作り、下の「アプリがセッションを認める根拠」を満たす
 5. 判定APIの `decision.sessionsInvalidBefore`（秒。null は対象なし）以前に作ったセッションは破棄する
 
 拒否はすべて `400 invalid_grant`（理由を分けない）。認証サーバーに届かない・未設定は503で、コードは使い切られるので認可からやり直す。
@@ -78,11 +78,11 @@ StatusHubを共通ログインの入口にし、同じブラウザで一度Googl
 | --- | --- |
 | コード | 60秒・1回限り。アプリ・戻り先・`code_challenge` に結び付け、検証より先に消す |
 | 共通ログインのセッション | 30日。サーバー側に保存し（ハッシュだけ）、Cookieは `__Host-`・`Secure`・`HttpOnly`・`SameSite=Lax` |
-| 重要操作の再認証 | アプリが `max_age` を指定する。それより古い共通ログインではGoogleからやり直し、応答の認証時刻をアプリも確かめる |
+| 重要操作の再認証 | 共通ログインでは未対応（#926 で検討する） |
 | アプリのログアウト | そのアプリだけ（`signOut({ scope: "local" })`）。直後に自動で再ログインさせず、ログイン画面で止める |
 | 全アプリからログアウト | 共通ログインを消し、判定APIで「この時刻より前のセッションは無効」と各アプリへ伝える |
 
-Googleにログイン済みだと、再認証でもパスワードを求められないことがある。操作のたびに本人の入力が要るアプリは、独自の確認を残す。
+操作のたびに本人の入力が要るアプリは、独自の確認を残す。
 
 ## 失効が効くまでの時間
 

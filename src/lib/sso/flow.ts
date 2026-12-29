@@ -23,8 +23,6 @@ export type AuthorizeRequest = {
     redirectUri: string
     state: string
     codeChallenge: string
-    /** これより古い共通ログイン（秒）は認めない。指定が無ければ null */
-    maxAge: number | null
 }
 
 function isRegistered(db: Db, appId: string, redirectUri: string): boolean {
@@ -37,13 +35,13 @@ export function parseAuthorizeRequest(db: Db, params: URLSearchParams): Authoriz
     const redirectUri = params.get("redirect_uri") ?? ""
     const state = params.get("state") ?? ""
     const codeChallenge = params.get("code_challenge") ?? ""
-    const maxAge = params.get("max_age")
 
     if (params.get("code_challenge_method") !== "S256" || !isValidChallenge(codeChallenge)) return null
     if (state === "" || state.length > 512) return null
-    if (maxAge !== null && !/^\d{1,9}$/.test(maxAge)) return null
+    // 再認証の指定は未対応。黙って無視すると、接続先が「再認証した」と思い込むため断る
+    if (params.has("max_age")) return null
     if (!isRegistered(db, appId, redirectUri)) return null
-    return { appId, redirectUri, state, codeChallenge, maxAge: maxAge === null ? null : Number(maxAge) }
+    return { appId, redirectUri, state, codeChallenge }
 }
 
 function isLoggedOut(db: Db, login: SsoLogin): boolean {
@@ -64,9 +62,6 @@ export type IssueResult =
 export async function issueCode(deps: SsoDeps, request: AuthorizeRequest, login: SsoLogin): Promise<IssueResult> {
     const { db, directory, now } = deps
     if (isLoggedOut(db, login)) return { ok: false, reason: "login_required" }
-    if (request.maxAge !== null && now() - login.authTime > request.maxAge * 1000) {
-        return { ok: false, reason: "login_required" }
-    }
     if (!(await isSamePerson(directory, login))) return { ok: false, reason: "identity" }
 
     // 認証サーバーを待つ間に変わりうるので、許可と戻り先は発行の直前に確かめる

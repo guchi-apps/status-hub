@@ -59,8 +59,7 @@ export async function GET(request: NextRequest) {
         const started = Number(new URLSearchParams(pending).get(SSO_STARTED_PARAM))
         const authTime = Number.isFinite(started) && started > 0 ? Math.min(started, now) : now
         const login = { userId, email, authTime }
-        // いまログインしたばかりなので、max_age は満たしている
-        const result = await issueCode({ db, directory, now: () => now }, { ...authorize, maxAge: null }, login)
+        const result = await issueCode({ db, directory, now: () => now }, authorize, login)
         if (!result.ok) return result.reason === "invalid_request" ? invalidRequestPage() : deniedPage()
 
         cookieStore.set(SSO_SESSION_COOKIE, createSsoSession(db, login, now), {

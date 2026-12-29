@@ -21,8 +21,8 @@ export const dynamic = "force-dynamic"
 
 /**
  * 共通ログインの入口（#916）。`app`・`redirect_uri`・`state`・`code_challenge`・
- * `code_challenge_method=S256`・任意の `max_age` を受ける。共通ログインがあれば操作なしでコードを
- * 持たせて戻し、無ければGoogleログインを始める。
+ * `code_challenge_method=S256` を受ける。共通ログインがあれば操作なしでコードを持たせて戻し、
+ * 無ければGoogleログインを始める。`max_age` は未対応で、指定されたら断る。
  */
 export async function GET(request: NextRequest) {
     try {
@@ -52,12 +52,7 @@ export async function GET(request: NextRequest) {
         const supabase = await createSsoAuthClient()
         const { data, error } = await supabase.auth.signInWithOAuth({
             provider: "google",
-            options: {
-                redirectTo: `${origin}/sso/callback`,
-                skipBrowserRedirect: true,
-                // max_age の再認証では、Googleの既存セッションで操作なしに戻らないよう再認証を求める
-                ...(authorize.maxAge !== null ? { queryParams: { prompt: "login" } } : {}),
-            },
+            options: { redirectTo: `${origin}/sso/callback`, skipBrowserRedirect: true },
         })
         if (error || !data.url) return unavailablePage()
 

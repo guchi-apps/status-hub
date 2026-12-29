@@ -73,7 +73,6 @@ const request: AuthorizeRequest = {
     redirectUri: REDIRECT,
     state: "state-1",
     codeChallenge: s256Challenge(VERIFIER),
-    maxAge: null,
 }
 
 async function issue(env: ReturnType<typeof setup>) {
@@ -95,12 +94,12 @@ describe("戻り先", () => {
         assert.equal(parseAuthorizeRequest(db, params({ app: "none" })), null)
     })
 
-    it("state・PKCE・max_age の形が違えば受けない", () => {
+    it("state・PKCE の形が違うもの・未対応の max_age は受けない", () => {
         const { db } = setup()
         assert.equal(parseAuthorizeRequest(db, params({ state: "" })), null)
         assert.equal(parseAuthorizeRequest(db, params({ code_challenge_method: "plain" })), null)
         assert.equal(parseAuthorizeRequest(db, params({ code_challenge: "short" })), null)
-        assert.equal(parseAuthorizeRequest(db, params({ max_age: "-1" })), null)
+        assert.equal(parseAuthorizeRequest(db, params({ max_age: "60" })), null)
     })
 
     it("変更できるのはオーナーだけで、危ない形は登録できない", () => {
@@ -155,13 +154,6 @@ describe("コードの発行条件", () => {
         assert.deepEqual(await issueCode(env.deps, request, login), { ok: false, reason: "not_allowed" })
         upsertUser(env.db, OWNER, { email: MEMBER, status: "revoked", grants: { "app-a": ["viewer"] } }, new Date(NOW))
         assert.deepEqual(await issueCode(env.deps, request, login), { ok: false, reason: "not_allowed" })
-    })
-
-    it("max_age より古い共通ログインは、Googleからやり直させる", async () => {
-        const env = setup()
-        env.state.now = NOW + 61_000
-        assert.deepEqual(await issueCode(env.deps, { ...request, maxAge: 60 }, login), { ok: false, reason: "login_required" })
-        assert.ok((await issueCode(env.deps, { ...request, maxAge: 120 }, login)).ok)
     })
 
     it("認証サーバーに届かないときは例外にして、コードを作らない", async () => {

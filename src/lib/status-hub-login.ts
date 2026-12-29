@@ -6,6 +6,8 @@ import { oauthAuthTime, verifiedGoogleEmail, type AuthUser } from "@/lib/sso/ide
  * `getSession()` の3経路が同じものを使う。
  *
  * - OAuthのセッションだけを通す（共通ログインの引換で作ったOTPのセッションは通さない）
+ * - 新しいログインをGoogleに限る確認は `/auth/callback` で行う。ここではセッションを作ったプロバイダーまでは
+ *   確かめない（claimsから分からないため。許可されるのは許可リストの本人だけなので、現状の仕様とする。#916）
  * - 本人確認は認証サーバーの本人情報（Google・確認済み・メール一致）。`user_metadata` は見ない
  * - 全アプリからログアウトした時刻以前に**認証した**セッションは通さない（更新で進む `iat` は使わない）
  *
