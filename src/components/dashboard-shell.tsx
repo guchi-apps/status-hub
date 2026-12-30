@@ -21,6 +21,7 @@ import { ModelPriceMenuItem } from "@/components/model-price-dialog"
 import { MonitorSections } from "@/components/monitor-sections"
 import { AideOverviewPanels } from "@/components/aide-overview-panels"
 import { MonitorTiles, getMonitorStatusText } from "@/components/monitor-tiles"
+import { GoogleUsage, GoogleUsageCompact, GoogleVerdictBadge } from "@/components/google-usage"
 import { OnePasswordUsage } from "@/components/onepassword-usage"
 import { Panel } from "@/components/panel"
 import { SkeletonBar, SkeletonGroup } from "@/components/skeleton"
@@ -168,6 +169,7 @@ export function DashboardShell({
         aiUsage,
         githubUsage,
         cloudflareUsage,
+        googleUsage,
         onepasswordUsage,
         uptimeKuma,
         uptimeRobot,
@@ -303,6 +305,7 @@ export function DashboardShell({
         githubUsage?.status === "unconfigured" &&
         githubUsage.appRateLimits?.status !== "ok" &&
         cloudflareUsage?.status === "unconfigured" &&
+        googleUsage?.status === "unconfigured" &&
         onepasswordUsage?.status === "unconfigured"
 
     // 概要の割り付け（xlは12列）。ホストは2台以上なら3列、1台なら2列。
@@ -442,9 +445,10 @@ export function DashboardShell({
                             </Panel>
                         )}
 
-                        {/* GitHubとCloudflare（アプリ）は1列に重ねる（#812）。両方未設定なら列ごと出さない */}
+                        {/* GitHub・Cloudflare・Google API（アプリ）は1列に重ねる（#812・#869）。すべて未設定なら列ごと出さない */}
                         {(githubUsage?.status !== "unconfigured" ||
-                            cloudflareUsage?.status !== "unconfigured") && (
+                            cloudflareUsage?.status !== "unconfigured" ||
+                            googleUsage?.status !== "unconfigured") && (
                             <div className={cn("flex min-w-0 flex-col gap-3", usageSpan)}>
                             {githubUsage?.status === "unconfigured" ? null : githubUsage ? (
                                 <Panel
@@ -480,6 +484,23 @@ export function DashboardShell({
                                         <CloudflareUsageCompact snapshot={cloudflareUsage} />
                                     ) : (
                                         <SkeletonGroup label="Cloudflareの使用量" className="space-y-3">
+                                            <SkeletonBar />
+                                            <SkeletonBar />
+                                        </SkeletonGroup>
+                                    )}
+                                </Panel>
+                            )}
+
+                            {googleUsage?.status === "unconfigured" ? null : (
+                                <Panel
+                                    title="Google API"
+                                    onOpen={() => goToSection("apps", SECTION_ANCHORS.googleUsage)}
+                                    trailing={<GoogleVerdictBadge snapshot={googleUsage} />}
+                                >
+                                    {googleUsage ? (
+                                        <GoogleUsageCompact snapshot={googleUsage} />
+                                    ) : (
+                                        <SkeletonGroup label="Google APIの使用量" className="space-y-3">
                                             <SkeletonBar />
                                             <SkeletonBar />
                                         </SkeletonGroup>
@@ -608,11 +629,12 @@ export function DashboardShell({
                     <div className="space-y-5">
                         <GitHubUsage />
                         <CloudflareUsage />
+                        <GoogleUsage />
                         <OnePasswordUsage />
-                        {/* 3つとも未設定だと各区画が隠れて空のタブになるため、理由を出す */}
+                        {/* すべて未設定だと各区画が隠れて空のタブになるため、理由を出す */}
                         {appsUnconfigured && (
                             <p className="rounded-xl border border-border bg-card px-4 py-5 text-center text-xs text-muted-foreground">
-                                GitHub、Cloudflare、1Passwordの連携が設定されていません。
+                                GitHub、Cloudflare、Google API、1Passwordの連携が設定されていません。
                             </p>
                         )}
                     </div>

@@ -19,7 +19,7 @@ Supabaseダッシュボードの Authentication → URL Configuration の Redire
 | 概要 | 全項目を畳んで1画面に収めたもの。ホストごとの主要4指標、tmuxの稼働・待機、AI/GitHubの残枠、監視の状態タイル |
 | ホスト | ホストごとの全指標と推移（Swap・温度・ネットワーク・ディスクI/O・上位プロセス・ディスク内訳） |
 | tmux | セッションの一覧。稼働中・待機中・放置の別、実行中コマンド、作業ディレクトリ、最終活動 |
-| 利用枠 | 提供元ごとの制限枠と課金、アプリ別のAI利用（使用モデル・呼出回数・トークン・概算金額）、Actionsのリポジトリ別内訳、1Passwordのレート制限、Cloudflareの無料枠 |
+| 利用枠 | 提供元ごとの制限枠と課金、アプリ別のAI利用（使用モデル・呼出回数・トークン・概算金額）、Actionsのリポジトリ別内訳、1Passwordのレート制限、Cloudflareの無料枠、Google APIの使用量 |
 | 監視 | Uptime Kuma / UptimeRobot のheartbeatと応答時間 |
 
 選んだタブは端末ごとに `localStorage` へ保存する。
@@ -869,6 +869,7 @@ GET /api/model-prices        モデル単価表（登録済みの単価と、未
 GET /api/github-usage        GitHubの制限
 GET /api/onepassword-usage   1Passwordのレート制限
 GET /api/cloudflare-usage    Cloudflareの無料枠の使用量
+GET /api/google-usage        Google APIの使用量
 
 Authorization: Bearer <OPS_API_TOKEN>
 ```
@@ -1082,6 +1083,43 @@ op --version
 Cloudflareの「My Profile → API Tokens → Create Custom Token」で **Account → Account Analytics → Read** だけを持つ
 トークンを発行し、`CLOUDFLARE_ANALYTICS_TOKEN` に設定する（本番の正は1Passwordの `apps/Cloudflare` の
 `analytics-token`）。`CLOUDFLARE_ACCOUNT_ID` はアカウントID。どちらかが未設定なら欄ごと出ない。
+
+## Google APIの使用量の表示
+
+「アプリ」タブと「概要」タブに、個人アプリが呼んだGoogle APIの当月の回数と無料枠の残りを出す
+（[issue #869](https://github.com/guchi-apps/status-hub/issues/869)）。
+
+- 値は Cloud Monitoring の `serviceruntime.googleapis.com/api/request_count`。数分遅れで反映される
+- 回数には失敗した呼び出しも含む。請求の回数そのものではない
+- Google Cloud の画面で設定を変えるだけで呼ばれる管理用のAPI（割り当て・予算・鍵の管理など）は数えない（`src/lib/google-usage.ts` の `EXCLUDED_SERVICES`）
+- 月と日の区切りは**太平洋時間**（Googleの無料枠の切り替わりに合わせる）
+- 無料枠は請求先アカウント全体で数えるため、全プロジェクトの合計で残りを出す
+
+| API | 無料枠 |
+|---|---|
+| Places API (New) SearchNearby / SearchText | 各1,000回/月（営業時間を取る場合の枠） |
+| Maps JavaScript API | 10,000回/月 |
+
+### 認証情報
+
+1. 使用量をまとめて読むプロジェクト（読み取り元）を1つ決め、「Cloud Monitoring API」を有効にする
+2. 読み取り元の Monitoring の「設定 → 指標スコープ」に、Google APIを使うアプリのプロジェクトを足す（読み取り元自身は最初から入っている）
+3. 読み取り元の「IAMと管理 → サービスアカウント」で専用のアカウントを作り、「モニタリング閲覧者」（`roles/monitoring.viewer`）だけを付ける
+4. そのアカウントの「鍵」でJSON鍵を作り、base64で1行にして `GOOGLE_USAGE_SA_KEY` に設定する（本番の正は1Passwordの
+   `apps/ops-dashboard` の `google-usage-sa-key`）。改行を含む値は本番へ配布できない
+
+```bash
+base64 -w0 key.json                 # Linux
+base64 -i key.json | tr -d '\n'     # macOS
+```
+
+登録したら、ダウンロードしたJSON鍵は削除する。未設定なら欄ごと出ない。
+
+### アプリ・APIを足すとき
+
+- **アプリ**: プロジェクトをアプリごとに分け、上の手順2で指標スコープへ足す。**足し忘れるとその分が漏れ、残りが多めに出る**
+  （StatusHubからは検知できない。欄の「集計できたプロジェクト」で確かめる）
+- **API**: 呼ばれれば「上限未登録」として回数が出る。残りも出すなら `src/lib/google-usage-format.ts` の `GOOGLE_QUOTAS` へ1行足す
 
 ## アプリアイコン
 
