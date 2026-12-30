@@ -110,7 +110,8 @@ CREATE TABLE IF NOT EXISTS login_events (
     email TEXT NOT NULL,
     ip TEXT,
     user_agent TEXT,
-    new_ip INTEGER NOT NULL DEFAULT 0
+    new_ip INTEGER NOT NULL DEFAULT 0,
+    source TEXT
 );
 CREATE INDEX IF NOT EXISTS login_events_email_ip ON login_events (email, ip);
 CREATE TABLE IF NOT EXISTS checkins (
@@ -156,7 +157,8 @@ export function openAccessDb(file: string, options: OpenOptions): Db {
             if (stored.value !== options.environment) {
                 throw new AccessEnvironmentMismatchError(options.environment, String(stored.value))
             }
-            ensureOwnerColumn(db)
+            ensureColumn(db, "users", "is_owner", "INTEGER NOT NULL DEFAULT 0")
+            ensureColumn(db, "login_events", "source", "TEXT")
             return db
         }
 
@@ -169,16 +171,18 @@ export function openAccessDb(file: string, options: OpenOptions): Db {
 }
 
 /**
- * オーナーの列（#914）が無い既存のDBへ足す。既存のユーザーは全員「オーナーではない」になるので、
- * 指定するまで判定結果は変わらない。復旧CLIにも同じ処理がある（`src/` を読めないため）。
+ * あとから増えた列を既存のDBへ足す。
+ * - `users.is_owner`（#914）: 既存のユーザーは全員「オーナーではない」になるので、指定するまで判定結果は変わらない。
+ *   復旧CLIにも同じ処理がある（`src/` を読めないため）
+ * - `login_events.source`（#923）: ログインを報告したアプリのID。既存の行は `NULL`
  */
-function ensureOwnerColumn(db: Db) {
-    const hasColumn = () => db.prepare("PRAGMA table_info(users)").all().some((column) => column.name === "is_owner")
+function ensureColumn(db: Db, table: "users" | "login_events", name: string, definition: string) {
+    const hasColumn = () => db.prepare(`PRAGMA table_info(${table})`).all().some((column) => column.name === name)
     if (hasColumn()) return
     db.exec("BEGIN IMMEDIATE")
     try {
         // ロックを待つ間に、別の接続（復旧CLI）が足していることがある
-        if (!hasColumn()) db.exec("ALTER TABLE users ADD COLUMN is_owner INTEGER NOT NULL DEFAULT 0")
+        if (!hasColumn()) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`)
         db.exec("COMMIT")
     } catch (error) {
         db.exec("ROLLBACK")

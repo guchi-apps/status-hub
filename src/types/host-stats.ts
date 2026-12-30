@@ -443,6 +443,8 @@ export interface HostStatsReport {
 export interface HostStatsSnapshot extends HostStatsReport {
     id: string
     receivedAt: string
+    /** 受信を認証した値の種類（#923）。`shared` のホストは、ホストごとの値への切り替えがまだ */
+    authKind?: "host" | "shared"
 }
 
 /** 履歴の1点。24時間分をJSONLで持つため、キー名は短くしている */

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
+import { rejectCrossSiteRequest } from "@/lib/csrf"
 import { requireSessionOrToken } from "@/lib/session"
 import {
     addUptimeKumaMonitor,
@@ -23,8 +24,13 @@ import {
  * ここだけが担う。Kumaへ書き込む唯一の経路なので、認証を外さないこと。
  */
 export async function POST(request: NextRequest) {
-    const { response } = await requireSessionOrToken(request, process.env.UPTIMEKUMA_ADMIN_TOKEN)
+    const { caller, response } = await requireSessionOrToken(request, process.env.UPTIMEKUMA_ADMIN_TOKEN)
     if (response) return response
+    // Bearerで受けるサーバー間の呼び出しはCookieに乗らないため、セッションのときだけ確認する（#466）
+    if (caller.kind === "session") {
+        const rejected = rejectCrossSiteRequest(request)
+        if (rejected) return rejected
+    }
 
     if (!isUptimeKumaAdminConfigured()) {
         return NextResponse.json(

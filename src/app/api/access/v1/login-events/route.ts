@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic"
  * 各アプリのログイン成功を報告し、新しい接続元なら管理者の端末へプッシュ通知する契約API（#625・#906）。
  *
  * 認証は判定API（`/api/access/v1/decision`）と同じアプリ別トークン。**通常のログインは通知しない。**
- * 初出の判定は「同じメールで、履歴（全アプリ共通）に無い接続元IP」。
+ * 初出の判定は「同じメールで、そのアプリの履歴にもStatusHub自身のログイン履歴にも無い接続元IP」（#923）。
  *
  * - `POST { email, forwardedFor?, ip?, userAgent? }`
  * - 呼び出し元のアプリが自分のサーバーで検証したメールだけを送る（ブラウザの申告をそのまま送らない）
@@ -55,7 +55,7 @@ export async function POST(request: Request) {
         const ip = rawIp && isIP(rawIp) ? rawIp : null
         const userAgent = typeof body.userAgent === "string" ? body.userAgent.slice(0, 500) : null
 
-        const result = await recordAppLogin({ email, ip, userAgent, source: app.name })
+        const result = await recordAppLogin({ email, ip, userAgent, app })
         return NextResponse.json({ newIp: result.newIp }, { headers: noStore })
     } catch (error) {
         console.error("[access] ログイン報告APIでエラー:", error)

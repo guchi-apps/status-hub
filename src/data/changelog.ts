@@ -14,6 +14,13 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.82.1",
+        date: "2026-12-31",
+        changes: [
+            "ホストの状態を送る際の認証をホストごとに分けて、より安全にしました。あわせて、Uptime Kumaのモニター操作まわりの権限確認と、ログイン許可まわりの判定を見直しました。",
+        ],
+    },
+    {
         version: "0.82.0",
         date: "2026-12-30",
         changes: [

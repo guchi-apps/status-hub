@@ -8,6 +8,7 @@ import { SectionHeading } from "@/components/section-heading"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { UptimeKumaDashboardCard } from "@/components/uptime-kuma-card"
 import { getUptimeRobotStatusInfo } from "@/lib/uptimerobot-status"
+import { CSRF_HEADERS } from "@/lib/csrf-headers"
 
 /**
  * 監視タブの中身。
@@ -158,7 +159,7 @@ function AddMonitorPanel() {
         try {
             const res = await fetch("/api/uptime-kuma/monitors", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: { "Content-Type": "application/json", ...CSRF_HEADERS },
                 body: JSON.stringify({ name, url }),
             })
             const payload = (await res.json()) as { error?: string; created?: boolean }

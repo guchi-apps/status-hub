@@ -450,6 +450,45 @@ describe("ログイン履歴", () => {
         assert.equal(listLoginEvents(db)[0].email, "other@example.com")
     })
 
+    it("あるアプリの報告は、ほかのアプリやStatusHub自身の初出判定に使わない", () => {
+        const db = freshDb()
+        const input = { email: "a@example.com", ip: "203.0.113.9", userAgent: null }
+        assert.equal(recordLoginEvent(db, { ...input, appId: "app-one" }, at(0)).newIp, true)
+        assert.equal(recordLoginEvent(db, { ...input, appId: "app-one" }, at(1)).newIp, false)
+        assert.equal(recordLoginEvent(db, { ...input, appId: "app-two" }, at(2)).newIp, true)
+        assert.equal(recordLoginEvent(db, input, at(3)).newIp, true)
+    })
+
+    it("StatusHub自身が確かめた接続元は、アプリの報告でも見覚えにする", () => {
+        const db = freshDb()
+        const input = { email: "a@example.com", ip: "203.0.113.9", userAgent: null }
+        recordLoginEvent(db, input, at(0))
+        assert.equal(recordLoginEvent(db, { ...input, appId: "app-one" }, at(1)).newIp, false)
+    })
+
+    it("報告元の列が無い既存のDBは列を足し、以前の行は見覚えのままにする", () => {
+        const dir = mkdtempSync(path.join(tmpdir(), "access-"))
+        try {
+            const file = path.join(dir, "access.sqlite")
+            const options = { environment: "development" as const, seedAdminEmails: [], now: at(0) }
+            const old = openAccessDb(file, options)
+            old.exec("ALTER TABLE login_events DROP COLUMN source")
+            old.prepare("INSERT INTO login_events (at, email, ip) VALUES (?, ?, ?)").run(
+                at(0).toISOString(),
+                "a@example.com",
+                "203.0.113.9"
+            )
+            old.close()
+
+            const db = openAccessDb(file, options)
+            const input = { email: "a@example.com", ip: "203.0.113.9", userAgent: null, appId: "app-one" }
+            assert.equal(recordLoginEvent(db, input, at(1)).newIp, false)
+            db.close()
+        } finally {
+            rmSync(dir, { recursive: true, force: true })
+        }
+    })
+
     it("IPが取れないときは newIp にしない", () => {
         const db = freshDb()
         assert.equal(recordLoginEvent(db, { email: "a@example.com", ip: null, userAgent: null }, at(0)).newIp, false)

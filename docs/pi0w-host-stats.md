@@ -66,7 +66,7 @@ cd ~/apps/status-hub && git pull && scp scripts/host-stats/{agent.sh,ops-dashboa
 ```bash
 # Pi で（DeskMiniから ssh guchi@pi0w で入る）
 cd /tmp && sudo install -d /opt/ops-dashboard-host-stats && sudo install -m 755 agent.sh /opt/ops-dashboard-host-stats/ && sudo install -m 600 -o root -g root host-stats.pi0w.env.example /etc/ops-dashboard-host-stats.env
-sudo vi /etc/ops-dashboard-host-stats.env   # HOST_STATS_TOKEN を記入する
+sudo vi /etc/ops-dashboard-host-stats.env   # HOST_STATS_TOKEN にこのホストの値を記入する
 cd / && sudo bash -c 'set -a; . /etc/ops-dashboard-host-stats.env; set +a; time /opt/ops-dashboard-host-stats/agent.sh --print' >/dev/null
 cd /tmp && sudo cp ops-dashboard-host-stats.{service,timer} /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now ops-dashboard-host-stats.timer
 ```
