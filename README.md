@@ -85,7 +85,7 @@ VPS上ではダッシュボード自身が同じマシンで動いているの�
     └─ scripts/host-stats/agent.sh（Linux）
        scripts/host-stats/agent-macos.sh（macOS）
          /proc・df・systemctl・tmux（Linux） / sysctl・vm_stat・df・ps（macOS）から収集
-         → POST /api/host-stats（Bearer HOST_STATS_TOKEN）
+         → POST /api/host-stats（Bearer ホストごとのトークン）
                                                  └─ .data/host-stats/<識別子>/latest.json
                                                     .data/host-stats/<識別子>/history.jsonl
                                                     → ダッシュボードがGETしてホストごとに描画
@@ -378,8 +378,10 @@ tmuxタブの各行の「閉じる」から、そのセッションを終了で�
 
 ### ダッシュボード側の設定
 
-`HOST_STATS_TOKEN` を設定するだけでよい（未設定の場合、受信は常に401になる）。
-本番では1Passwordの `apps/ops-dashboard` アイテムに `host-stats-token` フィールドを追加しておく（未作成のままだとデプロイのシークレット読み込みが失敗する）。
+ホストごとに `HOST_STATS_TOKEN_<ホストID>`（大文字・ハイフンは `_`。例: `HOST_STATS_TOKEN_VPS`）を設定する。その値で届いた受信は、対応するホストIDの申告だけを通す。
+本番では1Passwordの `apps/ops-dashboard` アイテムの `host-stats-token-<ホストID>` に置く。ホストを足すときは、`.github/secrets-manifest.tsv` と `deploy.yml`（`env:` と `names=(...)`）へも足す。
+
+共通の `HOST_STATS_TOKEN` は、全ホストを切り替えるまでの併用。`GET /api/host-stats` の `latest.authKind` が `shared` のホストは切り替えがまだで、全ホストが `host` になったら共通の値を空にする。
 
 並び順は `HOST_STATS_ORDER`（識別子をカンマ区切り。既定・デプロイ時の指定とも `vps,subpc,macmini,pi0w`。概要とホスト一覧で共通）、オフライン判定のしきい値と履歴の長さは `HOST_STATS_OFFLINE_AFTER_SECONDS` / `HOST_STATS_HISTORY_HOURS` で変えられる。
 
@@ -408,7 +410,7 @@ sudo cp "$SRC/host-stats.vps.env.example" /etc/ops-dashboard-host-stats.env
 sudo chmod 600 /etc/ops-dashboard-host-stats.env
 # エディタを開く行なので、ここまでをまとめて貼り付けないこと
 # （後続の行が vi への入力として流し込まれ、設定ファイルが壊れる）
-sudo vi /etc/ops-dashboard-host-stats.env   # HOST_STATS_TOKEN を記入（他の項目は雛形のままでよい）
+sudo vi /etc/ops-dashboard-host-stats.env   # HOST_STATS_TOKEN にこのホストの値を記入（他の項目は雛形のままでよい）
 
 # 3. 送信されるJSONを確認する（送信はしない）
 #    設定ファイルは600/root所有のため、読み込みごとrootで行う
@@ -475,7 +477,7 @@ sudo chmod 755 /opt/ops-dashboard-host-stats/agent-macos.sh
 sudo cp "$SRC/host-stats.macmini.env.example" /etc/ops-dashboard-host-stats.env
 sudo chmod 600 /etc/ops-dashboard-host-stats.env
 # エディタを開く行なので、ここまでをまとめて貼り付けないこと
-sudo vi /etc/ops-dashboard-host-stats.env   # HOST_STATS_TOKEN を記入（他の項目は雛形のままでよい）
+sudo vi /etc/ops-dashboard-host-stats.env   # HOST_STATS_TOKEN にこのホストの値を記入（他の項目は雛形のままでよい）
 
 # 3. 送信されるJSONを確認する（送信はしない）
 sudo bash -c 'set -a; . /etc/ops-dashboard-host-stats.env; set +a; /opt/ops-dashboard-host-stats/agent-macos.sh --print'
@@ -488,8 +490,7 @@ sudo launchctl load -w /Library/LaunchDaemons/com.gucchii.ops-dashboard-host-sta
 tail -f /var/log/ops-dashboard-host-stats.log
 ```
 
-`HOST_STATS_TOKEN` はVPS・DeskMiniと共通の値（1Passwordの `apps/ops-dashboard/host-stats-token`）を使う。
-ホストが増えてもトークンは共通で、`HOST_STATS_ID` によって保存先だけが分かれる。
+`HOST_STATS_TOKEN` にはこのホスト専用の値（1Passwordの `apps/ops-dashboard/host-stats-token-macmini`）を使う。
 
 設定を配り直すときは、`launchctl unload` してから1〜4をやり直す
 （`launchctl load` は多重登録を防がないため、登録済みのまま重ねて `load` しない）。
@@ -602,7 +603,7 @@ timer 経由では読めないユニットでも手では読めてしまう（tm
 
 ```
 POST /api/host-stats
-Authorization: Bearer <HOST_STATS_TOKEN>
+Authorization: Bearer <そのホストのトークン>
 Content-Type: application/json
 ```
 
@@ -610,7 +611,8 @@ Content-Type: application/json
 | --- | --- |
 | 200 | 受信・保存に成功（`{"ok":true,"receivedAt":"..."}` を返す） |
 | 400 | JSONとして読めない、必須項目が欠けている、`version` が非対応、`id` が使えない文字を含む |
-| 401 | `Authorization` が一致しない、または `HOST_STATS_TOKEN` 未設定 |
+| 401 | `Authorization` がどのトークンにも一致しない、またはトークンが未設定 |
+| 403 | ホストごとのトークンと、申告した `id` が対応していない |
 | 413 | ペイロードが32KBを超えている |
 
 ペイロードの形式は `src/types/host-stats.ts` の `HostStatsReport`。`version` で世代を管理しており、
@@ -927,7 +929,7 @@ Authorization: Bearer <PI_PANEL_TOKEN>
 - **トークンを分けている理由**: 用途（読み取り全般 / ウィジェット中継 / メトリクス受信）が違うため、
   `WIDGET_TOKEN`・`HOST_STATS_TOKEN` とは別トークンにしている。1本を使い回すと、
   片方を失効させたときにもう片方が巻き添えで止まる
-- **書き込みAPIは対象外**。`POST /api/host-stats` は従来どおり `HOST_STATS_TOKEN`、
+- **書き込みAPIは対象外**。`POST /api/host-stats` はホストごとのトークン、
   `POST /api/uptime-kuma/monitors` は `UPTIMEKUMA_ADMIN_TOKEN` で認証する。
   読み取り用として配ったトークンで本番の設定を書き換えられないよう、書き込みには相乗りさせない
 - **監視系（`/api/uptime-kuma`・`/api/monitors`）は `{ monitors, error }` を返す**。
@@ -1189,7 +1191,7 @@ Content-Type: application/json
 { "name": "My App", "url": "https://my-app.example.com/", "interval": 60, "retries": 0 }
 ```
 
-- **認証**: ログインセッション、または `UPTIMEKUMA_ADMIN_TOKEN`。**読み取り用の `OPS_API_TOKEN` では通らない**（用途で分ける方針。上記「サーバー間参照向けの読み取りAPI」を参照）
+- **認証**: ログインセッション（`x-requested-with: ops-dashboard` ヘッダが必要）、または `UPTIMEKUMA_ADMIN_TOKEN`。**読み取り用の `OPS_API_TOKEN` では通らない**（用途で分ける方針。上記「サーバー間参照向けの読み取りAPI」を参照）
 - **何度呼んでも重複しない**。同じURLのモニターが既にあれば作らずにそれを返す（`created: false`）。末尾スラッシュの有無は同じものとして扱う
 - **ステータスページへの反映まで行う**。この画面はモニターを公開ステータスページから読んでいるため、作成しただけでは一覧に出ない
 - `UPTIMEKUMA_USERNAME` / `UPTIMEKUMA_PASSWORD` が未設定なら登録機能は無効になり、監視タブの「モニター追加」はKumaの `/add` を開くリンクへ戻る。**管理者アカウントに2要素認証が有効な場合も使えない**（Kumaの `login` がワンタイムコードを要求するため、理由付きのエラーを返す）

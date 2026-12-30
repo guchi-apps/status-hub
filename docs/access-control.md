@@ -151,7 +151,7 @@ node scripts/access-recover.mjs set-environment production    # 環境名の食�
 
 ### 他アプリのログインの報告（`POST /api/access/v1/login-events`）
 
-各アプリは、自分のサーバーで検証したログイン成功を、判定API（`decision`）と同じアプリ別トークンで報告する。初出判定はアプリ横断（同じメールで履歴に無い接続元IP）で、アプリごとにSignalyで持っていた履歴の代わりになる。
+各アプリは、自分のサーバーで検証したログイン成功を、判定API（`decision`）と同じアプリ別トークンで報告する。初出は「同じメールで、そのアプリの履歴にもStatusHub自身のログイン履歴にも無い接続元IP」。あるアプリの報告は、ほかのアプリやStatusHub自身の判定には使わない（#923）。
 
 ```
 POST /api/access/v1/login-events

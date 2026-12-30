@@ -8,19 +8,21 @@ import { sendLoginPush } from "@/lib/push/alert"
 /**
  * 他アプリのログイン成功を履歴へ残し、新しい接続元なら管理者の端末へプッシュで知らせる
  * （#625・#906。`POST /api/access/v1/login-events`）。通常のログインは通知しない。
- * 初出判定はStatusHubの履歴（メール×接続元IP）で行い、アプリ間で共有する。
+ * 初出判定はStatusHubの履歴（メール×接続元IP）で行う。あるアプリの報告は、ほかのアプリやStatusHub自身の
+ * 判定には使わない（#923）。
  */
 export async function recordAppLogin(input: {
     email: string
     ip: string | null
     userAgent: string | null
-    source: string
+    app: { id: string; name: string }
 }): Promise<{ newIp: boolean }> {
-    const event = recordLoginEvent(getAccessDb(), input, new Date())
+    const { app, ...login } = input
+    const event = recordLoginEvent(getAccessDb(), { ...login, appId: app.id }, new Date())
     if (event.newIp) {
         await sendLoginPush(
             {
-                title: `🔐 新しい接続元からのログイン: ${input.source}`,
+                title: `🔐 新しい接続元からのログイン: ${app.name}`,
                 body: [event.email, event.ip ?? "接続元IP不明", event.userAgent?.slice(0, 120)]
                     .filter(Boolean)
                     .join(" ・ "),
