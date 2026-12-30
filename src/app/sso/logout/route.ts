@@ -12,12 +12,12 @@ import { createClient } from "@/lib/supabase/server"
 
 export const dynamic = "force-dynamic"
 
-/** 全アプリからのログアウトの確認画面（#916）。GETでは何も変えない */
+/** 共通ログインからのログアウトの確認画面（#916）。GETでは何も変えない */
 export async function GET() {
     return ssoPage(
         200,
-        "全アプリからログアウト",
-        "すべての端末の、すべてのアプリからログアウトします。反映には最大で数分かかります。",
+        "共通ログインからログアウト",
+        "すべての端末で、StatusHubと共通ログインからログアウトします。共通ログインに対応したアプリには数分で反映されます。未対応のアプリは、各アプリでログアウトしてください。",
         '<form method="post" action="/sso/logout"><button type="submit">ログアウトする</button></form><p><a href="/">戻る</a></p>'
     )
 }
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
         invalidateStatusHubAccess()
         cookieStore.set(SSO_SESSION_COOKIE, "", { ...COOKIE_OPTIONS, maxAge: 0 })
         await signOutLocally(await createClient())
-        return ssoPage(200, "ログアウトしました", "すべてのアプリからログアウトしました。", '<p><a href="/login">ログイン画面へ</a></p>')
+        return ssoPage(200, "ログアウトしました", "StatusHubと共通ログインからログアウトしました。共通ログインに対応したアプリには数分で反映されます。未対応のアプリは、各アプリでログアウトしてください。iOSウィジェットと通知の登録は残ります。",'<p><a href="/login">ログイン画面へ</a></p>')
     } catch (error) {
         console.error("[sso] ログアウトに失敗:", error instanceof Error ? error.message : error)
         return unavailablePage()
