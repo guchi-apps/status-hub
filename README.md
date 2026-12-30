@@ -18,9 +18,11 @@ Supabaseダッシュボードの Authentication → URL Configuration の Redire
 | --- | --- |
 | 概要 | 全項目を畳んで1画面に収めたもの。ホストごとの主要4指標、tmuxの稼働・待機、AI/GitHubの残枠、監視の状態タイル |
 | ホスト | ホストごとの全指標と推移（Swap・温度・ネットワーク・ディスクI/O・上位プロセス・ディスク内訳） |
+| AI | 提供元ごとの制限枠と課金、アプリ別のAI利用（使用モデル・呼出回数・トークン・概算金額） |
+| アプリ | GitHubの使用量（Actionsのリポジトリ別内訳など）、Cloudflareの無料枠、Google APIの使用量、1Passwordのレート制限 |
 | tmux | セッションの一覧。稼働中・待機中・放置の別、実行中コマンド、作業ディレクトリ、最終活動 |
-| 利用枠 | 提供元ごとの制限枠と課金、アプリ別のAI利用（使用モデル・呼出回数・トークン・概算金額）、Actionsのリポジトリ別内訳、1Passwordのレート制限、Cloudflareの無料枠、Google APIの使用量 |
 | 監視 | Uptime Kuma / UptimeRobot のheartbeatと応答時間 |
+| AIDE | AIDEの動作状況と定期ジョブ（接続設定がある環境だけ表示） |
 
 選んだタブは端末ごとに `localStorage` へ保存する。
 データの取得は共通のプロバイダに一本化している（ホスト30秒・監視60秒・AI/GitHub/1Password 5分）。

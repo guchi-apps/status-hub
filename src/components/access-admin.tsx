@@ -42,7 +42,7 @@ const ACTION_LABEL: Record<string, string> = {
     "app.redirects": "戻り先を変更",
     "app.register": "APIでアプリの登録を完了",
     "app.register_failed": "APIでのアプリ登録に失敗",
-    "user.logout_all": "全アプリからログアウト",
+    "user.logout_all": "共通ログインからログアウト",
     "token.issue": "トークンを発行",
     "token.reissue": "トークンを再発行",
     "token.revoke": "トークンを失効",
