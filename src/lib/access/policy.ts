@@ -210,22 +210,30 @@ export function listAudit(db: Db, limit = 100): AuditRecord[] {
 /**
  * ログイン成功を履歴へ残す（#516）。同じメールで同じ接続元IPが履歴に無ければ `newIp`。
  * IPが取れないときは、見覚えの有無を判断できないため `newIp` にしない。
+ *
+ * `appId` はログインを報告したアプリ（省略はStatusHub自身）。見覚えの判定に使うのは、同じアプリの報告と
+ * StatusHub自身が確かめたログイン、`source` を持たない以前の行だけ（#923）。
  */
 export function recordLoginEvent(
     db: Db,
-    input: { email: string; ip: string | null; userAgent: string | null },
+    input: { email: string; ip: string | null; userAgent: string | null; appId?: string },
     now: Date
 ): LoginEventRecord {
     const email = input.email.trim().toLowerCase()
+    const source = input.appId ?? STATUS_HUB_APP_ID
     const seen = input.ip
-        ? db.prepare("SELECT 1 FROM login_events WHERE email = ? AND ip = ? LIMIT 1").get(email, input.ip)
+        ? db
+              .prepare(
+                  "SELECT 1 FROM login_events WHERE email = ? AND ip = ? AND (source IS NULL OR source IN (?, ?)) LIMIT 1"
+              )
+              .get(email, input.ip, STATUS_HUB_APP_ID, source)
         : undefined
     const newIp = Boolean(input.ip) && !seen
     const at = now.toISOString()
 
     const result = db
-        .prepare("INSERT INTO login_events (at, email, ip, user_agent, new_ip) VALUES (?, ?, ?, ?, ?)")
-        .run(at, email, input.ip, input.userAgent, newIp ? 1 : 0)
+        .prepare("INSERT INTO login_events (at, email, ip, user_agent, new_ip, source) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(at, email, input.ip, input.userAgent, newIp ? 1 : 0, source)
     db.prepare("DELETE FROM login_events WHERE id <= ?").run(Number(result.lastInsertRowid) - LOGIN_EVENT_LIMIT)
 
     return { id: Number(result.lastInsertRowid), at, email, ip: input.ip, userAgent: input.userAgent, newIp }

@@ -9,6 +9,9 @@ import { existsSync } from "node:fs";
 const SRC_ROOT = new URL("../src/", import.meta.url);
 
 export function resolve(specifier, context, nextResolve) {
+  // `next` は exports を持たないため、Node のESM解決には拡張子が要る（APIルートを読むテスト用）
+  if (/^next\/(server|headers|navigation)$/.test(specifier)) return nextResolve(`${specifier}.js`, context);
+
   if (!specifier.startsWith("@/")) return nextResolve(specifier, context);
 
   const base = specifier.slice(2);

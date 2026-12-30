@@ -167,9 +167,10 @@ async function appendHistory(id: string, point: HostStatsHistoryPoint): Promise<
 
 /** 受信したレポートを最新スナップショットとして保存し、履歴に1点追加する */
 export async function saveHostStatsReport(
-    report: HostStatsReport & { id: string }
+    report: HostStatsReport & { id: string },
+    authKind?: HostStatsSnapshot["authKind"]
 ): Promise<HostStatsSnapshot> {
-    const snapshot: HostStatsSnapshot = { ...report, receivedAt: new Date().toISOString() }
+    const snapshot: HostStatsSnapshot = { ...report, receivedAt: new Date().toISOString(), authKind }
 
     await serialize(async () => {
         await writeFileAtomic(getSnapshotPath(report.id), `${JSON.stringify(snapshot, null, 2)}\n`)

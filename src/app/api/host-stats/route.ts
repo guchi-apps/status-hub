@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
-import { requireSessionOrApiToken, tokenMatches } from "@/lib/session"
+import { requireSessionOrApiToken } from "@/lib/session"
+import { allowsHostId, authenticateHostStats } from "@/lib/host-stats/auth"
 import { getAiUsageSnapshot } from "@/lib/ai-usage"
 import { HostStatsReportError, parseHostStatsReport } from "@/lib/host-stats/report"
 import { getHostStatsView, saveHostStatsReport } from "@/lib/host-stats/store"
@@ -22,19 +23,14 @@ const MAX_BODY_BYTES = 32_768
  * VPS Status（自ホストの /proc を直読み）と違い、DeskMiniは自宅LAN内にいてVPSから
  * ポーリングできないため、DeskMini側のエージェントから定期POSTしてもらう push 型にしている。
  *
- * - POST: エージェントからの受信。ログイン画面を通れないため `HOST_STATS_TOKEN` で認証する
+ * - POST: エージェントからの受信。ログイン画面を通れないためホストごとの値で認証する（src/lib/host-stats/auth.ts）
  *   （このパスは src/proxy.ts の認証対象から除外している）
  * - GET: ダッシュボードからの取得。ログインセッション、またはサーバー間用の `OPS_API_TOKEN`
  *   で認証する（後者はAIDEのMCPサーバー向け。詳細は src/lib/session.ts）
  */
 export async function POST(request: NextRequest) {
-    const token = process.env.HOST_STATS_TOKEN
-    const authorization = request.headers.get("authorization")
-    if (
-        !token ||
-        !authorization?.startsWith("Bearer ") ||
-        !tokenMatches(authorization.slice("Bearer ".length), token)
-    ) {
+    const credential = authenticateHostStats(request.headers.get("authorization"), process.env)
+    if (!credential) {
         return NextResponse.json({ error: "unauthorized" }, { status: 401 })
     }
 
@@ -52,7 +48,11 @@ export async function POST(request: NextRequest) {
 
     try {
         const report = parseHostStatsReport(payload)
-        const snapshot = await saveHostStatsReport(report)
+        // 保存や依頼の受け渡しより先に、値と申告されたホストの対応を確かめる
+        if (!allowsHostId(credential, report.id)) {
+            return NextResponse.json({ error: "このホストの値ではありません" }, { status: 403 })
+        }
+        const snapshot = await saveHostStatsReport(report, credential.kind)
 
         // 定期ジョブの異常通知。判定は受信のたびに行うが、鳴るのは状態が変わったときだけ。
         // 通知が落ちても受信は成功しているため、エージェントへは 200 を返す
