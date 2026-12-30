@@ -6,8 +6,7 @@ name: Release flow version
 #
 # **このファイルはissue-deckの画面（設定＞フリート運用）から配布された雛形である**
 # （guchi-apps/issue-deck#5919）。`with:` の `version-file`・`version-query`・`bump-command` は
-# このリポジトリの `release-develop-to-main.yml` から写している（無ければ既定値のまま）。
-# 旧方式のcallerで版の上げ方を変えたら、こちらも揃える。
+# 指定せず、既定値のままにしている。
 #
 # **次の4つはサーバーとの対応なので変えない**（issue-deckの docs/publish-flow-rollout.md「版上げのcaller」）。
 #   - ファイル名（サーバーがこの名前を develop で起動する）
@@ -42,7 +41,7 @@ concurrency:
 
 jobs:
   bump:
-    uses: guchi-apps/issue-deck/.github/workflows/reusable-release-flow-version.yml@workflows/v62
+    uses: guchi-apps/issue-deck/.github/workflows/reusable-release-flow-version.yml@workflows/v63
     with:
       branch: ${{ inputs.branch }}
       expected-sha: ${{ inputs.expected_sha }}

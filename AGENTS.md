@@ -557,6 +557,16 @@ ChatGPTの5時間枠は対象外（Issueの指定）。
 - GraphQLは**データセットごとに別のリクエスト**にする（項目名が1つ違うとクエリ全体が失敗する）
 - トークンは読み取り専用の `CLOUDFLARE_ANALYTICS_TOKEN`。quiz-liveのデプロイ用トークンを使わない。上流のエラー文面は画面に出さない
 
+## Google APIの使用量（#869）
+
+詳細は README の「Google APIの使用量の表示」。守ること:
+
+- **取得できないときは「取得不可」にし、0回にしない。** 一部だけ読めた応答（`executionErrors`）・形の違う値も全体を失敗にする
+- 月と日の区切りは**太平洋時間**。集計の刻み（10分）は終了時刻から逆算されるため、終了時刻を刻みの倍数へ揃える処理を外さない
+- 上限の登録が無いAPIは回数だけを出し、判定を「無料枠内」にしない。上限を推測で足さない
+- 権限は「モニタリング閲覧者」だけ。APIキーの表示名を引くための権限は足さない（アプリの区別はプロジェクトで行う）
+- トークンの取得先は固定で、鍵ファイルの `token_uri` を使わない
+
 ## 週間枠の「1日ごとの区切り」
 
 週間枠のバーに立つ細い点線は、**その日の終わりまでの累計使用率**の位置にあり、線と線の間隔が
@@ -586,12 +596,24 @@ ChatGPTの5時間枠は対象外（Issueの指定）。
   共通ログイン（SSO）の仕様は [docs/sso-gateway.md](./docs/sso-gateway.md)。コードの発行条件とアプリがセッションを認める根拠を緩めない
 - **`ACCESS_ENVIRONMENT` は `deploy.yml` の `Send environment variables` の `printf '%s\n' "ACCESS_ENVIRONMENT=production"` 1行で渡す**（秘密ではなく、env ブロックは
   `generate-workflow-env-block.sh` の生成物のため触らない）。DBの記録と食い違えば全拒否。直すのは `scripts/access-recover.mjs set-environment`
+- **登録API（#917。`registration.ts`）は新規登録と失敗した登録の再開だけ。** 専用の `ACCESS_REGISTRATION_TOKEN` で受け、戻り先は `https://*.gucchii.com` に限る
+  （緩めると資格情報の持ち主が利用者のセッションを受け取れる）。平文トークンは応答に含めない。管理画面で定義・戻り先・トークンを触る処理を足したら `dropRegistration` を通す
 - **`node:sqlite` の型は `src/types/node-sqlite.d.ts` に手書き**（`@types/node` は v20 で型が無い。依存は上げていない）。使うメソッドを増やすときはここへ足す。
   CI・デプロイのNodeは22.23.1（`.nvmrc`）。`node:sqlite` はフラグ無しで動くがExperimentalWarningが出る
 - **`/api/access/v1` だけが `src/proxy.ts` の認証対象外**（アプリ別トークンをルート側で照合）。`/api/access/admin/*` は管理者のセッション
   （`requireAdminForApi`）＋CSRF（`handleAdminWrite`）。アプリ別トークンでは管理APIを通さない
 - 反映状況は**StatusHub側だけの推定**（アプリが申告する `appliedVersion` の記録）。保存成功を「反映済み」にしない
 - 認可の判定・管理画面・復旧CLIのパスは `claude-review-develop.yml` の `risk-paths` に載せてある。新しいファイルを足したら合わせる
+
+## 共通ログイン（/sso。#916）
+
+仕様とアプリの接続方法は [docs/sso-gateway.md](./docs/sso-gateway.md)。守ること:
+
+- **管理用キー（`SUPABASE_SECRET_KEY`）を使うのは `src/lib/sso/directory.ts` だけ。** 値を画面・ログ・応答へ出さない。`generateLink` は先に `user.id` で引いたユーザーのメールだけに使う
+- **本人確認に `user_metadata` を使わない。** StatusHub自身の判定は `src/lib/status-hub-login.ts` の1か所（OAuthのセッションだけ。OTPを許可しない）
+- **戻り先の変更はオーナーだけ**（`setRedirectUris`）。管理者へ開くと、他人のセッションを受け取れる。照合は完全一致
+- **再認証（`max_age`）には対応しない**（#926。Googleが再認証の要求に対応せず、`auth_time` もSupabase経由では受け取れない）。`prompt=login` で実装し直さない。`authTime` を再認証の証拠に使わない
+- コードは検証より先に消す。不正な `app`・`redirect_uri` の要求はどこへもリダイレクトしない
 
 ## iOSアプリ（#760）
 
@@ -762,8 +784,7 @@ Issue専用ブランチは `develop` から作成し、ブランチ名は **`iss
    （`release-sync/*` のPR）
 
 止まったときは公開画面に理由と選択肢が出る。全体レビューの止めない指摘は「公開後に対応すること」のIssueになる。
-旧方式のcaller（`release-develop-to-main.yml`。バンプPRを挟み、リリースPRを人がマージする）は、公開画面で
-旧方式へ戻したとき用に残してある。版の上げ方を変えるときは両方のcallerを揃える。
+旧方式（バンプPRを挟み、リリースPRを人がマージする）のcaller `release-develop-to-main.yml` は廃止して削除した（#913）。
 
 版上げ時には `npm version` の `version` フックから `scripts/version-changelog.mjs` が走り、
 `src/data/changelog.ts` の先頭へ新バージョンのエントリを差し込む。文面は共有ワークフローが
@@ -788,7 +809,7 @@ Issue専用ブランチは `develop` から作成し、ブランチ名は **`iss
 Node標準モジュールだけで書く。
 
 エージェントはこのフローを自分で起動しない。バージョンを手で書き換える必要もない
-（`package.json` の `version` は版上げワークフロー（旧方式ならバンプPR）だけが更新する）。
+（`package.json` の `version` は版上げワークフローだけが更新する）。
 
 ### 条件を表すラベル（進捗とは別軸）
 

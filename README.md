@@ -19,7 +19,7 @@ Supabaseダッシュボードの Authentication → URL Configuration の Redire
 | 概要 | 全項目を畳んで1画面に収めたもの。ホストごとの主要4指標、tmuxの稼働・待機、AI/GitHubの残枠、監視の状態タイル |
 | ホスト | ホストごとの全指標と推移（Swap・温度・ネットワーク・ディスクI/O・上位プロセス・ディスク内訳） |
 | tmux | セッションの一覧。稼働中・待機中・放置の別、実行中コマンド、作業ディレクトリ、最終活動 |
-| 利用枠 | 提供元ごとの制限枠と課金、アプリ別のAI利用（使用モデル・呼出回数・トークン・概算金額）、Actionsのリポジトリ別内訳、1Passwordのレート制限、Cloudflareの無料枠 |
+| 利用枠 | 提供元ごとの制限枠と課金、アプリ別のAI利用（使用モデル・呼出回数・トークン・概算金額）、Actionsのリポジトリ別内訳、1Passwordのレート制限、Cloudflareの無料枠、Google APIの使用量 |
 | 監視 | Uptime Kuma / UptimeRobot のheartbeatと応答時間 |
 
 選んだタブは端末ごとに `localStorage` へ保存する。
@@ -869,6 +869,7 @@ GET /api/model-prices        モデル単価表（登録済みの単価と、未
 GET /api/github-usage        GitHubの制限
 GET /api/onepassword-usage   1Passwordのレート制限
 GET /api/cloudflare-usage    Cloudflareの無料枠の使用量
+GET /api/google-usage        Google APIの使用量
 
 Authorization: Bearer <OPS_API_TOKEN>
 ```
@@ -1083,6 +1084,43 @@ Cloudflareの「My Profile → API Tokens → Create Custom Token」で **Accoun
 トークンを発行し、`CLOUDFLARE_ANALYTICS_TOKEN` に設定する（本番の正は1Passwordの `apps/Cloudflare` の
 `analytics-token`）。`CLOUDFLARE_ACCOUNT_ID` はアカウントID。どちらかが未設定なら欄ごと出ない。
 
+## Google APIの使用量の表示
+
+「アプリ」タブと「概要」タブに、個人アプリが呼んだGoogle APIの当月の回数と無料枠の残りを出す
+（[issue #869](https://github.com/guchi-apps/status-hub/issues/869)）。
+
+- 値は Cloud Monitoring の `serviceruntime.googleapis.com/api/request_count`。数分遅れで反映される
+- 回数には失敗した呼び出しも含む。請求の回数そのものではない
+- Google Cloud の画面で設定を変えるだけで呼ばれる管理用のAPI（割り当て・予算・鍵の管理など）は数えない（`src/lib/google-usage.ts` の `EXCLUDED_SERVICES`）
+- 月と日の区切りは**太平洋時間**（Googleの無料枠の切り替わりに合わせる）
+- 無料枠は請求先アカウント全体で数えるため、全プロジェクトの合計で残りを出す
+
+| API | 無料枠 |
+|---|---|
+| Places API (New) SearchNearby / SearchText | 各1,000回/月（営業時間を取る場合の枠） |
+| Maps JavaScript API | 10,000回/月 |
+
+### 認証情報
+
+1. 使用量をまとめて読むプロジェクト（読み取り元）を1つ決め、「Cloud Monitoring API」を有効にする
+2. 読み取り元の Monitoring の「設定 → 指標スコープ」に、Google APIを使うアプリのプロジェクトを足す（読み取り元自身は最初から入っている）
+3. 読み取り元の「IAMと管理 → サービスアカウント」で専用のアカウントを作り、「モニタリング閲覧者」（`roles/monitoring.viewer`）だけを付ける
+4. そのアカウントの「鍵」でJSON鍵を作り、base64で1行にして `GOOGLE_USAGE_SA_KEY` に設定する（本番の正は1Passwordの
+   `apps/ops-dashboard` の `google-usage-sa-key`）。改行を含む値は本番へ配布できない
+
+```bash
+base64 -w0 key.json                 # Linux
+base64 -i key.json | tr -d '\n'     # macOS
+```
+
+登録したら、ダウンロードしたJSON鍵は削除する。未設定なら欄ごと出ない。
+
+### アプリ・APIを足すとき
+
+- **アプリ**: プロジェクトをアプリごとに分け、上の手順2で指標スコープへ足す。**足し忘れるとその分が漏れ、残りが多めに出る**
+  （StatusHubからは検知できない。欄の「集計できたプロジェクト」で確かめる）
+- **API**: 呼ばれれば「上限未登録」として回数が出る。残りも出すなら `src/lib/google-usage-format.ts` の `GOOGLE_QUOTAS` へ1行足す
+
 ## アプリアイコン
 
 ブラウザのタブ・PWA（ホーム画面へ追加したときのアイコン）で使う画像は`public/icons/`にある。
@@ -1183,4 +1221,4 @@ Content-Type: application/json
 - **ログイン通知**（#516・#625）: Signalyは廃止した。ログイン成功は `src/lib/login-notify.ts` がアクセスDBの `login_events` へ残し（直近200件・アクセス管理の「ログイン履歴」タブ）、**通常のログインは通知しない**。新しい接続元（同じメールで初めて見る接続元IP）だけを、管理者の端末へのプッシュ通知で知らせる。端末ごとの設定（毎回／新しい接続元のみ／オフ。購読の `loginAlerts`。未設定は「新しい接続元のみ」）は通知メニューにある。他アプリのログインは `POST /api/access/v1/login-events` で報告させる（[docs/access-control.md](./docs/access-control.md)）。CI・デプロイの失敗はGitHub標準の通知で確認する（専用の通知ステップは持たない。#906）
 - **環境変数の渡り方**: VPS上の`.env`は`next start`（Next.js）自身が起動時に読み込む。`deploy/ecosystem.config.js`がPM2から渡しているのは`NODE_ENV`と`PORT`だけだが、それで足りている（`dotenv`は不要）。**そのため`pm2 show ops-dashboard`の環境変数一覧には`.env`の値は出てこない**（PM2が注入した分しか表示されないため）。出ていないことは値が渡っていない証拠にはならない。切り分けは`.env`の中身と、実際にAPIを叩いた結果で行う（[issue #102](https://github.com/guchi-apps/status-hub/issues/102)）
 - **Apache**: リバースプロキシ設定は`vps`リポジトリ（`apache/sites-available/admin.gucchii.com.conf`）が一次情報源。`deploy/apache-vhost.example.conf`は参考用の雛形
-- **Supabase**: Authentication → URL Configuration の Redirect URLs に `https://admin.gucchii.com/auth/callback` を追加登録すること
+- **Supabase**: Authentication → URL Configuration の Redirect URLs に `https://admin.gucchii.com/auth/callback` と、共通ログイン用の `https://admin.gucchii.com/sso/callback`（docs/sso-gateway.md）を追加登録すること

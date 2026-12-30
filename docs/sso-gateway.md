@@ -1,7 +1,7 @@
 # 共通ログイン（SSO）の仕様
 
 StatusHubを共通ログインの入口にし、同じブラウザで一度Googleログインすれば、ほかのアプリでも操作なしで使えるようにする（#914）。
-**この文書は仕様で、入口（`/sso`）はまだ実装していない。** 実装済みなのは、利用許可の正本（[access-control.md](./access-control.md)）とオーナーの判定だけ。
+利用許可の正本は[access-control.md](./access-control.md)。入口（`/sso`）とコード交換APIは #916 で実装した（接続しているアプリはまだ無い）。
 アプリ別の弱点・非公開の構成・メールの実値はここに書かない。
 
 ## 構成
@@ -20,8 +20,8 @@ StatusHubを共通ログインの入口にし、同じブラウザで一度Googl
      → 受け取った引換値でSupabaseのセッションを作り、元のページへ
 ```
 
-引換値は、Supabaseの管理用キーで作る1回限りのトークン（`auth.admin.generateLink` の `hashed_token`）を、アプリが `auth.verifyOtp` に渡す形を想定する。
-**未実証なので、実装の最初に開発用Supabaseで確かめる。** 下の2つの基準を満たせなければ、アプリの移行へ進まず方式を見直す。
+引換値は、Supabaseの管理用キーで作る1回限りのトークン（`auth.admin.generateLink` の `hashed_token`）で、アプリが `auth.verifyOtp({ token_hash, type: "email" })` に渡す。
+開発用Supabaseで実証した（#916。`node scripts/sso-verify-supabase.mjs`）: `user.id` と本人情報は変わらず、セッションに `session_id` があって更新でも変わらず、`amr` は `otp`、引換値は2回使えない。
 
 - 管理用キーはStatusHubのサーバーだけが持ち、アプリへ渡さない
 - `generateLink` は未登録のメールを渡すとユーザーを作りうる。先に `user.id` でユーザーを引き、そのユーザーのメールだけを渡す
@@ -36,7 +36,7 @@ StatusHubを共通ログインの入口にし、同じブラウザで一度Googl
 4. 引換値の作成先の `user.id` が、共通ログインで確かめた `user.id` と同じ
 5. `app` と `redirect_uri` の組が登録済みで、完全に一致する。前方一致・ワイルドカードは使わない
 
-**`user_metadata` は根拠にしない**（本人が書き換えられる）。StatusHub自身のログインも、入口の実装と同時にこの基準へそろえる。
+**`user_metadata` は根拠にしない**（本人が書き換えられる）。この基準はStatusHub自身のログインにも適用する。
 
 ## アプリがセッションを認める根拠
 
@@ -48,17 +48,54 @@ StatusHubを共通ログインの入口にし、同じブラウザで一度Googl
 4. ログイン方式を見ているアプリは、OAuthのセッションに加えて**控えにあるセッションだけ**を通す。**OTPのセッションを一律に許可する変更はしない**
 5. Googleの本人情報の確認・利用許可の判定・アプリ内のデータ権限は、今のまま残す
 
+## アプリの接続方法
+
+1. StatusHubの管理画面（`/admin/access` → アプリ）で、アプリを登録し、トークンを発行し、**戻り先**を登録する（戻り先の変更はオーナーだけ。完全一致で、`?`・`#`・`*` は使えない。新しいアプリは[登録API](./access-control.md)でまとめて登録できる）
+2. 未ログインの利用者を `GET /sso/authorize?app=<ID>&redirect_uri=<戻り先>&state=<乱数>&code_challenge=<S256>&code_challenge_method=S256` へ送る。`max_age` は対応せず、付けた要求は断る（下の「再認証に対応しない理由」）
+3. 戻り先で `state` を確かめ、**サーバーから** `POST /api/access/v1/sso/exchange`（`Authorization: Bearer <アプリ別トークン>`、本文 `{ code, redirectUri, codeVerifier }`）を呼ぶ
+4. 応答 `{ tokenHash, type: "email", userId, email, permissions, authTime, sessionsInvalidBefore }` の `tokenHash` でセッションを作り、下の「アプリがセッションを認める根拠」を満たす
+5. 判定APIの `decision.sessionsInvalidBefore`（秒。null は対象なし）以前に作ったセッションは破棄する
+
+拒否はすべて `400 invalid_grant`（理由を分けない）。認証サーバーに届かない・未設定は503で、コードは使い切られるので認可からやり直す。
+
+## StatusHub自身のログイン
+
+`/auth/callback`・`/auth/native/consume`・`getSession()` が同じ判定（`src/lib/status-hub-login.ts`）を使う。
+
+- OAuthのセッションだけを通す。共通ログインの引換で作ったセッション（OTP）ではStatusHubを開けない
+- 本人確認は認証サーバーの本人情報。新しいログインは、GoogleのトークンもGoogleへ照会する（反映前からのセッションは照会できないので、本人情報だけで通す）
+- 本人情報の確認は5分使い回す。認証サーバーの停止中は、確認済みのセッションを1時間まで通す
+- 「全アプリからログアウト」は、ヘッダーのメニュー（`/sso/logout`）から行う。対応アプリが揃うまで、画面の表記は「共通ログインからログアウト」とする。iOSウィジェットのトークンと通知の登録は消えない
+
+## Supabaseの設定
+
+`SUPABASE_SECRET_KEY`（管理用キー）が未設定なら `/sso` と交換APIは使えない（StatusHubのログインは動く）。
+開発と本番の Authentication → URL Configuration の Redirect URLs で `<StatusHubのURL>/sso/callback` が通ることを確かめる。許可外だとSite URLへ黙って戻される。
+
 ## 期限・再認証・ログアウト
 
 | 項目 | 仕様 |
 | --- | --- |
 | コード | 60秒・1回限り。アプリ・戻り先・`code_challenge` に結び付け、検証より先に消す |
 | 共通ログインのセッション | 30日。サーバー側に保存し（ハッシュだけ）、Cookieは `__Host-`・`Secure`・`HttpOnly`・`SameSite=Lax` |
-| 重要操作の再認証 | アプリが `max_age` を指定する。それより古い共通ログインではGoogleからやり直し、応答の認証時刻をアプリも確かめる |
+| 重要操作の再認証 | 共通ログインでは対応しない（#926。下の「再認証に対応しない理由」） |
 | アプリのログアウト | そのアプリだけ（`signOut({ scope: "local" })`）。直後に自動で再ログインさせず、ログイン画面で止める |
 | 全アプリからログアウト | 共通ログインを消し、判定APIで「この時刻より前のセッションは無効」と各アプリへ伝える |
 
-Googleにログイン済みだと、再認証でもパスワードを求められないことがある。操作のたびに本人の入力が要るアプリは、独自の確認を残す。
+### 再認証に対応しない理由
+
+重要操作の前に本人の入力が要るアプリは、独自の確認を持つ。共通ログインの `max_age` では代わりにならない（#926。2026-12-29に公式文書とSupabase Authのソースで確認。実機では試していない）。
+
+- **Googleは再認証の要求に対応していない**（[Security bundle](https://developers.google.com/identity/siwg/security-bundle) に「Google does not support Google Account reauth requests」とある）。`prompt` の値は `none`・`consent`・`select_account` だけで、`login` は載っていない。送って画面が出たとしても保証が無い
+- **Googleの `auth_time` は、いまの構成では受け取れない。** Supabase AuthはGoogleのIDトークンをアプリへ返さず、本人情報（`identity_data`）にも `auth_time` を残さない
+- Googleへ直接つないで `auth_time` を受け取る場合も、アプリの審査とGoogle側の設定（Session age claims）が要る。値はそのブラウザで最後にGoogleへログインした時刻なので、古いと分かっても再入力はさせられない
+
+交換の応答の `authTime` は、共通ログインのために**Googleへの移動を始めた時刻**で、「全アプリからログアウト」との比較に使う。Googleが操作なしで戻した場合も新しくなるため、**本人が入力し直した証拠として使わない**。
+
+共通の再認証が必要になったら、StatusHub自身がパスキーなどで本人を確かめる方式を別Issueで検討する。そのときは次を守る。
+
+- 再認証の時刻は `authTime` と別の値で持つ（`authTime` を進めると、ログアウト前に始めた認証を見分けられなくなる）
+- 再認証の時刻は本人確認が**終わった時刻**にし、`max_age` はコードの発行時と交換時の両方で確かめる
 
 ## 失効が効くまでの時間
 
@@ -80,7 +117,7 @@ Googleにログイン済みだと、再認証でもパスワードを求めら�
 
 - オーナーは、個別の付与なしで登録済みの全アプリを全権限で使える。後から登録したアプリにも自動で入れる
 - 新しいアプリは付与が無い状態で登録する。使えるのはオーナーだけで、ほかの人は管理画面で付与するまで拒否される
-- 登録APIは**新規の登録だけ**を受け付け、既存アプリの戻り先・権限・トークンを変えられない専用の資格情報で呼ぶ。途中で失敗したアプリは、トークンが無く誰も入れない状態のまま残す
+- 登録APIは**新規の登録だけ**を受け付け、既存アプリの戻り先・権限・トークンを変えられない専用の資格情報で呼ぶ。途中で失敗したアプリは、トークンが無く誰も入れない状態のまま残す（呼び方と制限は [access-control.md](./access-control.md) の「登録API」。#917）
 - アプリの中のデータ権限には影響しない。オーナーでも、アプリが見せない他人のデータは見えない
 
 ## 開発と本番

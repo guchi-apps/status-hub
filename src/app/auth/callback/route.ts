@@ -2,7 +2,8 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
 import { createClient } from "@/lib/supabase/server";
-import { getStatusHubAccess } from "@/lib/access/status-hub";
+import { isGoogleLogin } from "@/lib/sso/identity";
+import { checkStatusHubLogin } from "@/lib/status-hub-login";
 import { issueHandoff, sharedHandoffStore } from "@/lib/native-auth/handoff";
 import { nativeLoginCodeUrl, nativeLoginErrorUrl } from "@/lib/native-auth/native-app";
 import { isValidChallenge } from "@/lib/native-auth/tokens";
@@ -43,21 +44,28 @@ export async function GET(request: Request) {
     return failure("exchange_failed");
   }
 
-  const { data } = await supabase.auth.getClaims();
-  const claims = data?.claims;
+  // このログインがGoogleで行われたこと（直後にしか確かめられない）と、共通の条件を見る（#916）
+  let email: string | null = null;
+  try {
+    const login = await checkStatusHubLogin(supabase);
+    const user = login ? (await supabase.auth.getUser()).data.user : null;
+    if (login && user && (await isGoogleLogin(user, exchanged.session?.provider_token))) {
+      email = login.email;
+    }
+  } catch (error) {
+    console.error("[auth] 本人確認に失敗:", error instanceof Error ? error.message : error);
+    await signOutLocally(supabase);
+    return failure("exchange_failed");
+  }
 
-  if (
-    !claims?.email ||
-    claims.user_metadata?.email_verified === false ||
-    !getStatusHubAccess(claims.email).allowed
-  ) {
+  if (!email) {
     // 許可外ユーザーでも、共有 Supabase 上の他アプリのセッションは失効させない。
     await signOutLocally(supabase);
     return failure("forbidden");
   }
 
   // 接続元IP・User-Agent は recordAndNotifyLogin がリクエストヘッダーから拾う
-  await recordAndNotifyLogin({ email: claims.email });
+  await recordAndNotifyLogin({ email });
 
   if (native && challenge) {
     const session = exchanged.session;

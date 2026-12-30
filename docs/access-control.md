@@ -49,6 +49,7 @@
   `sub` と `emailVerified: true` が揃わないものは `unverified_identity` で拒否される。メールはURLに載せないよう POST にしている
 - `reason`: `unknown_user`（未登録）・`revoked`（取り消し済み）・`no_grant`（そのアプリの付与なし）・`unverified_identity`
 - `appliedVersion` は**アプリが現在適用中の `appVersion`**（直前のレスポンスの値）。初回は省略する
+- `subject` を判定したときの `decision.sessionsInvalidBefore`（秒。null は対象なし）は、全アプリからログアウトした時刻。これ以前に作ったセッションは破棄する（[sso-gateway.md](./sso-gateway.md)）
 
 ### 失敗時の動作・キャッシュ・反映時間
 
@@ -87,9 +88,34 @@ StatusHub自身も同じ基準で動く。取り消しは管理画面からの�
 3. 5分以内ごとにハートビートを送り、`appVersion` を `appliedVersion` として申告する
 4. 管理画面でそのアプリが「反映済み」になることを確かめてから、旧設定（1Passwordの許可リスト等）を整理する
 
+## 登録API（新しいアプリをオーナー専用で登録する。#917）
+
+上の手順1と戻り先の登録を、1回の呼び出しで行う。付与は作らないので、使えるのはオーナーだけ（ほかの人は管理画面で付与するまで拒否）。
+
+```
+POST /api/access/v1/registrations
+Authorization: Bearer <ACCESS_REGISTRATION_TOKEN>
+{ "id": "sample-app", "name": "サンプル", "permissions": ["use"], "redirectUris": ["https://sample.gucchii.com/auth/sso"] }
+→ { "app": { "id": "sample-app" }, "sharedToken": "SAMPLE_APP_ACCESS_APP_TOKEN", "alreadyRegistered": false }
+```
+
+- 資格情報は専用の `ACCESS_REGISTRATION_TOKEN`（正は `op://apps/status-hub/access-registration-token`）。共有トークンAPIには置かず、ほかのトークンも通さない
+- 戻り先は1件以上10件までで、**`https://*.gucchii.com/…` だけ**（開発のDBはループバックの `http` も可）。それ以外は管理画面からオーナーが登録する
+- `id` は英小文字・数字と、間に1つずつのハイフン。`status-hub`・`issue-deck` と、共有トークン名がほかのアプリと重なるIDは登録できない
+- 受け付けるのは新規の登録と、途中で失敗した登録の再開だけ。既存アプリの定義・戻り先・権限・トークンは変えられない。
+  管理画面でそのアプリの定義・戻り先・トークンを触った後は、同じIDをこのAPIで扱えない
+- アプリ別トークンは応答に含めず、共有トークンにだけ置く。書き込みに失敗するとトークンが無い（誰も入れない）状態で残り、**同じ内容の再実行**で完了する
+
+| 応答 | 意味 |
+| --- | --- |
+| 201 / 200 | 登録した / 同じ内容で登録済み（何も変えていない） |
+| 400・409 | 入力が使えない / 登録済み・予約済みのID |
+| 502 | 共有トークンへ書けなかった。同じ内容で再実行する |
+| 401・503 | 資格情報が違う / 未設定・一時的な失敗 |
+
 ## 監査履歴
 
-変更者・日時・対象・変更前後を `audit` に残す（管理画面「監査履歴」）。トークンは発行・再発行・失効・共有トークンへの書き込み（`token.shared_write`）の事実だけを残し、値は残さない。
+変更者・日時・対象・変更前後を `audit` に残す（管理画面「監査履歴」）。トークンは発行・再発行・失効・共有トークンへの書き込み（`token.shared_write`）の事実だけを残し、値は残さない。登録APIの操作は変更者 `system:registration` で残り、失敗は理由の種類だけ（`app.register_failed`）を記録する（認証に失敗した呼び出しは残さない）。
 
 ## 復旧
 
