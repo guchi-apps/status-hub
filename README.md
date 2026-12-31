@@ -386,6 +386,7 @@ tmuxタブの各行の「閉じる」から、そのセッションを終了で�
 
 設置済みホストの値の切り替えは、1Passwordを読めるマシンから `scripts/host-stats/set-host-token.sh <ホストID>[=<SSHの接続先>] ...` で行う。
 4ホストの値が空でなく互いに（共通の値とも）異なることを確かめてから書き換え、1回送信して失敗したら元へ戻す。
+実行するマシンには 1Password CLI（`op`）が要る。bash は macOS 標準の 3.2 でも動く。
 
 並び順は `HOST_STATS_ORDER`（識別子をカンマ区切り。既定・デプロイ時の指定とも `vps,subpc,macmini,pi0w`。概要とホスト一覧で共通）、オフライン判定のしきい値と履歴の長さは `HOST_STATS_OFFLINE_AFTER_SECONDS` / `HOST_STATS_HISTORY_HOURS` で変えられる。
 
