@@ -2,7 +2,7 @@
 
 import { CSRF_HEADERS } from "@/lib/csrf-headers"
 import { Bell, BellOff, ChevronRight, X } from "lucide-react"
-import { useCallback, useEffect, useId, useRef, useState } from "react"
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 import { createPortal } from "react-dom"
 import { MENU_ITEM_CLASS, useHeaderMenu } from "@/components/header-menu"
 import { Button } from "@/components/ui/button"
@@ -13,6 +13,7 @@ import {
     nativePushEndpoint,
     type NativePushStatus,
 } from "@/lib/push/native-push-client"
+import { readLastNotifyState, saveLastNotifyState } from "@/lib/push/last-notify-state"
 import { reregisteredState } from "@/lib/push/reregistered-state"
 import { isWebPushStopped, setWebPushStopped } from "@/lib/push/web-push-opt-out"
 import type { LoginAlertsMode } from "@/lib/push/web-push"
@@ -26,7 +27,8 @@ import { cn } from "@/lib/utils"
  *
  * 行を押すとメニューを閉じて、設定を全画面のモーダルで開く（#503。メニューの幅では見切れるため）。判定と送信はサーバー側（`src/lib/ai-usage/alerts.ts`）で、ここがするのは端末の登録だけ。
  * 通知の許可はボタン操作の中でしか求められない（特にiOS）ため、「通知をオンにする」を押したときに許可を求める。
- * サーバーに鍵が無ければ行ごと出さない。
+ * サーバーに鍵が無ければ行ごと出さない。鍵の有無はページを作るときに受け取り（`push`）、行は最初から描く（#947）。
+ * この端末の状態が確定するまでは前回の値（無ければ「確認中…」）を出す。
  *
  * iOSアプリ（WKWebView。#760）の中ではWeb Pushが動かないため、通知の許可と端末トークンの取得を
  * Swift側（`nativePushBridge`）に頼み、APNsの宛先としてサーバーへ登録する（#763）。登録・設定・
@@ -52,6 +54,17 @@ const STATE_LABELS: Record<NotifyState, string> = {
     unsupported: "非対応",
     unknown: "確認できません",
 }
+
+const CHECKING_LABEL = "確認中…"
+
+/** サーバーで決まる、通知を送れる経路。`publicKey` はWeb Pushの鍵が無ければ null */
+export interface PushAvailability {
+    publicKey: string | null
+    apns: boolean
+}
+
+/** 前回の状態はこのタブの中で通知を受けて読み直す必要が無いため、購読しない */
+const subscribeNothing = () => () => undefined
 
 const REGISTER_FAILED_MESSAGE = "サーバーへの登録に失敗しました。通知をオンにし直してください。"
 
@@ -154,6 +167,8 @@ function nativeTarget(status: NativePushStatus): DeviceTarget | null {
 /** この端末の宛先。Web Pushは購読、アプリはSwift側が持つ端末トークンから作る */
 async function currentTarget(native: boolean): Promise<DeviceTarget | null> {
     if (native) return nativeTarget(await nativePushBridge.status())
+    // 準備に失敗したあとでも `ready` を待ち続けないよう、登録し直してから待つ（登録済みなら何もしない）
+    await navigator.serviceWorker.register(SERVICE_WORKER_PATH)
     const registration = await navigator.serviceWorker.ready
     const subscription = await registration.pushManager.getSubscription()
     return subscription ? { kind: "web", subscription } : null
@@ -166,6 +181,7 @@ const LOGIN_ALERTS_OPTIONS: { value: LoginAlertsMode; label: string }[] = [
 ]
 
 async function subscribe(publicKey: string): Promise<PushSubscription> {
+    await navigator.serviceWorker.register(SERVICE_WORKER_PATH)
     const registration = await navigator.serviceWorker.ready
     const existing = await registration.pushManager.getSubscription()
     if (existing) return existing
@@ -176,11 +192,11 @@ async function subscribe(publicKey: string): Promise<PushSubscription> {
     })
 }
 
-export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
-    const [publicKey, setPublicKey] = useState<string | null>(null)
-    /** 行を出すか（Web Pushの鍵か、アプリならAPNsの認証情報がサーバーにある） */
-    const [ready, setReady] = useState(false)
-    const [state, setState] = useState<NotifyState>("default")
+export function UsageNotifications({ isAdmin = false, push }: { isAdmin?: boolean; push: PushAvailability }) {
+    const { publicKey, apns } = push
+    /** この端末の状態。確かめ終わるまで null */
+    const [state, setState] = useState<NotifyState | null>(null)
+    const lastState = useSyncExternalStore(subscribeNothing, readLastNotifyState, () => null)
     const [iosTab, setIosTab] = useState(false)
     /** アプリ内だが、ネイティブ通知を使えない（古いビルド・サーバー未設定） */
     const [nativeApp, setNativeApp] = useState(false)
@@ -256,34 +272,24 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
         [reregister, runNativeExclusive]
     )
 
-    // 鍵の有無を確かめ、Service Workerを登録する。すでに許可済みの端末は、サーバー側の記録が
+    // Service Workerを登録する。すでに許可済みの端末は、サーバー側の記録が
     // 消えていても届くよう、起動のたびに購読を登録し直す（確認の通知は送らない）。
     // この端末で通知を止めていれば登録し直さない（#806）
     useEffect(() => {
         let cancelled = false
 
         const init = async () => {
-            const res = await fetch("/api/push-subscriptions", { cache: "no-store" }).catch(() => null)
-            const config = res?.ok
-                ? ((await res.json()) as { publicKey: string | null; apns?: boolean })
-                : { publicKey: null, apns: false }
-            const key = config.publicKey
-            if (cancelled) return
-
-            if (isNativeIosApp() && config.apns && hasNativePushBridge()) {
+            if (isNativeIosApp() && apns && hasNativePushBridge()) {
                 setNative(true)
                 await syncNative()
-                if (!cancelled) setReady(true)
                 return
             }
-            if (!key) return
+            if (!publicKey) return
 
             if (isNativeIosApp() || !isPushSupported()) {
                 setNativeApp(isNativeIosApp())
                 setIosTab(isIosBrowserTab())
                 setState("unsupported")
-                setPublicKey(key)
-                setReady(true)
                 return
             }
 
@@ -297,22 +303,27 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
                 const leftover = await registration.pushManager.getSubscription()
                 await leftover?.unsubscribe().catch(() => false)
             } else if (permission === "granted") {
-                const subscription = await subscribe(key)
+                const subscription = await subscribe(publicKey)
                 registered = await reregister({ kind: "web", subscription })
             }
             if (cancelled) return
 
             // 止めた端末は、許可が残っていても「オフ」
             setState(registered ?? (stopped && permission === "granted" ? "default" : permission))
-            setPublicKey(key)
-            setReady(true)
         }
 
-        init().catch((reason) => console.error("通知の準備に失敗しました:", reason))
+        init().catch((reason) => {
+            console.error("通知の準備に失敗しました:", reason)
+            if (!cancelled) setState((current) => current ?? "unknown")
+        })
         return () => {
             cancelled = true
         }
-    }, [reregister, syncNative])
+    }, [apns, publicKey, reregister, syncNative])
+
+    useEffect(() => {
+        if (state && state !== "unknown") saveLastNotifyState(state)
+    }, [state])
 
     // アプリが前面へ戻ったとき（設定アプリで通知を許可し直した後など）に、状態を読み直す
     useEffect(() => {
@@ -496,11 +507,13 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
         void nativePushBridge.openSettings().catch(() => undefined)
     }, [])
 
-    if (!ready) return null
+    // APNsしか無いサーバーでは、アプリの中だと分かってから出す
+    if (!publicKey && !native) return null
 
-    const enabled = state === "granted"
-    const Icon = enabled ? Bell : BellOff
-    const stateLabel = STATE_LABELS[state]
+    const shownState = state ?? lastState
+    const enabled = shownState === "granted"
+    const Icon = shownState === null || enabled ? Bell : BellOff
+    const stateLabel = shownState ? STATE_LABELS[shownState] : CHECKING_LABEL
 
     return (
         <div className="mt-1 border-t border-border pt-1">
@@ -535,7 +548,8 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
                     enabled={enabled}
                     onClose={closeModal}
                 >
-{state === "granted" && (
+{state === null && <p className="text-muted-foreground">通知の状態を確認しています…</p>}
+            {state === "granted" && (
                 <>
                     <p className="font-bold">通知は有効です</p>
                     <NotifyConditions />
@@ -608,7 +622,7 @@ export function UsageNotifications({ isAdmin = false }: { isAdmin?: boolean }) {
                 <>
                     <p className="font-bold">通知の状態を確認できません</p>
                     <p className="text-muted-foreground">
-                        サーバーに接続できませんでした。以前の登録が残っていれば、通知は届き続けます。
+                        確認の途中で失敗しました。以前の登録が残っていれば、通知は届き続けます。
                     </p>
                     <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
                         <Button variant="outline" size="sm" type="button" className="h-11 sm:h-8" onClick={disable} disabled={busy}>

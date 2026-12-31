@@ -30,7 +30,7 @@ import { SwipeTabs } from "@/components/swipe-tabs"
 import { TmuxLegend, TmuxSessionList, TmuxSessionTable } from "@/components/tmux-sessions"
 import { Button } from "@/components/ui/button"
 import { AiUsageCompact, GitHubUsageCompact } from "@/components/usage-compact"
-import { UsageNotifications } from "@/components/usage-notifications"
+import { UsageNotifications, type PushAvailability } from "@/components/usage-notifications"
 import { WidgetTokenSync } from "@/components/widget-token-sync"
 import { AIDE_SEVERITY_TONE } from "@/lib/aide-status-format"
 import { resolveTabId, TAB_IDS, TAB_LABELS, type TabId } from "@/lib/dashboard-tabs"
@@ -151,6 +151,7 @@ export function DashboardShell({
     canAddMonitor,
     aideConfigured,
     aideWorkerControlConfigured,
+    push,
 }: {
     userEmail: string
     /** 共通アクセス設定でStatusHubの管理者か（#489）。メニューに管理画面への行を出す */
@@ -162,6 +163,8 @@ export function DashboardShell({
     aideConfigured: boolean
     /** AIDEの担当ホストを切り替えるトークンがあるか（#668）。管理者でもこれが無ければ切り替えを出さない */
     aideWorkerControlConfigured: boolean
+    /** 通知を送れる経路（#947） */
+    push: PushAvailability
 }) {
     const data = useDashboardData()
     const {
@@ -331,7 +334,7 @@ export function DashboardShell({
                         />
                         <HeaderMenu userEmail={userEmail} isAdmin={isAdmin}>
                             <ModelPriceMenuItem />
-                            <UsageNotifications isAdmin={isAdmin} />
+                            <UsageNotifications isAdmin={isAdmin} push={push} />
                             <WidgetTokenSync />
                         </HeaderMenu>
                     </div>
