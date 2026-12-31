@@ -19,20 +19,24 @@ set -euo pipefail
 HOST_IDS=(vps subpc macmini pi0w)
 OP_ITEM="op://apps/ops-dashboard"
 
-# 値どうし・共通の値との重複があると、別のホストのIDを申告できてしまうため、書き換える前に確かめる
-declare -A seen=()
-for id in "${HOST_IDS[@]}"; do
+# 値どうし・共通の値との重複があると、別のホストのIDを申告できてしまうため、書き換える前に確かめる。
+# macOS 標準の bash 3.2 でも動くように、連想配列と sha256sum は使わない（値はシェルの中だけで比べる）
+values=()
+for ((i = 0; i < ${#HOST_IDS[@]}; i++)); do
+    id="${HOST_IDS[i]}"
     value="$(op read "$OP_ITEM/host-stats-token-$id")"
     [ -n "$value" ] || { echo "$id の値が空です" >&2; exit 1; }
-    digest="$(printf '%s' "$value" | sha256sum)"
-    [ -z "${seen[$digest]:-}" ] || { echo "$id と ${seen[$digest]} の値が同じです" >&2; exit 1; }
-    seen[$digest]="$id"
+    for ((j = 0; j < i; j++)); do
+        [ "$value" != "${values[j]}" ] || { echo "$id と ${HOST_IDS[j]} の値が同じです" >&2; exit 1; }
+    done
+    values[i]="$value"
 done
 if value="$(op read "$OP_ITEM/host-stats-token" 2>/dev/null)" && [ -n "$value" ]; then
-    digest="$(printf '%s' "$value" | sha256sum)"
-    [ -z "${seen[$digest]:-}" ] || { echo "${seen[$digest]} の値が共通の値と同じです" >&2; exit 1; }
+    for ((i = 0; i < ${#HOST_IDS[@]}; i++)); do
+        [ "$value" != "${values[i]}" ] || { echo "${HOST_IDS[i]} の値が共通の値と同じです" >&2; exit 1; }
+    done
 fi
-unset value
+unset value values
 
 # 切り替え先で root として動かす。引数は値を書いたファイル
 apply_script() {
