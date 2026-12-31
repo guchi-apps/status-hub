@@ -1,7 +1,8 @@
 # 共通ログイン（SSO）の仕様
 
 StatusHubを共通ログインの入口にし、同じブラウザで一度Googleログインすれば、ほかのアプリでも操作なしで使えるようにする（#914）。
-利用許可の正本は[access-control.md](./access-control.md)。入口（`/sso`）とコード交換APIは #916 で実装した（接続しているアプリはまだ無い）。
+利用許可の正本は[access-control.md](./access-control.md)。入口（`/sso`）とコード交換APIは #916 で実装した。
+2026-12-31 時点で本番で接続しているのは car-care と kurashio で、`sessionsInvalidBefore` を読んで自分のセッションを破棄するのもこの2つだけ（#946）。
 アプリ別の弱点・非公開の構成・メールの実値はここに書かない。
 
 ## 構成
