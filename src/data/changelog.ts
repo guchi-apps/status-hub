@@ -14,6 +14,13 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.82.3",
+        date: "2026-12-31",
+        changes: [
+            "メニューの「通知」の行が、開いた直後から表示されるようになりました。端末の状態を確認している間は前回の状態か「確認中…」を表示します。通知の準備に失敗したあとでも、登録をやり直せるようになりました。",
+        ],
+    },
+    {
         version: "0.82.1",
         date: "2026-12-31",
         changes: [

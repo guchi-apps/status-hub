@@ -381,7 +381,11 @@ tmuxタブの各行の「閉じる」から、そのセッションを終了で�
 ホストごとに `HOST_STATS_TOKEN_<ホストID>`（大文字・ハイフンは `_`。例: `HOST_STATS_TOKEN_VPS`）を設定する。その値で届いた受信は、対応するホストIDの申告だけを通す。
 本番では1Passwordの `apps/ops-dashboard` アイテムの `host-stats-token-<ホストID>` に置く。ホストを足すときは、`.github/secrets-manifest.tsv` と `deploy.yml`（`env:` と `names=(...)`）へも足す。
 
-共通の `HOST_STATS_TOKEN` は、全ホストを切り替えるまでの併用。`GET /api/host-stats` の `latest.authKind` が `shared` のホストは切り替えがまだで、全ホストが `host` になったら共通の値を空にする。
+本番は全ホスト共通の `HOST_STATS_TOKEN` を使わない（#936。デプロイは空の値を送る）。コードは値があれば受け付けて
+`GET /api/host-stats` の `latest.authKind` が `shared` になるので、足し直さない。
+
+設置済みホストの値の切り替えは、1Passwordを読めるマシンから `scripts/host-stats/set-host-token.sh <ホストID>[=<SSHの接続先>] ...` で行う。
+4ホストの値が空でなく互いに（共通の値とも）異なることを確かめてから書き換え、1回送信して失敗したら元へ戻す。
 
 並び順は `HOST_STATS_ORDER`（識別子をカンマ区切り。既定・デプロイ時の指定とも `vps,subpc,macmini,pi0w`。概要とホスト一覧で共通）、オフライン判定のしきい値と履歴の長さは `HOST_STATS_OFFLINE_AFTER_SECONDS` / `HOST_STATS_HISTORY_HOURS` で変えられる。
 

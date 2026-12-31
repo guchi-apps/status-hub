@@ -491,7 +491,7 @@ ChatGPTの5時間枠は対象外（Issueの指定）。
 
 - トークンはホストごと（`HOST_STATS_TOKEN_<ホストID>`。`src/lib/host-stats/auth.ts`）。**値から決まるホストと申告の `id` が違えば403**。
   `id` だけを信じて依頼を渡す・保存する形に戻さない
-- 共通の `HOST_STATS_TOKEN` は切り替え中の併用。全ホストの `latest.authKind` が `host` になったのを確かめてから外す
+- 全ホスト共通の `HOST_STATS_TOKEN` は本番から外した（#936）。`deploy.yml` は `.env` の古い値を消すために空の値を送る。値を足し直さない
 
 ## ホストのディスクの掃除（#657）
 
