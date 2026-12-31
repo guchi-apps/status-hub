@@ -383,6 +383,9 @@ tmuxタブの各行の「閉じる」から、そのセッションを終了で�
 
 共通の `HOST_STATS_TOKEN` は、全ホストを切り替えるまでの併用。`GET /api/host-stats` の `latest.authKind` が `shared` のホストは切り替えがまだで、全ホストが `host` になったら共通の値を空にする。
 
+設置済みホストの値の切り替えは、1Passwordを読めるマシンから `scripts/host-stats/set-host-token.sh <ホストID>[=<SSHの接続先>] ...` で行う。
+4ホストの値が空でなく互いに（共通の値とも）異なることを確かめてから書き換え、1回送信して失敗したら元へ戻す。
+
 並び順は `HOST_STATS_ORDER`（識別子をカンマ区切り。既定・デプロイ時の指定とも `vps,subpc,macmini,pi0w`。概要とホスト一覧で共通）、オフライン判定のしきい値と履歴の長さは `HOST_STATS_OFFLINE_AFTER_SECONDS` / `HOST_STATS_HISTORY_HOURS` で変えられる。
 
 定期ジョブの異常（失敗・未実行。復旧は通知しない）は、「ホスト・監視の障害通知」がオンの端末へプッシュ通知する（プッシュ通知の鍵が未設定・端末の登録が無いなら画面表示だけが動く。#906）。判定のしきい値は `HOST_STATS_TIMER_GRACE_SECONDS`（既定3600）と `HOST_STATS_TIMER_FAILURE_THRESHOLD`（既定1）で変えられる。
