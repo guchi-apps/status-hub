@@ -1,3 +1,4 @@
+import { parseAntigravity } from "@/lib/host-stats/antigravity"
 import { isCleanupTargetId } from "@/lib/host-stats/cleanup-targets"
 import type {
     HostMemoryPressure,
@@ -586,5 +587,6 @@ export function parseHostStatsReport(input: unknown): HostStatsReport & { id: st
         services: parseServices(record.services),
         timers: parseTimers(record.timers),
         sensors: parseSensors(record.sensors),
+        antigravity: parseAntigravity(record.antigravity),
     }
 }

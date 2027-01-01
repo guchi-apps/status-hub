@@ -118,6 +118,7 @@ SESSION_STATE_SUBDIR="${HOST_STATS_SESSION_STATE_SUBDIR:-.local/state/issue-deck
 APPS_ROOT="${HOST_STATS_APPS_ROOT:-}"
 APP_DISK_INTERVAL="${HOST_STATS_APP_DISK_INTERVAL:-3600}"
 SENSOR_STATUS_FILE="${HOST_STATS_SENSOR_STATUS_FILE:-}"
+ANTIGRAVITY_STATUS_FILE="${HOST_STATS_ANTIGRAVITY_STATUS_FILE:-}"
 DISK_WATCH_PATHS="${HOST_STATS_DISK_WATCH_PATHS:-}"
 DISK_WATCH_TIMEOUT="${HOST_STATS_DISK_WATCH_TIMEOUT:-900}"
 # ディスク使用量のキャッシュの置き場。ユニットの StateDirectory= が STATE_DIRECTORY を渡してくる
@@ -1160,7 +1161,7 @@ os_name() {
 }
 
 build_payload() {
-    local swap temperature tmux_output tmux_sessions tmux_total timers apps disk_watch sensors cleanup apt_upgrade reboot cpu_model cpu_threads
+    local swap temperature tmux_output tmux_sessions tmux_total timers apps disk_watch sensors cleanup apt_upgrade reboot cpu_model cpu_threads antigravity
     collect_samples
     swap="$(collect_swap)"
     temperature="$(collect_temperature)"
@@ -1181,6 +1182,31 @@ build_payload() {
     disk_watch="$(collect_disk_watch)"
 
     sensors="$(collect_sensors)"
+    # 利用者が書いた内容はサイズと項目を検査し、必要な値だけを送る。
+    antigravity=""
+    if [ -n "$ANTIGRAVITY_STATUS_FILE" ]; then
+        antigravity="$(python3 -c '
+import json, os, stat, sys
+fd = os.open(sys.argv[1], os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+assert stat.S_ISREG(os.fstat(fd).st_mode)
+data = os.read(fd, 16001)
+assert len(data) <= 16000
+value = json.loads(data)
+assert isinstance(value, dict) and isinstance(value.get("observedAt"), str)
+assert value.get("status") in ("ok", "error") and isinstance(value.get("windows"), list)
+assert len(value["windows"]) <= 30
+windows = []
+for item in value["windows"]:
+    assert isinstance(item, dict)
+    assert all(isinstance(item.get(k), str) and 0 < len(item[k]) <= 120 for k in ("group", "window", "resetsAt"))
+    assert isinstance(item.get("remaining"), (int, float)) and not isinstance(item["remaining"], bool) and 0 <= item["remaining"] <= 1
+    windows.append({k: item[k] for k in ("group", "window", "remaining", "resetsAt")})
+out = json.dumps({"observedAt": value["observedAt"][:120], "status": value["status"], "windows": windows}, separators=(",", ":"), ensure_ascii=True)
+assert len(out) <= 16000
+print(out)
+' "$ANTIGRAVITY_STATUS_FILE" 2>/dev/null || true)"
+        [ -n "$antigravity" ] || antigravity="{\"observedAt\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"status\":\"error\",\"windows\":[]}"
+    fi
 
     # HOST_STATS_CLEANUP_TARGETS 未設定のホストでは空になり、項目ごと送らない（#657）
     cleanup="$(collect_cleanup)"
@@ -1226,6 +1252,7 @@ build_payload() {
     printf '"services":%s' "$(collect_services)"
     [ -z "$timers" ] || printf ',"timers":%s' "$timers"
     [ -z "$sensors" ] || printf ',"sensors":%s' "$sensors"
+    [ -z "$antigravity" ] || printf ',"antigravity":%s' "$antigravity"
     printf '}'
 }
 

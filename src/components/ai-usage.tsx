@@ -21,6 +21,7 @@ import { UsageTrendChart } from "@/components/usage-trend-chart"
 import { describeRefreshTokenExpiry } from "@/lib/ai-usage/refresh-token-expiry"
 import { formatExpiry, formatRemaining, formatTokens, formatUsd, getElapsedPercent, toDayMarkers } from "@/lib/usage-format"
 import type {
+    AiAntigravityUsage,
     AiProviderCredit,
     AiProviderMeteredUsage,
     AiProviderUsage,
@@ -309,6 +310,18 @@ function ProviderCard({ provider, now, isAdmin }: { provider: AiProviderUsage; n
     )
 }
 
+function AntigravityCard({ usage, now }: { usage: AiAntigravityUsage; now: number }) {
+    return (
+        <DashboardCard className="flex flex-col gap-3 px-3 py-3 sm:px-4 sm:py-4">
+            <span className="text-sm sm:text-base font-bold">Antigravity</span>
+            {usage.status === "ok" ? usage.windows.map((window, index) => (
+                <UsageWindowRow key={`${window.note}-${window.label}-${index}`} window={window} now={now} />
+            )) : <p className="text-xs text-muted-foreground">{usage.message}</p>}
+            <p className="text-xs text-muted-foreground">{usage.status === "ok" ? "観測" : "最終確認"}: {new Date(usage.observedAt).toLocaleString("ja-JP")}</p>
+        </DashboardCard>
+    )
+}
+
 export function AiUsage({ isAdmin = false }: { isAdmin?: boolean }) {
     const { aiUsage: snapshot, now } = useDashboardData()
 
@@ -352,6 +365,7 @@ export function AiUsage({ isAdmin = false }: { isAdmin?: boolean }) {
                     .map((provider) => (
                         <ProviderCard key={provider.id} provider={provider} now={now} isAdmin={isAdmin} />
                     ))}
+                {snapshot.antigravity && <AntigravityCard usage={snapshot.antigravity} now={now} />}
                 {snapshot.deepseek && <DeepSeekCard usage={snapshot.deepseek} now={now} />}
             </div>
         </section>
