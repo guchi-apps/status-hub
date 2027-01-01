@@ -1,4 +1,8 @@
 import { strict as assert } from "node:assert"
+import { execFileSync } from "node:child_process"
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { describe, it } from "node:test"
 import { parseAntigravity } from "@/lib/host-stats/antigravity"
 import { toAntigravityUsage } from "@/lib/ai-usage/antigravity"
@@ -20,6 +24,48 @@ describe("Antigravity の利用枠", () => {
         assert.equal(usage.windows[0].note, "モデル A")
         assert.equal(usage.windows[0].label, "週間")
         assert.equal(usage.windows[0].windowSeconds, null)
+    })
+    it("リセット時刻の無い未使用の枠が混ざっていても全体を表示する", () => {
+        const unused = { group: "モデル B", window: "weekly", remaining: 1 }
+        for (const item of [unused, { ...unused, resetsAt: null }]) {
+            const data = parseAntigravity({ ...sample, windows: [...sample.windows, item] })!
+            const usage = toAntigravityUsage(data, now)
+            assert.equal(usage.status, "ok")
+            assert.equal(usage.windows.length, 2)
+            assert.equal(usage.windows[1].usedPercent, 0)
+            assert.equal(usage.windows[1].resetsAt, null)
+        }
+        const bad = parseAntigravity({ ...sample, windows: [{ ...unused, resetsAt: "invalid" }] })!
+        assert.equal(bad.status, "error")
+    })
+    it("取得スクリプトと送信側が未使用の枠を通す", () => {
+        const dir = mkdtempSync(join(tmpdir(), "antigravity-"))
+        try {
+            const output = {
+                status: "SUCCESS",
+                command: { name: "usage", data: { groups: [{ name: "モデル A", buckets: [
+                    { id: "example-weekly", window: "weekly", remaining_fraction: 1 },
+                    { id: "example-5h", window: "five_hour", remaining_fraction: 0.5, reset_time: "2026-01-01T15:00:00Z" },
+                ] }] } },
+            }
+            const cli = join(dir, "agy")
+            writeFileSync(cli, `#!/bin/sh\ncat <<'JSON'\n${JSON.stringify(output)}\nJSON\n`)
+            chmodSync(cli, 0o755)
+            execFileSync("python3", ["scripts/host-stats/antigravity-usage.py"], {
+                env: { ...process.env, ANTIGRAVITY_CLI: cli, XDG_STATE_HOME: dir },
+            })
+            const statusFile = join(dir, "status-hub", "antigravity.json")
+
+            // agent.sh に埋め込まれた検査スクリプトを取り出して、そのまま実行する
+            const agent = readFileSync("scripts/host-stats/agent.sh", "utf8")
+            const filter = agent.match(/antigravity="\$\(python3 -c '\n([\s\S]*?)\n' "\$ANTIGRAVITY_STATUS_FILE"/)![1]
+            const sent = parseAntigravity(JSON.parse(execFileSync("python3", ["-c", filter, statusFile], { encoding: "utf8" })))!
+
+            assert.equal(sent.status, "ok")
+            assert.deepEqual(sent.windows.map((item) => item.resetsAt), [null, "2026-01-01T15:00:00Z"])
+        } finally {
+            rmSync(dir, { recursive: true, force: true })
+        }
     })
     it("古い観測や未来にずれた時計は取得不可にする", () => {
         const data = parseAntigravity(sample)!

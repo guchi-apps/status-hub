@@ -381,7 +381,8 @@ export interface HostStatsTmuxSession {
 export interface HostAntigravity {
     observedAt: string
     status: "ok" | "error"
-    windows: { group: string; window: string; remaining: number; resetsAt: string }[]
+    /** resetsAt は未使用の枠では null */
+    windows: { group: string; window: string; remaining: number; resetsAt: string | null }[]
 }
 
 export interface HostStatsReport {
