@@ -200,6 +200,12 @@ async function listHostIds(): Promise<string[]> {
     }
 }
 
+/** AI利用枠の取得ではホストの画面用集計を行わず、最新の報告だけを読む。 */
+export async function readHostSnapshots(): Promise<HostStatsSnapshot[]> {
+    const snapshots = await Promise.all((await listHostIds()).map(readSnapshot))
+    return snapshots.filter((snapshot): snapshot is HostStatsSnapshot => snapshot !== null)
+}
+
 function average(values: number[]): number {
     return Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10
 }

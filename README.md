@@ -716,8 +716,17 @@ GPT-5.6系（aide-botがCodex CLI経由で使う）はChatGPTの定額枠で請�
   端末が送った日ごとの累計をAIDEが預かり、`/api/ai-usage/kakitori` で返す。`last24h` は日本時間の当日分の近似）
 - キャッシュは5分（失敗したアプリがあるときは30秒）。ヘッダーの更新ボタンからの取得（`?force=1`）は30秒の間隔を守る
 
-Gemini（Antigravity）は使用状況の確認手段がインタラクティブなTUI（`/usage`）だけで、
-非対話の出力もHTTP APIも公開されておらず取得できないため、表示対象に含めていない。
+Antigravity の利用枠は、ログイン済みの公式 CLI の `agy usage --json` を通常ユーザーで5分ごとに実行し、モデル群ごとの残量とリセット時刻を表示する。認証情報は送らず、取得結果だけを既存のホスト報告に載せる。取得失敗や15分を超えた観測は取得不可になる。対象ホストで以下の設定が必要（CLI 1.6.7 で確認）。CLI が異なる場所にある場合はユーザーの systemd 環境に `ANTIGRAVITY_CLI` を設定する。
+
+```bash
+mkdir -p ~/.local/share/status-hub ~/.config/systemd/user
+cp scripts/host-stats/antigravity-usage.py ~/.local/share/status-hub/
+cp scripts/host-stats/ops-dashboard-antigravity.{service,timer} ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now ops-dashboard-antigravity.timer
+```
+
+ホスト送信側の `HOST_STATS_ANTIGRAVITY_STATUS_FILE` に、そのユーザーの `~/.local/state/status-hub/antigravity.json` の絶対パスを設定し、更新した `agent.sh` を配置する。ログアウト中も取得するにはユーザーの systemd が動作し続ける必要がある。`XDG_STATE_HOME` を指定している場合は、その配下の `status-hub/antigravity.json` を指定する。利用枠の期間は上流の名称を表示し、長さを推測しない。
 
 ### 画面から再ログインする
 
@@ -1014,7 +1023,7 @@ Actionsのストレージ消費は課金レポートがGB時間で返す一方�
 Notionは使用量・プラン枠を返すAPIを公開しておらず、レート制限（平均3 req/秒）も残量ヘッダを返さず
 429と `Retry-After` のみで通知される仕様のため、「残り何%」に相当する値が取得できない。
 1クエリ10,000件のページング上限やペイロード上限（1,000ブロック / 500KB）も時間でリセットされる枠ではなく、
-ダッシュボードの残量表示には載らないため対象外としている（Geminiと同じ扱い）。
+ダッシュボードの残量表示には載らないため対象外としている。
 
 ## 1Passwordのレート制限の表示
 

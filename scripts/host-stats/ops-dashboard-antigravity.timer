@@ -1,0 +1,9 @@
+[Unit]
+Description=Antigravity の利用枠を定期取得する
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

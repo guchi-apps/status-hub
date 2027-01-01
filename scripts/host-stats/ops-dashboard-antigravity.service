@@ -1,0 +1,6 @@
+[Unit]
+Description=Antigravity の利用枠を取得する
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/share/status-hub/antigravity-usage.py
