@@ -14,6 +14,18 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.83.0",
+        date: "2027-01-02",
+        changes: [
+            "AI利用枠の画面に、Antigravityの利用枠（使用率とリセット時刻）が表示されるようになりました。",
+        ],
+        usage: [
+            "「AI」タブを開きます。",
+            "Claude・ChatGPTの枠に加えて、Antigravityの利用枠が表示されます。",
+            "使用率とリセット時刻を確認します。",
+        ],
+    },
+    {
         version: "0.82.3",
         date: "2026-12-31",
         changes: [
