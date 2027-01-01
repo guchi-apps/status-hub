@@ -378,6 +378,12 @@ export interface HostStatsTmuxSession {
  * VPS・DeskMiniとも同じ経路（push型）に一本化しており、ダッシュボード自身が動いている
  * ホストであっても /proc を直接読むのではなく、このレポートを受け取って表示する。
  */
+export interface HostAntigravity {
+    observedAt: string
+    status: "ok" | "error"
+    windows: { group: string; window: string; remaining: number; resetsAt: string }[]
+}
+
 export interface HostStatsReport {
     /** ペイロード形式のバージョン。エージェントとダッシュボードの世代がずれたら弾く */
     version: number
@@ -437,6 +443,7 @@ export interface HostStatsReport {
     timers?: HostStatsTimer[]
     /** センサーの取得状況（#581）。設定していないホストでは undefined */
     sensors?: HostStatsSensors
+    antigravity?: HostAntigravity
 }
 
 /** 保管済みの最新レポート。鮮度判定にはサーバー側で打った receivedAt を使う */

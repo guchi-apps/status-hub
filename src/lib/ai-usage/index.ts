@@ -1,3 +1,4 @@
+import { getAntigravityUsage } from "@/lib/ai-usage/antigravity"
 import { notifyUsageAlerts } from "@/lib/ai-usage/alerts"
 import { applyClaudeApiCredit } from "@/lib/ai-usage/claude-api-credit"
 import { getChatGptUsageEntry } from "@/lib/ai-usage/chatgpt"
@@ -95,6 +96,7 @@ export async function getAiUsageSnapshot({
         await applyTypeSafeCreditLedger(
             await applyClaudeCreditLedger({
                 providers: results.map((result) => result.usage),
+                antigravity: await getAntigravityUsage(),
                 fetchedAt: new Date(oldest).toISOString(),
             })
         )

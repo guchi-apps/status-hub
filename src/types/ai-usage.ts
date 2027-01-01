@@ -318,7 +318,15 @@ export interface AiDeepSeekUsage {
     trend?: AiUsageTrend | null
 }
 
+export interface AiAntigravityUsage {
+    status: "ok" | "error"
+    message?: string
+    observedAt: string
+    windows: AiUsageWindow[]
+}
+
 export interface AiUsageSnapshot {
+    antigravity?: AiAntigravityUsage
     providers: AiProviderUsage[]
     /** IssueDeckの連携が未設定なら無い */
     deepseek?: AiDeepSeekUsage
