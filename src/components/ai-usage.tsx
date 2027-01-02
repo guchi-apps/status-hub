@@ -184,6 +184,11 @@ function MeteredUsage({ usage }: { usage: AiProviderMeteredUsage }) {
                     ))}
                 </ul>
             )}
+            {usage.missingApps && (
+                <p className="text-[10px] sm:text-xs text-amber-400">
+                    {usage.missingApps.join("、")}は取得できないため、含まれていない可能性があります
+                </p>
+            )}
         </div>
     )
 }
@@ -296,6 +301,9 @@ function ProviderCard({ provider, now, isAdmin }: { provider: AiProviderUsage; n
             {provider.metered ? (
                 <Disclosure label="使用量の推移">
                     <MeteredUsage usage={provider.metered} />
+                    {provider.metered.trend && (
+                        <p className="text-[10px] sm:text-xs text-muted-foreground">推移のグラフはIssueDeckの分のみ</p>
+                    )}
                     <UsageTrendChart trend={provider.metered.trend} metric="inputTokens" now={now} />
                 </Disclosure>
             ) : (
