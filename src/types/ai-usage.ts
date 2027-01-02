@@ -1,4 +1,4 @@
-export type AiProviderId = "claude" | "chatgpt" | "typesafe"
+export type AiProviderId = "claude" | "chatgpt" | "typesafe" | "antigravity"
 
 /**
  * ok           — 使用状況を取得できた
@@ -318,11 +318,11 @@ export interface AiDeepSeekUsage {
     trend?: AiUsageTrend | null
 }
 
-export interface AiAntigravityUsage {
-    status: "ok" | "error"
-    message?: string
+/** 他の提供元と同じカードで出すが、通知・ウィジェットの対象外なので `providers` には混ぜない */
+export interface AiAntigravityUsage extends AiProviderUsage {
+    id: "antigravity"
+    /** ホストがCLIから取得した時刻（ISO 8601） */
     observedAt: string
-    windows: AiUsageWindow[]
 }
 
 export interface AiUsageSnapshot {

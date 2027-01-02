@@ -726,7 +726,7 @@ systemctl --user daemon-reload
 systemctl --user enable --now ops-dashboard-antigravity.timer
 ```
 
-ホスト送信側の `HOST_STATS_ANTIGRAVITY_STATUS_FILE` に、そのユーザーの `~/.local/state/status-hub/antigravity.json` の絶対パスを設定し、更新した `agent.sh` を配置する。ログアウト中も取得するにはユーザーの systemd が動作し続ける必要がある。`XDG_STATE_HOME` を指定している場合は、その配下の `status-hub/antigravity.json` を指定する。利用枠の期間は上流の名称を表示し、長さを推測しない。
+ホスト送信側の `HOST_STATS_ANTIGRAVITY_STATUS_FILE` に、そのユーザーの `~/.local/state/status-hub/antigravity.json` の絶対パスを設定し、更新した `agent.sh` を配置する。ログアウト中も取得するにはユーザーの systemd が動作し続ける必要がある。`XDG_STATE_HOME` を指定している場合は、その配下の `status-hub/antigravity.json` を指定する。カードは他の提供元と同じ形で、Geminiの枠だけを5時間・週間の順に出し、経過の線と枠の使い切りの実績も載せる（通知・ウィジェットの対象外）。プラン名はCLIが返さないため `src/lib/ai-usage/antigravity.ts` の `PLAN` に手で持つ。`5h`・`weekly` 以外の枠名は長さを推測しない。
 
 ### 画面から再ログインする
 
