@@ -301,8 +301,10 @@ function ProviderCard({ provider, now, isAdmin }: { provider: AiProviderUsage; n
             {provider.metered ? (
                 <Disclosure label="使用量の推移">
                     <MeteredUsage usage={provider.metered} />
-                    {provider.metered.trend && (
-                        <p className="text-[10px] sm:text-xs text-muted-foreground">推移のグラフはIssueDeckの分のみ</p>
+                    {provider.metered.trendMissingApps && (
+                        <p className="text-[10px] sm:text-xs text-muted-foreground">
+                            推移のグラフは{provider.metered.trendMissingApps.join("、")}の分を含みません
+                        </p>
                     )}
                     <UsageTrendChart trend={provider.metered.trend} metric="inputTokens" now={now} />
                 </Disclosure>

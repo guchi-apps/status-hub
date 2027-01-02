@@ -6,7 +6,7 @@ import { formatTokens, formatUsd } from "@/lib/usage-format"
 import type { AiUsageTrend } from "@/types/ai-usage"
 
 /** カードの地（--card）の上で、隣り合う色を見分けられることを確かめた順 */
-const SERIES_COLORS = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b"]
+const SERIES_COLORS = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"]
 
 const MODES: { id: TrendMode; label: string }[] = [
     { id: "daily", label: "日次" },
@@ -81,9 +81,13 @@ export function UsageTrendChart({ trend, metric, now }: Props) {
 
             {series.length > 0 && (
                 <ul className={`flex flex-wrap gap-x-3 gap-y-1 ${NOTE_CLASS}`}>
-                    {series.map((item, index) => (
+                    {series.map((item) => (
                         <li key={item.key} className="flex items-center gap-1.5">
-                            <span aria-hidden className="size-2 rounded-[3px]" style={{ background: SERIES_COLORS[index] }} />
+                            <span
+                                aria-hidden
+                                className="size-2 rounded-[3px]"
+                                style={{ background: SERIES_COLORS[item.slot] }}
+                            />
                             {item.label}
                         </li>
                     ))}
@@ -120,7 +124,7 @@ export function UsageTrendChart({ trend, metric, now }: Props) {
                                                 className="w-full max-w-6 min-h-px last:rounded-t"
                                                 style={{
                                                     height: `${(value / max) * 92}%`,
-                                                    background: SERIES_COLORS[index],
+                                                    background: SERIES_COLORS[series[index].slot],
                                                 }}
                                             />
                                         )
@@ -140,7 +144,9 @@ export function UsageTrendChart({ trend, metric, now }: Props) {
                     <span>
                         {barName(current, mode)}
                         {current.coverage === "partial" && (
-                            <span className="ml-1 font-normal text-amber-400">途中から</span>
+                            <span className="ml-1 font-normal text-amber-400">
+                                {current.lacking.length > 0 ? "一部の記録なし" : "途中から"}
+                            </span>
                         )}
                     </span>
                     <span className="font-mono">{current.coverage === "none" ? "記録なし" : format(current.total)}</span>
@@ -153,6 +159,9 @@ export function UsageTrendChart({ trend, metric, now }: Props) {
                                 <span className="shrink-0 font-mono">{format(current.values[index])}</span>
                             </div>
                         )
+                )}
+                {current.lacking.length > 0 && (
+                    <p className="text-amber-400">記録がそろっていない: {current.lacking.join("、")}</p>
                 )}
                 {current.unpricedCalls > 0 && (
                     <p className="text-amber-400">単価不明の {current.unpricedCalls} 件は含みません</p>

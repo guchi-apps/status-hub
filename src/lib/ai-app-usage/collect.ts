@@ -3,6 +3,7 @@ import { estimateCostUsd } from "@/lib/ai-app-usage/models"
 import "@/lib/ai-app-usage/price-watch/overrides"
 import { parseAiAppUsageResponse } from "@/lib/ai-app-usage/parse"
 import type { AiAppUsageSource } from "@/lib/ai-app-usage/sources"
+import { readUsageTrend } from "@/lib/ai-usage/usage-trend"
 import { fetchWithTimeout } from "@/lib/upstream"
 import type { AiAppFeatureUsage, AiAppUsageApp, AiAppUsageTotals } from "@/types/ai-app-usage"
 import type { AiMeteredTotals, AiProviderUsage } from "@/types/ai-usage"
@@ -30,12 +31,15 @@ async function fetchSource(source: AiAppUsageSource, token: string): Promise<AiA
             return { app: source.app, status: "error", message: `HTTP ${response.status}`, features: [] }
         }
 
-        const features = parseAiAppUsageResponse(await response.json())
+        const body: unknown = await response.json()
+        const features = parseAiAppUsageResponse(body)
         if (!features) {
             return { app: source.app, status: "error", message: "応答の形式が想定と異なります", features: [] }
         }
 
-        return { app: source.app, status: "ok", features }
+        // Jevの日ごとの内訳（任意。#979）。形が違っても内訳だけを捨て、機能別の集計は生かす
+        const { trend } = readUsageTrend(body)
+        return { app: source.app, status: "ok", features, ...(trend === undefined ? {} : { jevTrend: trend }) }
     } catch {
         // 例外の内容にはURLが含まれうるため、画面へは出さない
         return { app: source.app, status: "error", message: "接続できません", features: [] }

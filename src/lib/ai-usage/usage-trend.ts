@@ -9,6 +9,11 @@ export const WEEKLY_BARS = 8
 /** 色を割り当てられる系列の数。超えるぶんは「その他」にまとめる */
 export const MAX_SERIES = 5
 export const OTHER_KEY = "__other__"
+/** 他のアプリに割り当てる色の数（#979）。超えるぶんは「他のアプリ」にまとめる */
+export const MAX_APP_SERIES = 3
+export const OTHER_APPS_KEY = "__other_apps__"
+/** `apps` がある推移で、それ以外の系列の記録元（合算するのはTypeSafeだけ） */
+const BASE_SOURCE_LABEL = "IssueDeck"
 
 const DAY_MS = 24 * 60 * 60_000
 const JST_OFFSET_MS = 9 * 60 * 60_000
@@ -57,28 +62,49 @@ export function readUsageTrend(body: unknown): { trend?: AiUsageTrend | null } {
 export interface TrendSeriesInfo {
     key: string
     label: string
+    /** 色の番号。アプリは用途の数に関係なく後ろの色を使い、用途が増えても色が動かないようにする */
+    slot: number
 }
+
+/** 色を割り当てる。超えるぶんは末尾の1系列にまとめる */
+function limitSeries(all: { key: string; label: string }[], max: number, other: { key: string; label: string }) {
+    return all.length <= max ? all : [...all.slice(0, max - 1), other]
+}
+
+const byKey = (a: { key: string }, b: { key: string }) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
 
 /** 系列の並びと色の順。順位ではなくキー順で固定し、切り替えても色が変わらないようにする */
 export function listTrendSeries(trend: AiUsageTrend): TrendSeriesInfo[] {
+    const apps = [...(trend.apps ?? [])].sort(byKey).map(({ key, label }) => ({ key, label }))
+    const appKeys = new Set(apps.map((app) => app.key))
     const labels = new Map<string, string>()
     for (const day of trend.days) {
-        for (const series of day.series) labels.set(series.key, series.label)
+        for (const series of day.series) {
+            if (!appKeys.has(series.key)) labels.set(series.key, series.label)
+        }
     }
-    const all = [...labels]
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-        .map(([key, label]) => ({ key, label }))
-    if (all.length <= MAX_SERIES) return all
-    return [...all.slice(0, MAX_SERIES - 1), { key: OTHER_KEY, label: "その他" }]
+    const base = [...labels].map(([key, label]) => ({ key, label })).sort(byKey)
+
+    return [
+        ...limitSeries(base, MAX_SERIES, { key: OTHER_KEY, label: "その他" }).map((item, slot) => ({ ...item, slot })),
+        ...limitSeries(apps, MAX_APP_SERIES, { key: OTHER_APPS_KEY, label: "他のアプリ" }).map((item, index) => ({
+            ...item,
+            slot: MAX_SERIES + index,
+        })),
+    ]
 }
 
 export type TrendMode = "daily" | "weekly"
 
+export type TrendCoverage = "none" | "partial" | "full"
+
 export interface TrendBar {
     /** 棒の最初の日（YYYY-MM-DD） */
     start: string
-    /** none = 記録開始より前。partial = 途中から記録がある */
-    coverage: "none" | "partial" | "full"
+    /** none = 記録開始より前。partial = 途中から記録がある、または記録の無いアプリがある */
+    coverage: TrendCoverage
+    /** 他のアプリを合算しているとき、この棒の記録がそろっていない記録元 */
+    lacking: string[]
     /** listTrendSeries と同じ順の値 */
     values: number[]
     total: number
@@ -89,6 +115,16 @@ export interface TrendBar {
 /** エポックからの日数（日本時間） */
 const dayNumber = (ms: number) => Math.floor((ms + JST_OFFSET_MS) / DAY_MS)
 const dayText = (day: number) => new Date(day * DAY_MS).toISOString().slice(0, 10)
+
+/** 記録開始の時刻から見た、棒（start〜end）の記録のそろい方 */
+function coverageOf(recordedSince: string | null, start: number, end: number): TrendCoverage {
+    if (recordedSince === null) return "none"
+    const sinceMs = Date.parse(recordedSince)
+    const sinceDay = dayNumber(sinceMs)
+    if (end < sinceDay) return "none"
+    const sinceAtMidnight = (sinceMs + JST_OFFSET_MS) % DAY_MS === 0
+    return sinceDay > start || (sinceDay === start && !sinceAtMidnight) ? "partial" : "full"
+}
 
 export function buildTrendBars(
     trend: AiUsageTrend,
@@ -104,9 +140,15 @@ export function buildTrendBars(
     // 1970-01-01は木曜。週は月曜始まり
     const lastStart = mode === "daily" ? today : today - ((today + 3) % 7)
 
-    const sinceMs = trend.recordedSince === null ? null : Date.parse(trend.recordedSince)
-    const sinceDay = sinceMs === null ? null : dayNumber(sinceMs)
-    const sinceAtMidnight = sinceMs !== null && (sinceMs + JST_OFFSET_MS) % DAY_MS === 0
+    const apps = trend.apps ?? []
+    const appKeys = new Set(apps.map((app) => app.key))
+    const sources = [{ label: BASE_SOURCE_LABEL, recordedSince: trend.recordedSince }, ...apps]
+    const slotOf = (key: string) => {
+        const found = series.findIndex((s) => s.key === key)
+        if (found >= 0) return found
+        const other = appKeys.has(key) ? OTHER_APPS_KEY : OTHER_KEY
+        return series.findIndex((s) => s.key === other)
+    }
 
     return Array.from({ length: count }, (_, index) => {
         const start = lastStart - (count - 1 - index) * size
@@ -116,24 +158,27 @@ export function buildTrendBars(
 
         for (let day = start; day <= end; day++) {
             for (const item of byDate.get(dayText(day)) ?? []) {
-                const found = series.findIndex((s) => s.key === item.key)
-                const slot = found >= 0 ? found : series.length - 1
                 const value = item[metric]
                 if (value === null) unpricedCalls += item.calls
-                else values[slot] += value
+                else values[slotOf(item.key)] += value
             }
         }
 
-        const coverage: TrendBar["coverage"] =
-            sinceDay === null || end < sinceDay
-                ? "none"
-                : sinceDay > start || (sinceDay === start && !sinceAtMidnight)
-                  ? "partial"
-                  : "full"
+        const covered = sources.map((source) => coverageOf(source.recordedSince, start, end))
+        const coverage: TrendCoverage = covered.every((c) => c === "none")
+            ? "none"
+            : covered.every((c) => c === "full")
+              ? "full"
+              : "partial"
+        const lacking =
+            coverage === "partial" && apps.length > 0
+                ? sources.filter((_, i) => covered[i] !== "full").map((source) => source.label)
+                : []
 
         return {
             start: dayText(start),
             coverage,
+            lacking,
             values,
             total: values.reduce((sum, value) => sum + value, 0),
             unpricedCalls,
