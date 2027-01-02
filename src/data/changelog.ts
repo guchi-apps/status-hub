@@ -14,6 +14,13 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.83.2",
+        date: "2027-01-02",
+        changes: [
+            "AIタブのAntigravityのカードを、ClaudeやChatGPTなどほかのAI利用枠のカードと同じ見た目にそろえました。Geminiの枠を5時間・週間の順に表示し、経過の線や枠の使い切りの実績も見られます。",
+        ],
+    },
+    {
         version: "0.83.1",
         date: "2027-01-02",
         changes: [
