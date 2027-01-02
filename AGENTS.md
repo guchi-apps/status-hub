@@ -476,6 +476,13 @@ ChatGPTの5時間枠は対象外（Issueの指定）。
 - 送信先は `isHostAlertRecipient`（いまアクセス許可・端末オン・利用者記録あり）だけ。`sendPushToAll` を使わない
 - 監視の取得失敗を「DOWN 0件」にしない（前回を持ち越し、取得不可へ出す）。通知の文面で原因を断定しない
 
+## サーバーの異常通知の受け口（`/api/server-alerts`。#972）
+
+詳細は [docs/server-alerts.md](./docs/server-alerts.md)。守ること:
+
+- **認証は共有トークン `STATUS_HUB_ALERT_TOKEN` だけ。** セッション・`OPS_API_TOKEN` を通さない（`proxy` の除外に載せてあり、保護はルート側だけ）
+- **1台も受け付けなければ成功を返さず、重複の記録もしない。** 送信側が失敗を判定して送り直せるようにする
+
 ## Pi Zero W のセンサー取得状況（#581）
 
 詳細は [docs/pi0w-host-stats.md](./docs/pi0w-host-stats.md)。守ること:

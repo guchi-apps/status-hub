@@ -625,6 +625,12 @@ Content-Type: application/json
 `id` は保存先のディレクトリ名になるため、英小文字・数字・ハイフン・アンダースコアのみ受け付ける。
 ダッシュボードからの取得（GET）は通常どおりログインセッションで認証する。
 
+### サーバーの異常通知の受け口（[issue #972](https://github.com/guchi-apps/status-hub/issues/972)）
+
+サーバー上のスクリプトから `curl` で送った異常（通知元・タイトル・本文）を、「ホスト・監視の障害通知」がオンの
+管理者の端末へプッシュ通知する（`POST /api/server-alerts`）。認証の値の置き場所と送り方は
+[docs/server-alerts.md](./docs/server-alerts.md)。
+
 ## AI使用状況の表示
 
 Claude / ChatGPT のトークン使用状況と課金プランをダッシュボードに表示する。
