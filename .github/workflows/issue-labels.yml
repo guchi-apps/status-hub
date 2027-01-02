@@ -40,7 +40,7 @@ on:
 
 jobs:
   labels:
-    uses: guchi-apps/issue-deck/.github/workflows/reusable-issue-labels.yml@workflows/v64
+    uses: guchi-apps/issue-deck/.github/workflows/reusable-issue-labels.yml@workflows/v65
     # 呼ばれる側の権限はcallerの付与範囲を超えられない。cleanup-on-closeジョブが
     # contents: write を要求するため、あわせてここで付与する。
     permissions:
@@ -55,5 +55,3 @@ jobs:
     # **Phase 5以降、これとorg変数APP_BASE_URLは必須。** 進捗ラベルという代替の
     # 判断材料が無くなったため、未設定だと進捗が一切記録されず、develop->mainの
     # 一括遷移も対象を1件も見つけられない。
-    secrets:
-      PROGRESS_REPORT_SECRET: ${{ secrets.PROGRESS_REPORT_SECRET }}
