@@ -21,7 +21,6 @@ import { UsageTrendChart } from "@/components/usage-trend-chart"
 import { describeRefreshTokenExpiry } from "@/lib/ai-usage/refresh-token-expiry"
 import { formatExpiry, formatRemaining, formatTokens, formatUsd, getElapsedPercent, toDayMarkers } from "@/lib/usage-format"
 import type {
-    AiAntigravityUsage,
     AiProviderCredit,
     AiProviderMeteredUsage,
     AiProviderUsage,
@@ -191,7 +190,7 @@ function MeteredUsage({ usage }: { usage: AiProviderMeteredUsage }) {
 
 function ProviderCard({ provider, now, isAdmin }: { provider: AiProviderUsage; now: number; isAdmin: boolean }) {
     const expiryNotice = describeRefreshTokenExpiry(provider.refreshTokenExpiresAt, now)
-    const reloginProvider = provider.id === "typesafe" ? null : provider.id
+    const reloginProvider = provider.id === "claude" || provider.id === "chatgpt" ? provider.id : null
     const canRelogin = isAdmin && reloginProvider !== null
     // 失効が近い・切れたときは目立たせ、普段はカードの末尾に控えめに置く（#700）
     const urgent = Boolean(expiryNotice || provider.needsRelogin)
@@ -310,18 +309,6 @@ function ProviderCard({ provider, now, isAdmin }: { provider: AiProviderUsage; n
     )
 }
 
-function AntigravityCard({ usage, now }: { usage: AiAntigravityUsage; now: number }) {
-    return (
-        <DashboardCard className="flex flex-col gap-3 px-3 py-3 sm:px-4 sm:py-4">
-            <span className="text-sm sm:text-base font-bold">Antigravity</span>
-            {usage.status === "ok" ? usage.windows.map((window, index) => (
-                <UsageWindowRow key={`${window.note}-${window.label}-${index}`} window={window} now={now} />
-            )) : <p className="text-xs text-muted-foreground">{usage.message}</p>}
-            <p className="text-xs text-muted-foreground">{usage.status === "ok" ? "観測" : "最終確認"}: {new Date(usage.observedAt).toLocaleString("ja-JP")}</p>
-        </DashboardCard>
-    )
-}
-
 export function AiUsage({ isAdmin = false }: { isAdmin?: boolean }) {
     const { aiUsage: snapshot, now } = useDashboardData()
 
@@ -360,12 +347,18 @@ export function AiUsage({ isAdmin = false }: { isAdmin?: boolean }) {
 
             {/* 片方の詳細を開いたときに隣のカードが伸びないよう、高さは揃えない */}
             <div className="grid grid-cols-1 sm:grid-cols-2 items-start gap-3 sm:gap-4">
+                {/* Antigravityは提供元の並びに混ざらないが、ほかのエージェントの続き（TypeSafeの上）に置く */}
                 {snapshot.providers
-                    .filter((provider) => provider.id !== "typesafe" || provider.status !== "unconfigured")
+                    .filter((provider) => provider.id !== "typesafe")
+                    .concat(snapshot.antigravity ?? [])
+                    .concat(
+                        snapshot.providers.filter(
+                            (provider) => provider.id === "typesafe" && provider.status !== "unconfigured"
+                        )
+                    )
                     .map((provider) => (
                         <ProviderCard key={provider.id} provider={provider} now={now} isAdmin={isAdmin} />
                     ))}
-                {snapshot.antigravity && <AntigravityCard usage={snapshot.antigravity} now={now} />}
                 {snapshot.deepseek && <DeepSeekCard usage={snapshot.deepseek} now={now} />}
             </div>
         </section>

@@ -45,6 +45,8 @@ const MIN_CACHE_MS: Record<AiProviderId, number> = {
     claude: AI_MIN_FORCE_REFRESH_MS,
     chatgpt: 0,
     typesafe: 0,
+    // ホストの報告を読むだけで、ここのキャッシュは通らない
+    antigravity: 0,
 }
 
 function getCacheTtlMs(): number {
