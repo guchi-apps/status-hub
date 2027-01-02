@@ -78,6 +78,15 @@ export interface AiUsageTrend {
     /** 内訳の記録がそろっている最も古い時刻（ISO 8601）。記録が無ければ null */
     recordedSince: string | null
     days: AiUsageTrendDay[]
+    /** 合算した他のアプリ（#979）。`days` の系列のうち、この `key` を持つものがアプリの分 */
+    apps?: AiUsageTrendApp[]
+}
+
+export interface AiUsageTrendApp {
+    key: string
+    label: string
+    /** そのアプリの記録がそろっている最も古い時刻（ISO 8601） */
+    recordedSince: string
 }
 
 /** 上限を返さない提供元向けの実測使用量 */
@@ -89,6 +98,10 @@ export interface AiProviderMeteredUsage {
     totalInputTokens?: number
     /** 日ごとの内訳。連携先がまだ返さなければ無い。形が想定と違えば null */
     trend?: AiUsageTrend | null
+    /** 取得できず、合算に含まれていない可能性のあるアプリ名（#977） */
+    missingApps?: string[]
+    /** Jevを使っているが日ごとの内訳が届かず、推移のグラフに含まれないアプリ名（#979） */
+    trendMissingApps?: string[]
 }
 
 /**

@@ -13,6 +13,8 @@
 // requireSessionOrApiToken() で認証する。画面用の /api/model-price-watch は含めない。
 // /api/app-version は deploy.yml のヘルスチェックが 127.0.0.1 から未ログインで叩き、稼働中の
 // コミットSHAを照合する（#607）。返すのは版とSHAだけで、どちらも公開情報。
+// /api/server-alerts はサーバー上のスクリプトが異常を知らせる受け口（#972）。ログイン画面を通れないため
+// 素通りさせ、ルート側で共有トークン STATUS_HUB_ALERT_TOKEN だけを照合する。
 // 残りの読み取りAPIは、同一VPS上のAIDE（MCPサーバー）から参照するために素通りさせ、ルート側の
 // requireSessionOrApiToken() でログインセッションまたは OPS_API_TOKEN による認証を行う。
 //
@@ -32,6 +34,7 @@ export const PUBLIC_PATH_PREFIXES = [
   "/api/ai-app-usage",
   "/api/model-prices",
   "/api/pi-ai-quota",
+  "/api/server-alerts",
   "/api/widget/usage",
   "/api/widget/hosts",
   "/api/github-usage",

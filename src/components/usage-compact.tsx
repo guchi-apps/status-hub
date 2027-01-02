@@ -52,6 +52,7 @@ function MeteredUsageCompact({ usage }: { usage: AiProviderMeteredUsage }) {
                 ]}
             />
             <p>直近7日 {formatUsd(usage.last7d.estimatedCostUsd)}（上は24時間）</p>
+            {usage.missingApps && <p className="text-amber-400">一部のアプリを含まない可能性があります</p>}
         </div>
     )
 }

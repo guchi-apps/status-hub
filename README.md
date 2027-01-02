@@ -625,6 +625,12 @@ Content-Type: application/json
 `id` は保存先のディレクトリ名になるため、英小文字・数字・ハイフン・アンダースコアのみ受け付ける。
 ダッシュボードからの取得（GET）は通常どおりログインセッションで認証する。
 
+### サーバーの異常通知の受け口（[issue #972](https://github.com/guchi-apps/status-hub/issues/972)）
+
+サーバー上のスクリプトから `curl` で送った異常（通知元・タイトル・本文）を、「ホスト・監視の障害通知」がオンの
+管理者の端末へプッシュ通知する（`POST /api/server-alerts`）。認証の値の置き場所と送り方は
+[docs/server-alerts.md](./docs/server-alerts.md)。
+
 ## AI使用状況の表示
 
 Claude / ChatGPT のトークン使用状況と課金プランをダッシュボードに表示する。
@@ -642,6 +648,10 @@ Claude / ChatGPT のトークン使用状況と課金プランをダッシュボ
 プラン名はどちらもAPIから自動取得するため設定不要。`CLAUDE_PLAN_NAME` / `CHATGPT_PLAN_NAME` を設定した場合のみ、表示名の上書きとして使われる。
 
 TypeSafeの公開APIはアカウントの残高・無料枠を返さず、POST /v1/systemone の応答にその呼び出しのトークン数だけを返す。そのため、TypeSafeを呼ぶアプリが集計したAPIを `TYPESAFE_USAGE_URL` に、同APIのBearerには issue-deck の共有トークン `OPS_API_TOKEN` を使う（環境変数では持たない。#610）。`TYPESAFE_USAGE_URL` が未設定、またはトークンを取得できなければカードは表示しない。表示する金額は入力単価 `$0.042 / 100万トークン` を使った概算で、請求額そのものではない。
+
+**他のアプリのJevの利用**（[#977](https://github.com/guchi-apps/status-hub/issues/977)）: `TYPESAFE_USAGE_URL` の集計はissue-deckの分だけなので、`/api/ai-usage` は「アプリ別のAI利用」の取得結果から `jev`・`jev-` で始まるモデルの行（issue-deck以外）を足し、合計と内訳（「アプリ名・用途」）に含める。取得できないアプリがあるときは画面に名前を出す。クレジット残高の消費額はissue-deckの分だけ（アプリ側に累計の値が無い）。
+
+推移のグラフ（[#979](https://github.com/guchi-apps/status-hub/issues/979)）は、使用量APIが日ごとの内訳（下の「アプリ別のAI利用」の任意項目 `daily` / `dailyRecordedSince`）を返すアプリの分を、**アプリごとに1系列**で積む。issue-deckは用途別のまま。内訳が届かないJev利用アプリは、グラフに含まれない旨を名前つきで出す。記録開始の時刻はアプリごとに扱い、1つでも記録がそろわない日・週は「一部の記録なし」とそのアプリ名を出す。issue-deckの推移が無いときは、他のアプリだけのグラフは作らない。
 
 **Jevのクレジット枠**（[#426](https://github.com/guchi-apps/status-hub/issues/426)）: 購入したクレジットを消費する形をClaudeのクレジット枠と同じ見た目で出す。TypeSafeにも連携先の集計APIにも残高・購入額を返す項目は無いため、Claudeと同じく画面の「購入と残高を記録」から購入と補正残高を登録し（`.data/typesafe-credit-ledger.json`。`TYPESAFE_CREDIT_LEDGER_PATH` で変更可）、そこから消費を差し引いて残高を推定する。消費額は連携先の応答に**任意の `totalInputTokens`（集計開始からの累計入力トークン）** が含まれるときだけ積む（直近24時間・7日間のローリング値からは累計を作れないため）。含まれない間は「使用額は累計待ち」と表示し、残高は補正値＋その後の購入のままになる。
 
@@ -694,6 +704,7 @@ IssueDeckには `GET $ISSUE_DECK_URL/api/api-credit/usage?since=<ISO 8601>`（Be
 - `inputTokens` `outputTokens` `cacheReadTokens` `cacheWriteTokens` は省略できる。省略した入力・出力トークンは「数えていない」（画面では「—」）。**省略したキャッシュは「不明」として扱い、金額は0として計算し、画面に「キャッシュ未集計の可能性」と注記する**。**入力を省略した行は金額も「—」**（トークンを持たないCodex CLI経由のアプリ向け。research-deskはこの形で `calls` だけを返す想定。`calls` は必須）
 - `inputTokens` は**キャッシュに載らなかった分**。画面の入力トークンはキャッシュの書き込み・読み出しを足した合計で出す
 - `features` が空なのは「取得できたが呼び出しが無かった」で、エラーではない
+- **Jevを呼ぶアプリは、日ごとの内訳を任意で足す**（[#979](https://github.com/guchi-apps/status-hub/issues/979)。「使用量の推移」のグラフに使う）。形は上の「使用量の推移」の `daily` / `dailyRecordedSince` と同じで、`costUsd` は省略できる。**数えるのはJev（`jev`・`jev-` で始まるモデル）の呼び出しだけ**で、`series` は機能ごと。`dailyRecordedSince` はJevの記録がそろっている最も古い時刻（記録が無ければ `null`）。形が違えば内訳だけを捨て、`features` は使う
 - **1行でも形が違えば応答全体を採用せず**、そのアプリは「取得不可」（`応答の形式が想定と異なります`）になる。
   一部の行だけを捨てると、合計が黙って少なく出るため
 
