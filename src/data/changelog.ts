@@ -14,6 +14,13 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.83.1",
+        date: "2027-01-02",
+        changes: [
+            "Antigravityに未使用の枠が含まれていても、AI利用枠を正しく取得して表示できるようになりました。",
+        ],
+    },
+    {
         version: "0.83.0",
         date: "2027-01-02",
         changes: [
