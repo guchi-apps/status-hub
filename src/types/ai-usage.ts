@@ -89,6 +89,8 @@ export interface AiProviderMeteredUsage {
     totalInputTokens?: number
     /** 日ごとの内訳。連携先がまだ返さなければ無い。形が想定と違えば null */
     trend?: AiUsageTrend | null
+    /** 取得できず、合算に含まれていない可能性のあるアプリ名（#977） */
+    missingApps?: string[]
 }
 
 /**
