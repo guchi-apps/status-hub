@@ -1198,9 +1198,11 @@ assert len(value["windows"]) <= 30
 windows = []
 for item in value["windows"]:
     assert isinstance(item, dict)
-    assert all(isinstance(item.get(k), str) and 0 < len(item[k]) <= 120 for k in ("group", "window", "resetsAt"))
+    assert all(isinstance(item.get(k), str) and 0 < len(item[k]) <= 120 for k in ("group", "window"))
+    reset = item.get("resetsAt")
+    assert reset is None or (isinstance(reset, str) and 0 < len(reset) <= 120)
     assert isinstance(item.get("remaining"), (int, float)) and not isinstance(item["remaining"], bool) and 0 <= item["remaining"] <= 1
-    windows.append({k: item[k] for k in ("group", "window", "remaining", "resetsAt")})
+    windows.append({"group": item["group"], "window": item["window"], "remaining": item["remaining"], "resetsAt": reset})
 out = json.dumps({"observedAt": value["observedAt"][:120], "status": value["status"], "windows": windows}, separators=(",", ":"), ensure_ascii=True)
 assert len(out) <= 16000
 print(out)

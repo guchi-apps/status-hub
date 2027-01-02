@@ -12,11 +12,13 @@ export function parseAntigravity(value: unknown): HostAntigravity | undefined {
     for (const item of raw.windows) {
         if (!item || typeof item !== "object" || Array.isArray(item)) return failed
         const entry = item as Record<string, unknown>
+        // 一度も使っていない枠はリセット時刻を持たない
+        const resetsAt = entry.resetsAt ?? null
         if (typeof entry.group !== "string" || !entry.group.trim() || entry.group.length > 120 ||
             typeof entry.window !== "string" || !entry.window.trim() || entry.window.length > 120 ||
             typeof entry.remaining !== "number" || !Number.isFinite(entry.remaining) || entry.remaining < 0 || entry.remaining > 1 ||
-            typeof entry.resetsAt !== "string" || !Number.isFinite(Date.parse(entry.resetsAt))) return failed
-        windows.push({ group: entry.group, window: entry.window, remaining: entry.remaining, resetsAt: entry.resetsAt })
+            (resetsAt !== null && (typeof resetsAt !== "string" || !Number.isFinite(Date.parse(resetsAt))))) return failed
+        windows.push({ group: entry.group, window: entry.window, remaining: entry.remaining, resetsAt })
     }
     return { observedAt: raw.observedAt, status: "ok", windows }
 }

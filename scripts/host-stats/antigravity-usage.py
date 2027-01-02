@@ -28,10 +28,15 @@ try:
             fraction = bucket['remaining_fraction']
             if isinstance(fraction, bool) or not isinstance(fraction, (int, float)) or not 0 <= fraction <= 1:
                 raise ValueError('残量が不正')
-            name, window, reset = group['name'], bucket['window'], bucket['reset_time']
-            if not all(isinstance(x, str) and 0 < len(x) <= 120 for x in (name, window, reset)):
+            name, window = group['name'], bucket['window']
+            # 一度も使っていない枠には reset_time が無い
+            reset = bucket.get('reset_time')
+            if not all(isinstance(x, str) and 0 < len(x) <= 120 for x in (name, window)):
                 raise ValueError('枠が不正')
-            datetime.datetime.fromisoformat(reset.replace('Z', '+00:00'))
+            if reset is not None:
+                if not isinstance(reset, str) or not 0 < len(reset) <= 120:
+                    raise ValueError('枠が不正')
+                datetime.datetime.fromisoformat(reset.replace('Z', '+00:00'))
             windows.append({'group': name, 'window': window, 'remaining': fraction, 'resetsAt': reset})
     if not windows or len(windows) > 30:
         raise ValueError('枠がありません')
