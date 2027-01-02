@@ -21,9 +21,9 @@ describe("Antigravity の利用枠", () => {
         assert.equal(usage.status, "ok")
         assert.equal(usage.observedAt, sample.observedAt)
         assert.equal(usage.windows[0].usedPercent, 37.5)
-        assert.equal(usage.windows[0].note, "モデル A")
+        assert.equal(usage.windows[0].note, undefined)
         assert.equal(usage.windows[0].label, "週間")
-        assert.equal(usage.windows[0].windowSeconds, null)
+        assert.equal(usage.windows[0].windowSeconds, 7 * 24 * 60 * 60)
     })
     it("リセット時刻の無い未使用の枠が混ざっていても全体を表示する", () => {
         const unused = { group: "モデル B", window: "weekly", remaining: 1 }
@@ -66,6 +66,20 @@ describe("Antigravity の利用枠", () => {
         } finally {
             rmSync(dir, { recursive: true, force: true })
         }
+    })
+    it("Geminiの枠だけを5時間・週間の順に出す", () => {
+        const window = (group: string, name: string) => ({ group, window: name, remaining: 1, resetsAt: null })
+        const data = parseAntigravity({
+            ...sample,
+            windows: ["Gemini Models", "Claude and GPT models"].flatMap((group) => [
+                window(group, "weekly"),
+                window(group, "5h"),
+            ]),
+        })!
+        assert.deepEqual(
+            toAntigravityUsage(data, now).windows.map((item) => [item.label, item.note, item.windowSeconds]),
+            [["5時間", undefined, 18_000], ["週間", undefined, 604_800]]
+        )
     })
     it("古い観測や未来にずれた時計は取得不可にする", () => {
         const data = parseAntigravity(sample)!

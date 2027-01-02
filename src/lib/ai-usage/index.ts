@@ -10,7 +10,7 @@ import { attachDayMarks } from "@/lib/ai-usage/day-marks"
 import { applyAiUsageHistory } from "@/lib/ai-usage/history"
 import type { ProviderCacheEntry } from "@/lib/ai-usage/provider-cache"
 import type { UsageFetchOptions } from "@/lib/usage-cache"
-import type { AiProviderUsage, AiUsageSnapshot } from "@/types/ai-usage"
+import type { AiAntigravityUsage, AiProviderUsage, AiUsageSnapshot } from "@/types/ai-usage"
 
 /**
  * 提供元の取得結果はそれぞれのキャッシュ（`provider-cache.ts`）が持ち、TTLも提供元ごとに決まる（#273）。
@@ -63,6 +63,29 @@ async function record(entry: ProviderCacheEntry): Promise<{ usage: AiProviderUsa
     return { usage, fresh: true }
 }
 
+/** 直近に記録した観測と、その記録を載せた結果 */
+let antigravityRecorded: { key: string; usage: AiAntigravityUsage } | undefined
+
+/**
+ * Antigravityはホストの報告を読むだけなので、観測が新しくなった回だけ日の区切りと使い切りの実績へ回す。
+ * 記録の時刻には観測時刻を使う。取得不可の回は何も積まれず、過去の実績だけが載る。
+ */
+async function recordAntigravity(): Promise<AiAntigravityUsage | undefined> {
+    const current = await getAntigravityUsage()
+    if (!current) return undefined
+
+    const key = `${current.status}:${current.observedAt}`
+    if (antigravityRecorded?.key === key) return antigravityRecorded.usage
+
+    const at = current.status === "ok" ? current.observedAt : new Date().toISOString()
+    const snapshot = await attachDayMarks({ providers: [{ ...current }], fetchedAt: at }, Date.parse(at))
+    await applyAiUsageHistory(snapshot)
+
+    const usage = snapshot.providers[0] as AiAntigravityUsage
+    antigravityRecorded = { key, usage }
+    return usage
+}
+
 export async function getAiUsageSnapshot({
     force = false,
 }: UsageFetchOptions = {}): Promise<AiUsageSnapshot> {
@@ -77,6 +100,7 @@ export async function getAiUsageSnapshot({
         for (const entry of entries) recordedResults.push(await record(entry))
         return recordedResults
     })
+    const antigravity = await serialize(recordAntigravity)
 
     // 上限に近づいた枠を端末へ通知する（#263）。送信を待つと画面の応答が遅れるため待たない。
     // キャッシュを返した提供元は値が変わっていないので判定しない
@@ -96,7 +120,7 @@ export async function getAiUsageSnapshot({
         await applyTypeSafeCreditLedger(
             await applyClaudeCreditLedger({
                 providers: results.map((result) => result.usage),
-                antigravity: await getAntigravityUsage(),
+                antigravity,
                 fetchedAt: new Date(oldest).toISOString(),
             })
         )
