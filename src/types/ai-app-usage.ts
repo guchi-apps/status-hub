@@ -1,3 +1,5 @@
+import type { AiUsageTrend } from "@/types/ai-usage"
+
 /**
  * アプリごとのAI利用（#325）。
  *
@@ -48,6 +50,8 @@ export interface AiAppUsageApp {
     /** status が error のときに画面へ出す短い理由。トークンやURLは含めない */
     message?: string
     features: AiAppFeatureUsage[]
+    /** Jevの日ごとの内訳（任意。#979）。連携先が返さなければ無い。形が想定と違えば null */
+    jevTrend?: AiUsageTrend | null
 }
 
 export interface AiAppUsageSnapshot {

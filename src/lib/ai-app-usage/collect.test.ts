@@ -57,6 +57,34 @@ describe("collectAiAppUsage", () => {
         assert.equal((init.headers as Record<string, string>).Authorization, "Bearer secret-token")
     })
 
+    it("Jevの日ごとの内訳は任意で読み、形が違えば内訳だけを捨てる", async () => {
+        const series = { key: "a", label: "分類", calls: 1, inputTokens: 2 }
+        const daily = [{ date: "2026-01-02", series: [series] }]
+        stubFetch((url) =>
+            Response.json(
+                url.includes("good")
+                    ? { ...goodBody, daily, dailyRecordedSince: "2026-01-01T00:00:00Z" }
+                    : url.includes("odd")
+                      ? { ...goodBody, daily: "x" }
+                      : goodBody
+            )
+        )
+
+        const apps = await collectAiAppUsage({
+            sources: ["good", "odd", "none"].map((app) => ({ app, url: `https://${app}.example.com/x` })),
+            token: "secret-token",
+            typesafe: null,
+        })
+
+        assert.deepEqual(
+            apps.map((app) => app.status),
+            ["ok", "ok", "ok"]
+        )
+        assert.equal(apps[0].jevTrend?.days[0].series[0].inputTokens, 2)
+        assert.equal(apps[1].jevTrend, null)
+        assert.equal(apps[2].jevTrend, undefined)
+    })
+
     it("失敗は理由つきの取得不可にする。トークンやURLは理由へ含めない", async () => {
         mock.method(globalThis, "fetch", (input: string | URL | Request) => {
             const url = String(input)

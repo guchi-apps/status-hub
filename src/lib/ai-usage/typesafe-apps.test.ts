@@ -57,3 +57,62 @@ test("アプリ別の取得が例外でも、元の値のまま返す", async (t
     assert.equal(result.providers[0].metered?.last7d.inputTokens, 200)
     assert.deepEqual(result.providers[0].metered?.missingApps, ["他のアプリ"])
 })
+
+const day = (date: string, ...tokens: number[]) => ({
+    date,
+    series: tokens.map((inputTokens, i) => ({ key: `f${i}`, label: "分類", calls: 1, inputTokens, costUsd: null })),
+})
+
+const withTrend: AiProviderMeteredUsage = {
+    ...metered,
+    trend: { recordedSince: "2026-01-01T00:00:00Z", days: [day("2026-01-02", 100)] },
+}
+
+test("日ごとの内訳を返すアプリは、アプリごとの1系列にして推移へ足す", () => {
+    const merged = mergeJevAppUsage(withTrend, [
+        {
+            ...ok("app-a", feature("jev", 10)),
+            jevTrend: { recordedSince: "2026-01-02T00:00:00Z", days: [day("2026-01-02", 5, 7), day("2026-01-01", 3)] },
+        },
+    ])
+
+    assert.deepEqual(merged.trend?.apps, [
+        { key: "app:app-a", label: "app-a", recordedSince: "2026-01-02T00:00:00Z" },
+    ])
+    assert.deepEqual(
+        merged.trend?.days.map((d) => [d.date, d.series.map((s) => [s.key, s.calls, s.inputTokens])]),
+        [
+            ["2026-01-01", [["app:app-a", 1, 3]]],
+            [
+                "2026-01-02",
+                [
+                    ["f0", 1, 100],
+                    ["app:app-a", 2, 12],
+                ],
+            ],
+        ]
+    )
+    assert.equal(merged.trendMissingApps, undefined)
+    // 元の推移は書き換えない（キャッシュされた値を渡すため）
+    assert.equal(withTrend.trend?.days[0].series.length, 1)
+})
+
+test("内訳が届かないJev利用アプリは推移を変えずに名前を残し、Jevを使わないアプリは数えない", () => {
+    const merged = mergeJevAppUsage(withTrend, [
+        ok("app-a", feature("jev", 10)),
+        { ...ok("app-b", feature("jev", 10)), jevTrend: null },
+        ok("app-c", feature("claude-haiku-4-5", 10)),
+    ])
+
+    assert.deepEqual(merged.trend, withTrend.trend)
+    assert.deepEqual(merged.trendMissingApps, ["app-a", "app-b"])
+})
+
+test("issue-deckの推移が無ければ、他のアプリだけの推移は作らない", () => {
+    const merged = mergeJevAppUsage(metered, [
+        { ...ok("app-a", feature("jev", 10)), jevTrend: { recordedSince: "2026-01-01T00:00:00Z", days: [] } },
+    ])
+
+    assert.equal(merged.trend, undefined)
+    assert.equal(merged.trendMissingApps, undefined)
+})

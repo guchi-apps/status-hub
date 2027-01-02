@@ -1,6 +1,13 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
-import { buildTrendBars, listTrendSeries, OTHER_KEY, readUsageTrend } from "@/lib/ai-usage/usage-trend"
+import {
+    buildTrendBars,
+    listTrendSeries,
+    MAX_SERIES,
+    OTHER_APPS_KEY,
+    OTHER_KEY,
+    readUsageTrend,
+} from "@/lib/ai-usage/usage-trend"
 import type { AiUsageTrend } from "@/types/ai-usage"
 
 // 2026-03-11（水）の日本時間 00:30
@@ -93,5 +100,56 @@ describe("listTrendSeries", () => {
 
         assert.equal(listTrendSeries(many).at(-1)?.key, OTHER_KEY)
         assert.deepEqual(buildTrendBars(many, "daily", "inputTokens", NOW).at(-1)?.values, [1, 1, 1, 1, 2])
+    })
+})
+
+describe("他のアプリを合算した推移", () => {
+    const app = (name: string, recordedSince: string) => ({ key: `app:${name}`, label: name, recordedSince })
+    const withApps: AiUsageTrend = {
+        recordedSince: "2026-03-01T15:00:00Z",
+        days: [{ date: "2026-03-11", series: [item("a", 1), item("app:x", 2)] }],
+        apps: [app("x", "2026-03-10T03:00:00Z")],
+    }
+
+    it("アプリは用途の後ろに並べ、色は用途の数に関係なく後ろを使う", () => {
+        assert.deepEqual(
+            listTrendSeries(withApps).map((series) => [series.label, series.slot]),
+            [
+                ["a", 0],
+                ["x", MAX_SERIES],
+            ]
+        )
+        assert.deepEqual(buildTrendBars(withApps, "daily", "inputTokens", NOW).at(-1)?.values, [1, 2])
+    })
+
+    it("後から記録が始まったアプリの分が欠けた日は、そろっている扱いにしない", () => {
+        const bars = buildTrendBars(withApps, "daily", "inputTokens", NOW)
+        const pick = (start: string) => {
+            const bar = bars.find((b) => b.start === start)
+            return [bar?.coverage, bar?.lacking]
+        }
+
+        assert.deepEqual(pick("2026-03-09"), ["partial", ["x"]])
+        assert.deepEqual(pick("2026-03-10"), ["partial", ["x"]])
+        assert.deepEqual(pick("2026-03-11"), ["full", []])
+    })
+
+    it("用途が色の数を超えても、アプリは「その他」に混ぜない", () => {
+        const many: AiUsageTrend = {
+            recordedSince: "2026-01-01T00:00:00Z",
+            days: [
+                {
+                    date: "2026-03-11",
+                    series: ["a", "b", "c", "d", "e", "f", "app:w", "app:x", "app:y", "app:z"].map((key) => item(key, 1)),
+                },
+            ],
+            apps: ["w", "x", "y", "z"].map((name) => app(name, "2026-01-01T00:00:00Z")),
+        }
+
+        assert.deepEqual(
+            listTrendSeries(many).map((series) => series.key),
+            ["a", "b", "c", "d", OTHER_KEY, "app:w", "app:x", OTHER_APPS_KEY]
+        )
+        assert.deepEqual(buildTrendBars(many, "daily", "inputTokens", NOW).at(-1)?.values, [1, 1, 1, 1, 2, 1, 1, 2])
     })
 })
