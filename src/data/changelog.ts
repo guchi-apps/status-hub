@@ -14,6 +14,13 @@ export interface ChangelogEntry {
 // 新しいバージョンを配列の先頭に追記していく（changelog-ja skill の運用ルールに従う）
 export const changelog: ChangelogEntry[] = [
     {
+        version: "0.84.0",
+        date: "2027-01-03",
+        changes: [
+            "AI利用のJev（TypeSafe）の合計・内訳・推移グラフに、他のアプリで使った分も含めて表示されるようになりました。サーバーで異常が起きたとき、登録した端末へプッシュ通知で知らせる仕組みも加わりました。",
+        ],
+    },
+    {
         version: "0.83.2",
         date: "2027-01-02",
         changes: [
